@@ -70,7 +70,7 @@ function seedAdmin(){
    console.log("Initial admin created:",email);
  }
 }
-seedAdmin();
+// Admin identities are provisioned only after successful Supabase authentication.
 
 app.disable("x-powered-by");
 app.use(helmet({contentSecurityPolicy:false}));
