@@ -12,7 +12,7 @@ module.exports = function createDutstarBackend(deps) {
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
 
-  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Active customer not found."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
   const toCents = value => Math.round(Number(value) * 100);
   const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
@@ -338,8 +338,9 @@ module.exports = function createDutstarBackend(deps) {
     if (!currencies.includes(currency) || !validAmount(req.body.amount) || !["credit","debit"].includes(direction) || reason.length<8) return fail(res,400,"Provide a valid adjustment, amount, currency and reason (at least 8 characters).");
     const value=toCents(req.body.amount), ref=reference();
     await tx(async db => {
-      const target=(await db.query("SELECT id FROM public.users WHERE account_no=$1 AND role='customer' AND status='active' FOR UPDATE",[account])).rows[0];
-      if (!target) throw new Error("CUSTOMER_NOT_FOUND");
+      const target=(await db.query("SELECT id,role,status FROM public.users WHERE upper(btrim(account_no))=$1 FOR UPDATE",[account])).rows[0];
+      if (!target || target.role!=="customer") throw new Error("CUSTOMER_NOT_FOUND");
+      if (target.status!=="active") throw new Error("CUSTOMER_INACTIVE");
       const wallet=await getWallet(db,target.id,currency,true);
       const system=(await db.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
       if (!wallet || !system) throw new Error("WALLET_NOT_FOUND");
