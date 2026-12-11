@@ -635,5 +635,53 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true});
   }));
 
+
+  router.get("/international-transfers", current, wrap(async(req,res)=>{
+    const rows=await pool.query("SELECT reference,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,fee_cents,recipient_amount_cents,admin_note,created_at,updated_at FROM public.international_transfer_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[req.user.id]);
+    res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
+  }));
+  router.post("/international-transfers", current, wrap(async(req,res)=>{
+    const sc=clean(req.body.sourceCurrency,3).toUpperCase(),dc=clean(req.body.destinationCurrency,3).toUpperCase(),amount=req.body.amount;
+    const name=clean(req.body.beneficiaryName,120),country=clean(req.body.country,80),bank=clean(req.body.bankName,120);
+    const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
+    const iban=clean(req.body.iban,34).replace(/\\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
+    if(!currencies.includes(sc)||!currencies.includes(dc)||!validAmount(amount)||!name||!country||!bank||account.length<5||account.length>34||!/^([A-Z0-9]{8}|[A-Z0-9]{11})$/.test(swift)||purpose.length<3)return fail(res,400,"Complete all beneficiary details with valid currencies, amount, account number, SWIFT/BIC and transfer purpose.");
+    if(iban&&!/^[A-Z]{2}[A-Z0-9]{13,32}$/.test(iban))return fail(res,400,"Enter a valid IBAN or leave it blank.");
+    const value=toCents(amount),ref=reference();
+    await tx(async db=>{
+      if(await activeRestriction(db,req.user.id,"transfers"))throw new Error("TRANSFER_RESTRICTED");
+      const wallet=await getWallet(db,req.user.id,sc,true);
+      if(!wallet||wallet.status!=="active"||!wallet.transfer_enabled)throw new Error("SOURCE_WALLET_DISABLED");
+      if(Number(wallet.balance_cents)<value)throw new Error("INSUFFICIENT_BALANCE");
+      const prefs=(await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
+      if(prefs&&prefs.require_vault_for_transfer&&(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>600000))throw new Error("VAULT_LOCKED");
+      const creds=(await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+      if(creds&&creds.transaction_pin_hash){const pin=String(req.body.transactionPin||"");if(!/^[0-9]{4}$/.test(pin))throw new Error("PIN_REQUIRED");if(!(await bcrypt.compare(pin,creds.transaction_pin_hash)))throw new Error("PIN_INVALID");}
+      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending_review')",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose]);
+      await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_REQUESTED","Request "+ref+" submitted; no wallet debit or external settlement.");
+    });
+    res.status(201).json({ok:true,reference:ref,status:"pending_review",message:"Request submitted for internal review. Your wallet has not been debited; no FX conversion or external payment has occurred."});
+  }));
+  router.get("/admin/international-transfers",current,admin,wrap(async(req,res)=>{
+    const rows=await pool.query("SELECT r.*,u.name AS customer_name,u.email AS customer_email FROM public.international_transfer_requests r JOIN public.users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 300");
+    res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
+  }));
+  router.patch("/admin/international-transfers/:reference",current,admin,wrap(async(req,res)=>{
+    const ref=clean(req.params.reference,80),status=clean(req.body.status,24),note=clean(req.body.note,500);
+    if(!["quoted","approved","rejected"].includes(status)||note.length<5)return fail(res,400,"Choose quoted, approved or rejected and provide an operations note.");
+    let rate=null,fee=null,recipient=null;
+    if(status==="quoted"){rate=Number(req.body.rate);fee=Number(req.body.fee);recipient=Number(req.body.recipientAmount);if(!Number.isFinite(rate)||rate<=0||!Number.isFinite(fee)||fee<0||!Number.isFinite(recipient)||recipient<=0)return fail(res,400,"A valid reviewed FX rate, fee and recipient amount are required for a quote.");}
+    const found=await tx(async db=>{
+      const row=(await db.query("SELECT status FROM public.international_transfer_requests WHERE reference=$1 FOR UPDATE",[ref])).rows[0];
+      if(!row)return false;
+      if(["approved","rejected","cancelled"].includes(row.status))throw new Error("INTERNATIONAL_REQUEST_CLOSED");
+      await db.query("UPDATE public.international_transfer_requests SET status=$1,quoted_rate=$2,fee_cents=$3,recipient_amount_cents=$4,admin_note=$5,reviewed_by=$6,reviewed_at=now(),updated_at=now() WHERE reference=$7",[status,rate,fee==null?null:toCents(fee),recipient==null?null:toCents(recipient),note,req.user.id,ref]);
+      await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_REVIEWED",ref+" set to "+status+". "+note+" No external settlement.");
+      return true;
+    });
+    if(!found)return fail(res,404,"International transfer request not found.");
+    res.json({ok:true,status,message:"Internal review status updated only; no external payment was initiated."});
+  }));
+
   return router;
 };
