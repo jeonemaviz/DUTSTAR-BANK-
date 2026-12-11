@@ -440,3 +440,29 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .admin-list-summary{align-items:flex-start;flex-direction:column;gap:3px}
 }
 @media(max-width:360px){.admin-filter-row{flex-direction:column}.admin-filter-row select{width:100%}.admin-user-main{gap:7px}.admin-user-avatar{width:32px;height:32px;flex-basis:32px}.admin-user-identity span{font-size:9px}}
+
+
+/* Subscription management lives within the authenticated Private Vault */
+.vault-subscription-card{grid-column:1/-1}
+.vault-subscription-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.vault-subscription-heading h3{margin:4px 0}
+.vault-subscription-heading p{margin:4px 0 0;font-size:12px}
+.vault-subscription-state{flex:0 0 auto;border-radius:20px;padding:6px 9px;font-size:9px;font-weight:900;letter-spacing:.7px}
+.vault-subscription-state.is-active{background:#e7f7ef;color:#16734a}
+.vault-subscription-state.is-inactive{background:#f0f3f6;color:#6b7b89}
+.vault-current-plan{display:flex;justify-content:space-between;gap:12px;padding:12px;margin:14px 0;border:1px solid var(--line);border-radius:10px;background:#f8fafb}
+.vault-current-plan small,.vault-current-plan strong{display:block}
+.vault-current-plan small{font-size:9px;color:#81909e;margin-bottom:5px}
+.vault-current-plan strong{font-size:12px;color:#24415a}
+.vault-subscription-note{font-size:12px;color:#78899a;margin:12px 0}
+.vault-mode-plans-inline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:13px}
+.vault-mode-plans-inline .vault-mode-plan{min-width:0;padding:12px;border:1px solid var(--line);border-radius:11px}
+.vault-mode-plans-inline .vault-mode-plan.is-current{border-color:var(--accent);background:var(--accent-soft)}
+.vault-mode-plans-inline .vault-mode-plan h4{margin:5px 0;font-size:13px}
+.vault-mode-plans-inline .vault-mode-plan>strong{font-size:17px}
+.vault-mode-plans-inline .vault-mode-plan ul{padding-left:16px;font-size:10px}
+.vault-mode-plans-inline .vault-mode-plan li{margin:4px 0}
+.vault-mode-plans-inline .vault-mode-plan .btn{font-size:10px;padding:8px 6px}
+.vault-mode-plans-inline .vault-mode-plan .btn:disabled{opacity:.75;cursor:default}
+@media(max-width:760px){.vault-mode-plans-inline{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vault-subscription-heading h3{font-size:16px}.vault-current-plan{padding:10px}.vault-mode-plans-inline .vault-mode-plan{padding:10px}}
+@media(max-width:380px){.vault-mode-plans-inline{grid-template-columns:minmax(0,1fr)}.vault-subscription-heading{flex-direction:column}}
