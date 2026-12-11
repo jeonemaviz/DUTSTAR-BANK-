@@ -39,7 +39,7 @@ module.exports = function createDutstarBackend(deps) {
     const r = await db.query("SELECT id,reason FROM public.admin_restrictions WHERE user_id=$1 AND active=true AND restriction_type=$2 LIMIT 1", [userId, type]);
     return r.rows[0] || null;
   };
-  const txRow = "SELECT t.*,fu.name AS from_name,tu.name AS to_name FROM public.transactions t LEFT JOIN public.users fu ON fu.id=t.from_user_id LEFT JOIN public.users tu ON tu.id=t.to_user_id";
+  const txRow = "SELECT t.*,fu.name AS from_name,fu.email AS from_email,fu.account_no AS from_account_no,tu.name AS to_name,tu.email AS to_email,tu.account_no AS to_account_no FROM public.transactions t LEFT JOIN public.users fu ON fu.id=t.from_user_id LEFT JOIN public.users tu ON tu.id=t.to_user_id";
   const formatTx = row => Object.assign({}, row, { amount: money(row.amount_cents) });
 
   router.get("/dashboard", current, wrap(async (req, res) => {
