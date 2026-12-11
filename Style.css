@@ -313,3 +313,20 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .pin-key.pin-action{font-size:12px;color:#52677b;background:#f2f5f8}
 .pin-entry .field-hint{display:block;margin-top:7px}
 @media(max-width:600px){.pin-entry{max-width:100%}.pin-key{min-height:48px}}
+
+
+/* International transfer multi-step form and receipt */
+.intl-wizard{max-width:780px;margin:0 auto}
+.intl-review{max-width:100%;margin:18px 0}
+.intl-success-modal{position:relative;z-index:2;display:grid;place-items:center;padding:12px 0}
+.intl-success-panel{width:100%;max-width:620px;padding:20px;border:1px solid #dfe8ed;border-radius:18px;background:#fff;box-shadow:0 16px 45px #102b5018}
+.intl-success-panel>h2{text-align:center;color:#203851;font:800 22px Manrope;margin:0 0 7px}
+.intl-success-panel>.muted{text-align:center;font-size:12px;margin-bottom:18px}
+.intl-receipt{padding:18px;border:1px dashed #b9cbd4;border-radius:13px;background:#fbfdfe}
+.receipt-brand{font:900 19px Manrope;color:#153451;letter-spacing:.4px}
+.receipt-brand span{color:#079c9d}
+.receipt-status{display:inline-block;margin:13px 0 5px;padding:6px 9px;border-radius:20px;background:#e8f7f0;color:#13845b;font-size:9px;font-weight:900;letter-spacing:.5px}
+.intl-receipt h2{font:800 17px Manrope;color:#203851;margin:8px 0}
+.receipt-amount{font:800 26px Manrope;color:#163b59;margin:12px 0}
+.receipt-disclaimer{padding:11px;margin:15px 0 0;border-radius:9px;background:#f1f5f7;color:#68798a;font-size:10px;line-height:1.6}
+@media(max-width:600px){.intl-success-panel{padding:13px}.intl-receipt{padding:13px}.receipt-amount{font-size:22px}}
