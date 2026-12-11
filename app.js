@@ -389,3 +389,13 @@ boot();
   
 
 // Profile and Vault customer controls integrated with the DUTSTAR API.
+
+
+// Keep the app open when the device/browser Back button is pressed.
+(function keepAppOpenOnBack(){
+  const addGuardEntry = () => window.history.pushState({ dutstarAppGuard: true }, "", window.location.href);
+  addGuardEntry();
+  window.addEventListener("popstate", () => {
+    addGuardEntry();
+  });
+})();
