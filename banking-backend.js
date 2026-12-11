@@ -155,7 +155,6 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.get("/vault", current, wrap(async (req, res) => {
-    if (!(await activeVaultMode(req.user.id))) return fail(res,403,"An active Vault Mode subscription is required.");
     if (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000) { delete req.session.vaultUnlockedAt; return fail(res,423,"Unlock your Private Vault to continue."); }
     const [wallets, credential, prefs, restrictions] = await Promise.all([
       pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]),
@@ -576,6 +575,7 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true,wallet:result.rows[0],transferEnabled});
   }));
   router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
+    if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before starting a subscription.");
     const mode=Number(req.body.mode),config=vaultModes[mode];
     if(!config)return fail(res,400,"Choose a valid Vault Mode.");
     if(!process.env.PAYSTACK_SECRET_KEY)return fail(res,503,"Paystack checkout is not configured yet. Add PAYSTACK_SECRET_KEY to the DUTSTAR Railway service variables.");
