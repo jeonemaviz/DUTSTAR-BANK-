@@ -157,9 +157,14 @@ app.get("/health", async (req, res) => {
   }
 });
 
-function persistAuth(req, authSession) {
+async function persistAuth(req, authSession) {
   req.session.authAccessToken = authSession.access_token;
   req.session.authRefreshToken = authSession.refresh_token;
+  // Commit the authenticated session to PostgreSQL before returning the response.
+  // This prevents the browser's immediate /api/me request racing the session-store write.
+  await new Promise((resolve, reject) => {
+    req.session.save(error => error ? reject(error) : resolve());
+  });
 }
 async function current(req, res, next) {
   try {
@@ -172,7 +177,7 @@ async function current(req, res, next) {
         req.session.destroy(() => {});
         return res.status(401).json({ error: "Your session expired. Please sign in again." });
       }
-      persistAuth(req, refreshed.data.session);
+      await persistAuth(req, refreshed.data.session);
       result = await supabase.auth.getUser(refreshed.data.session.access_token);
     }
     if (result.error || !result.data.user) {
@@ -229,7 +234,7 @@ app.post("/api/register", async (req, res) => {
     if (result.error) return res.status(400).json({ error: result.error.message });
     if (result.data.session) {
       const user = await ensureLocalUser(result.data.user);
-      persistAuth(req, result.data.session);
+      await persistAuth(req, result.data.session);
       return res.json({ verified: true, user: publicUser(user) });
     }
     return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
@@ -247,7 +252,7 @@ app.post("/api/verify-otp", async (req, res) => {
     const result = await supabase.auth.verifyOtp({ email, token, type: "email" });
     if (result.error || !result.data.session) return res.status(400).json({ error: (result.error && result.error.message) || "Verification failed. Request a new code." });
     const user = await ensureLocalUser(result.data.user);
-    persistAuth(req, result.data.session);
+    await persistAuth(req, result.data.session);
     res.json({ verified: true, user: publicUser(user) });
   } catch (error) { res.status(400).json({ error: error.message || "Verification failed." }); }
 });
@@ -274,7 +279,7 @@ app.post("/api/login", async (req, res) => {
     if (result.error || !result.data.session) return res.status(401).json({ error: "Invalid credentials, or verify your email before signing in." });
     if (!result.data.user.email_confirmed_at) return res.status(403).json({ error: "Verify your email address before signing in." });
     const user = await ensureLocalUser(result.data.user);
-    persistAuth(req, result.data.session);
+    await persistAuth(req, result.data.session);
     await audit(user.id, "LOGIN", "");
     res.json({ user: publicUser(user) });
   } catch (error) { res.status(401).json({ error: error.message || "Sign in failed." }); }
