@@ -143,7 +143,7 @@ async function vault(){
  if(!status.unlocked){$("#app").classList.remove("vault-mode");renderGate();return}
  let v;try{v=await api("/vault")}catch(e){if(e.status===423){status.unlocked=false;renderGate();return}throw e}
  const sec=v.security||{},prefs=v.preferences||{};
- if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=setTimeout(()=>{api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode");if(state.page==="Private Vault")vault()},10*60*1000);
+ if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=setTimeout(async()=>{try{await api("/vault/lock",{method:"POST"})}catch{}$("#app").classList.remove("vault-mode");if(state.page==="Private Vault")vault()},10*60*1000);
  $("#app").classList.add("vault-mode");
  setView(`<section class="vault-shell"><header class="vault-header"><div><span class="vault-kicker">DUTSTAR · PRIVATE SPACE</span><h1>Private Vault</h1><p>Dedicated customer account controls</p></div><button class="btn light" id="lockVault">Lock vault</button></header>
  <div class="vault-privacy"><span>▣</span><div><b>Private session active</b><small>Protected workspace · Automatically expires after 10 minutes</small></div></div>
