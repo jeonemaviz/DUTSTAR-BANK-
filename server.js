@@ -65,6 +65,24 @@ async function createWallets(uid, client) {
     await runner.query("INSERT INTO public.wallets(user_id,currency,balance_cents) VALUES($1,$2,0) ON CONFLICT(user_id,currency) DO NOTHING", [uid, currency]);
   }
 }
+const SIGNUP_VERIFICATION_TTL_MINUTES = 5;
+async function retireExpiredPendingSignups(email) {
+  const params = email ? [String(email).trim().toLowerCase()] : [];
+  const emailClause = email ? " AND lower(email)=$1" : "";
+  const result = await query(
+    "DELETE FROM auth.users WHERE email_confirmed_at IS NULL AND created_at <= NOW() - INTERVAL '5 minutes'" + emailClause + " RETURNING id",
+    params
+  );
+  if (result.rowCount) console.log("Retired " + result.rowCount + " expired unverified signup(s).");
+  return result.rowCount;
+}
+async function findPendingSignup(email) {
+  const result = await query(
+    "SELECT id, created_at FROM auth.users WHERE lower(email)=$1 AND email_confirmed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+    [String(email).trim().toLowerCase()]
+  );
+  return result.rows[0] || null;
+}
 function authReady(res) {
   if (!supabase) {
     res.status(503).json({ error: "Authentication is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Railway variables." });
@@ -202,6 +220,9 @@ app.post("/api/register", async (req, res) => {
     return res.status(400).json({ error: "Enter a valid name and email. Password must be at least 8 characters." });
   }
   try {
+    await retireExpiredPendingSignups(email);
+    const pending = await findPendingSignup(email);
+    if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
     const result = await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } });
     if (result.error) return res.status(400).json({ error: result.error.message });
     if (result.data.session) {
@@ -218,6 +239,9 @@ app.post("/api/verify-otp", async (req, res) => {
   const token = String(req.body.token || "").trim();
   if (!/^.+@.+\..+$/.test(email) || !/^\d{8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete 8-digit verification code." });
   try {
+    await retireExpiredPendingSignups(email);
+    const pending = await findPendingSignup(email);
+    if (!pending) return res.status(410).json({ error: "This signup has expired because the email was not verified within five minutes. Create a new account using the same email address." });
     const result = await supabase.auth.verifyOtp({ email, token, type: "email" });
     if (result.error || !result.data.session) return res.status(400).json({ error: (result.error && result.error.message) || "Verification failed. Request a new code." });
     const user = await ensureLocalUser(result.data.user);
@@ -231,6 +255,9 @@ app.post("/api/resend-otp", resendOtpLimiter, async (req, res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
   if (!/^.+@.+\..+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
   try {
+    await retireExpiredPendingSignups(email);
+    const pending = await findPendingSignup(email);
+    if (!pending) return res.status(410).json({ error: "This signup has expired. Please create a new account using the same email address." });
     const result = await supabase.auth.resend({ type: "signup", email });
     if (result.error) return res.status(400).json({ error: result.error.message });
     res.json({ ok: true, message: "A new verification code has been sent." });
@@ -412,7 +439,13 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: "An unexpected server error occurred." });
 });
 const server = app.listen(PORT, () => console.log("DUTSTAR BANK listening on " + PORT + " with PostgreSQL"));
+const pendingSignupCleanup = setInterval(() => {
+  retireExpiredPendingSignups().catch(error => console.error("Pending signup cleanup failed:", error.message));
+}, 30 * 1000);
+if (typeof pendingSignupCleanup.unref === "function") pendingSignupCleanup.unref();
+retireExpiredPendingSignups().catch(error => console.error("Initial pending signup cleanup failed:", error.message));
 async function shutdown() {
+  clearInterval(pendingSignupCleanup);
   server.close(() => {
     pool.end().then(() => process.exit(0)).catch(() => process.exit(1));
   });
