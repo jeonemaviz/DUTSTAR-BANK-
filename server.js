@@ -79,7 +79,8 @@ app.use(express.urlencoded({extended:false}));
 app.use(session({
  secret:process.env.SESSION_SECRET,
  resave:false,saveUninitialized:false,
- proxy:true,\n cookie:{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:8*60*60*1000}
+ proxy:true,
+ cookie:{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:8*60*60*1000}
 }));
 app.use("/api",rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
 
