@@ -216,7 +216,7 @@ app.post("/api/verify-otp", async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
   const token = String(req.body.token || "").trim();
-  if (!email || !/^\d{6}$/.test(token)) return res.status(400).json({ error: "Enter the 8-digit email verification code." });
+  if (!/^.+@.+\..+$/.test(email) || !/^\d{8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete 8-digit verification code." });
   try {
     const result = await supabase.auth.verifyOtp({ email, token, type: "email" });
     if (result.error || !result.data.session) return res.status(400).json({ error: (result.error && result.error.message) || "Verification failed. Request a new code." });
@@ -225,9 +225,11 @@ app.post("/api/verify-otp", async (req, res) => {
     res.json({ verified: true, user: publicUser(user) });
   } catch (error) { res.status(400).json({ error: error.message || "Verification failed." }); }
 });
-app.post("/api/resend-otp", async (req, res) => {
+const resendOtpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { error: "Too many verification emails requested. Please wait 15 minutes before trying again." } });
+app.post("/api/resend-otp", resendOtpLimiter, async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
+  if (!/^.+@.+\..+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
   try {
     const result = await supabase.auth.resend({ type: "signup", email });
     if (result.error) return res.status(400).json({ error: result.error.message });
