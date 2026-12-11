@@ -146,6 +146,25 @@ app.use(session({
   proxy: true,
   cookie: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 8 * 60 * 60 * 1000 }
 }));
+app.use((req, res, next) => {
+  if (req.path === "/api/login" || req.path === "/api/register" || req.path === "/api/verify-otp" || req.path === "/api/me") {
+    const crypto = require("crypto");
+    const sessionTag = req.sessionID ? crypto.createHash("sha256").update(req.sessionID).digest("hex").slice(0, 10) : null;
+    res.on("finish", () => {
+      console.log("AUTH_SESSION_DIAG", JSON.stringify({
+        path: req.path,
+        method: req.method,
+        status: res.statusCode,
+        sessionTag,
+        sessionCookieReceived: /(?:^|;\\s*)connect\\.sid=/.test(req.headers.cookie || ""),
+        accessTokenPresent: Boolean(req.session && req.session.authAccessToken),
+        refreshTokenPresent: Boolean(req.session && req.session.authRefreshToken),
+        setCookieIssued: Boolean(res.getHeader("Set-Cookie"))
+      }));
+    });
+  }
+  next();
+});
 app.use("/api", rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 
 app.get("/health", async (req, res) => {
