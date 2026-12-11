@@ -65,7 +65,6 @@ async function createWallets(uid, client) {
     await runner.query("INSERT INTO public.wallets(user_id,currency,balance_cents) VALUES($1,$2,0) ON CONFLICT(user_id,currency) DO NOTHING", [uid, currency]);
   }
 }
-const SIGNUP_VERIFICATION_TTL_MINUTES = 5;
 async function retireExpiredPendingSignups(email) {
   const params = email ? [String(email).trim().toLowerCase()] : [];
   const emailClause = email ? " AND lower(email)=$1" : "";
