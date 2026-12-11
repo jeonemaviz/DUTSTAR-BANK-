@@ -196,6 +196,9 @@ function superAdmin(req, res, next) {
   if (req.user.role !== "super_admin") return res.status(403).json({ error: "Super Admin access required." });
   next();
 }
+
+// DUTSTAR-owned backend modules: independent implementation, no imported GLOBUS server code.
+app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies }));
 async function getWallet(uid, currency, runner) {
   const result = await (runner || pool).query("SELECT * FROM public.wallets WHERE user_id=$1 AND currency=$2", [uid, currency]);
   return result.rows[0];
