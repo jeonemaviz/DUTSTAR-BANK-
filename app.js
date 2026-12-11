@@ -27,7 +27,7 @@ function renderMobileTools(){
  panel?.querySelectorAll("[data-more-page]").forEach(b=>b.onclick=()=>{panel.hidden=true;$("#mobileMore")?.setAttribute("aria-expanded","false");loadPage(b.dataset.morePage)});
  $("#mobileMore")?.classList.toggle("active",!primary.includes(state.page));
  $("#mobileMore")?.setAttribute("aria-expanded",String(!panel?.hidden));
- $("#mobileMore")?.onclick=()=>{panel.hidden=!panel.hidden;$("#mobileMore").setAttribute("aria-expanded",String(!panel.hidden))};
+ if($("#mobileMore"))$("#mobileMore").onclick=()=>{panel.hidden=!panel.hidden;$("#mobileMore").setAttribute("aria-expanded",String(!panel.hidden))};
 }
 function renderNav(){$("#nav").innerHTML=navItems().map(([n,i])=>`<button data-page="${n}" class="${state.page===n?"active":""}"><span>${i}</span>${n}</button>`).join("");$("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{loadPage(b.dataset.page);$("#sidebar").classList.remove("open");$("#navBackdrop").classList.remove("show");$("#menu")?.setAttribute("aria-expanded","false")});renderMobileTools()}
 function setView(html){$("#view").innerHTML=html;$("#pageTitle").textContent=state.page;renderNav()}
