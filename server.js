@@ -3,6 +3,8 @@ const session = require("express-session");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
+const { createClient } = require("@supabase/supabase-js");
+const SQLiteStore = require("connect-sqlite3")(session);
 const Database = require("better-sqlite3");
 const fs = require("fs");
 const path = require("path");
@@ -14,6 +16,15 @@ fs.mkdirSync(path.dirname(path.resolve(DB_FILE)), {recursive:true});
 const db = new Database(DB_FILE);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
+const userColumns = db.prepare("PRAGMA table_info(users)").all().map(c=>c.name);
+if (!userColumns.includes("auth_user_id")) db.exec("ALTER TABLE users ADD COLUMN auth_user_id TEXT");
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_auth_user_id_unique ON users(auth_user_id) WHERE auth_user_id IS NOT NULL");
+const SUPABASE_URL = process.env.SUPABASE_URL || "";
+const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
+const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}) : null;
+const adminEmail = (process.env.ADMIN_EMAIL || "offixiatoolz@gmail.com").trim().toLowerCase();
+const staffEmails = new Set((process.env.STAFF_EMAIL_ALLOWLIST || "").split(",").map(v=>v.trim().toLowerCase()).filter(Boolean));
+function authReady(res){ if(!supabase){res.status(503).json({error:"Authentication is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Railway variables."});return false;} return true; }
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(
@@ -66,9 +77,9 @@ app.use(helmet({contentSecurityPolicy:false}));
 app.use(express.json({limit:"100kb"}));
 app.use(express.urlencoded({extended:false}));
 app.use(session({
- secret:process.env.SESSION_SECRET||"development-only-change-this-secret-before-deployment",
+ secret:process.env.SESSION_SECRET,
  resave:false,saveUninitialized:false,
- cookie:{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:8*60*60*1000}
+ proxy:true,\n cookie:{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:8*60*60*1000}
 }));
 app.use("/api",rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
 
@@ -76,12 +87,96 @@ app.use("/api",rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:true,leg
 app.get("/health",(req,res)=>res.status(200).json({status:"ok",service:"dutstar-bank"}));
 
 const publicUser = u => ({id:u.id,name:u.name,email:u.email,role:u.role,status:u.status,accountNo:u.account_no});
-function current(req,res,next){
- if(!req.session.uid) return res.status(401).json({error:"Please sign in."});
- const u=db.prepare("SELECT * FROM users WHERE id=?").get(req.session.uid);
- if(!u || u.status!=="active"){req.session.destroy(()=>{});return res.status(401).json({error:"Account unavailable."});}
- req.user=u; next();
+function persistAuth(req, session) {
+ req.session.authAccessToken=session.access_token;
+ req.session.authRefreshToken=session.refresh_token;
+ req.session.authExpiresAt=Date.now()+(Number(session.expires_in||3600)*1000);
 }
+function roleFor(email) {
+ const normalized=String(email||"").toLowerCase();
+ if(normalized===adminEmail) return "super_admin";
+ if(staffEmails.has(normalized)) return "staff_admin";
+ return "customer";
+}
+function ensureLocalUser(authUser) {
+ const email=String(authUser.email||"").trim().toLowerCase();
+ if(!email) throw new Error("Verified email address is required.");
+ const role=roleFor(email);
+ let user=db.prepare("SELECT * FROM users WHERE auth_user_id=? OR lower(email)=?").get(authUser.id,email);
+ if(user) {
+  db.prepare("UPDATE users SET auth_user_id=?,email=?,name=?,role=? WHERE id=?").run(authUser.id,email,String(authUser.user_metadata?.full_name||user.name||email.split("@")[0]).slice(0,80),role,user.id);
+  user=db.prepare("SELECT * FROM users WHERE id=?").get(user.id);
+ } else {
+  const name=String(authUser.user_metadata?.full_name||email.split("@")[0]).slice(0,80);
+  const placeholder=bcrypt.hashSync(require("crypto").randomBytes(32).toString("hex"),12);
+  const info=db.prepare("INSERT INTO users(name,email,password_hash,role,account_no,auth_user_id) VALUES(?,?,?,?,?,?)").run(name,email,placeholder,role,accountNo(),authUser.id);
+  createWallets(info.lastInsertRowid);
+  user=db.prepare("SELECT * FROM users WHERE id=?").get(info.lastInsertRowid);
+  audit(user.id,"CUSTOMER_REGISTERED","Verified Supabase identity: "+email);
+ }
+ if(user.status!=="active") throw new Error("This account is not active. Contact support.");
+ return user;
+}
+async function current(req,res,next){
+ try {
+  if(!supabase) return res.status(503).json({error:"Authentication is not configured."});
+  if(!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(401).json({error:"Please sign in."});
+  let result=await supabase.auth.getUser(req.session.authAccessToken);
+  if(result.error && req.session.authRefreshToken) {
+   const refreshed=await supabase.auth.refreshSession({refresh_token:req.session.authRefreshToken});
+   if(refreshed.error || !refreshed.data.session) { req.session.destroy(()=>{}); return res.status(401).json({error:"Your session expired. Please sign in again."}); }
+   persistAuth(req,refreshed.data.session);
+   result=await supabase.auth.getUser(refreshed.data.session.access_token);
+  }
+  if(result.error || !result.data.user) {req.session.destroy(()=>{});return res.status(401).json({error:"Please sign in again."});}
+  req.user=ensureLocalUser(result.data.user);
+  next();
+ } catch(e) { next(e); }
+}
+app.post("/api/register",async(req,res)=>{
+ if(!authReady(res)) return;
+ const name=String(req.body.name||"").trim(),email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
+ if(name.length<2||name.length>80||!/^.+@.+\\..+$/.test(email)||password.length<8) return res.status(400).json({error:"Enter a valid name and email. Password must be at least 8 characters."});
+ try {
+  const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name}}});
+  if(error) return res.status(400).json({error:error.message});
+  if(data.session) {
+   const user=ensureLocalUser(data.user); persistAuth(req,data.session);
+   return res.json({verified:true,user:publicUser(user)});
+  }
+  return res.status(202).json({verificationRequired:true,email,message:"Enter the verification code sent to your email."});
+ } catch(e) {res.status(400).json({error:e.message||"Signup could not be completed."});}
+});
+app.post("/api/verify-otp",async(req,res)=>{
+ if(!authReady(res)) return;
+ const email=String(req.body.email||"").trim().toLowerCase(),token=String(req.body.token||"").trim();
+ if(!email||!/^\\d{6}$/.test(token)) return res.status(400).json({error:"Enter the 6-digit email verification code."});
+ try {
+  const {data,error}=await supabase.auth.verifyOtp({email,token,type:"signup"});
+  if(error||!data.session) return res.status(400).json({error:error?.message||"Verification failed. Request a new code."});
+  const user=ensureLocalUser(data.user);persistAuth(req,data.session);
+  res.json({verified:true,user:publicUser(user)});
+ } catch(e) {res.status(400).json({error:e.message||"Verification failed."});}
+});
+app.post("/api/resend-otp",async(req,res)=>{
+ if(!authReady(res)) return;
+ const email=String(req.body.email||"").trim().toLowerCase();
+ try {const {error}=await supabase.auth.resend({type:"signup",email});if(error)return res.status(400).json({error:error.message});res.json({ok:true,message:"A new verification code has been sent."});}
+ catch(e){res.status(400).json({error:e.message||"Could not resend verification code."});}
+});
+app.post("/api/login",async(req,res)=>{
+ if(!authReady(res)) return;
+ const email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
+ try {
+  const {data,error}=await supabase.auth.signInWithPassword({email,password});
+  if(error||!data.session) return res.status(401).json({error:"Invalid credentials, or verify your email before signing in."});
+  if(!data.user.email_confirmed_at) return res.status(403).json({error:"Verify your email address before signing in."});
+  const user=ensureLocalUser(data.user);persistAuth(req,data.session);audit(user.id,"LOGIN");
+  res.json({user:publicUser(user)});
+ } catch(e) {res.status(401).json({error:e.message||"Sign in failed."});}
+});
+app.post("/api/logout",(req,res)=>{req.session.destroy(()=>res.json({ok:true}));});
+app.get("/api/me",current,(req,res)=>res.json({user:publicUser(req.user)}));
 function admin(req,res,next){
  if(!["super_admin","staff_admin"].includes(req.user.role)) return res.status(403).json({error:"Administrator access required."});
  next();
@@ -148,7 +243,7 @@ app.get("/api/vault",current,(req,res)=>{
  const wallets=db.prepare("SELECT currency,balance_cents FROM wallets WHERE user_id=?").all(req.user.id).map(w=>({...w,balance:money(w.balance_cents)}));
  res.json({wallets,accountNo:req.user.account_no,security:{passwordChangeAvailable:true,transactionPinConfigured:false,transferLimit:"Not configured"},note:"Vault settings are customer-controlled. Sensitive credentials are never shown to administrators."});
 });
-app.post("/api/change-password",current,(req,res)=>{
+app.post("/api/change-password",current,async(req,res)=>{
  const old=String(req.body.oldPassword||""), next=String(req.body.newPassword||"");
  if(!bcrypt.compareSync(old,req.user.password_hash))return res.status(400).json({error:"Current password is incorrect."});
  if(next.length<10)return res.status(400).json({error:"New password must be at least 10 characters."});
