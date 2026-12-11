@@ -76,3 +76,75 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .support-messages{max-height:55vh}
  .support-message{font-size:12px}
 }
+
+
+/* Mobile-first customer experience refinements */
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-width:320px}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button,.btn{touch-action:manipulation}
+input,select,textarea{max-width:100%}
+.main,.content,.card,.section-grid,.dash-lower-grid,.dash-activity-card{min-width:0}
+.nav-backdrop{display:none}
+.sidebar{overscroll-behavior:contain}
+.nav button{min-height:44px}
+.mobile-menu{min-width:42px;min-height:42px;align-items:center;justify-content:center}
+.table-wrap{width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;border-radius:10px}
+.table-wrap table{min-width:640px}
+.table-wrap:focus{outline:2px solid var(--teal);outline-offset:2px}
+.card,.wallet,.dash-stat,.dash-action-tile{overflow-wrap:anywhere}
+.field input,.field select,.field textarea{min-height:46px}
+.btn{min-height:42px}
+.notice{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .nav-backdrop{display:block;position:fixed;inset:0;z-index:4;background:rgba(9,24,42,.48);border:0;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+ .nav-backdrop.show{opacity:1;visibility:visible}
+ .sidebar{z-index:6;padding-top:max(22px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom));overflow-y:auto;box-shadow:18px 0 45px #081b3033}
+ .topbar{position:sticky;top:0;z-index:3;padding-left:12px;padding-right:12px;gap:8px}
+ .topbar-left{min-width:0;flex:1}
+ .topbar h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .user-chip{gap:7px}
+ .user-chip .btn{padding:9px 11px;min-height:40px;font-size:12px}
+ .content{padding:18px 12px max(28px,env(safe-area-inset-bottom))}
+ .welcome h1{font-size:23px}
+ .welcome{gap:10px;margin-bottom:17px}
+ .welcome>.btn,.welcome>.actions{width:100%}
+ .welcome>.actions .btn{flex:1}
+ .grid.cards,.wallet-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .section-grid{gap:12px}
+ .card{padding:14px;border-radius:13px}
+ .card .table-wrap{margin:0}
+ .card table{font-size:11px}
+ .card th,.card td{padding:10px 8px}
+ .form-grid{gap:0}
+ .field{margin:13px 0}
+ .field input,.field select,.field textarea{font-size:16px}
+ .actions{gap:8px}
+ .actions .btn{flex:1}
+ .dash-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .dash-stat{padding:10px 8px}
+ .dash-stat span{font-size:7px;letter-spacing:.5px}
+ .dash-stat strong{font-size:11px}
+ .dash-activity-card .table-wrap{margin:0}
+ .support-messages{max-height:58vh}
+}
+@media(max-width:420px){
+ .content{padding-left:10px;padding-right:10px}
+ .topbar{height:60px}
+ .avatar{width:32px;height:32px}
+ .user-chip .btn{padding:8px}
+ .grid.cards,.wallet-grid{gap:8px}
+ .dash-stat-grid{grid-template-columns:1fr 1fr}
+ .dash-stat:last-child{grid-column:1/-1}
+ .dash-balance-top{flex-direction:column;align-items:flex-start}
+ .dash-live-status{display:inline-flex}
+ .dash-action-tile{padding:11px}
+ .dash-action-tile small{font-size:8px}
+ .public-nav{padding-left:12px;padding-right:12px}
+ .hero{padding-left:16px;padding-right:16px}
+ .hero h1{font-size:clamp(35px,10vw,42px)}
+ .hero-visual{min-height:290px}
+ .visual-card{padding:19px}
+ .float-note{right:2px;max-width:80%}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
