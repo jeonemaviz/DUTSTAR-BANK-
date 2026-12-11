@@ -155,6 +155,7 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.get("/vault", current, wrap(async (req, res) => {
+    if (!(await activeVaultMode(req.user.id))) return fail(res,403,"An active Vault Mode subscription is required.");
     if (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000) { delete req.session.vaultUnlockedAt; return fail(res,423,"Unlock your Private Vault to continue."); }
     const [wallets, credential, prefs, restrictions] = await Promise.all([
       pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]),
@@ -550,6 +551,17 @@ module.exports = function createDutstarBackend(deps) {
   router.get("/vault/modes",current,wrap(async(req,res)=>{
     const currentMode=await activeVaultMode(req.user.id);
     res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode});
+  }));
+  router.patch("/vault/wallets/:id/controls",current,wrap(async(req,res)=>{
+    if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before changing wallet controls.");
+    const mode=await activeVaultMode(req.user.id);if(!mode||Number(mode.mode)<2)return fail(res,403,"Mode 2 or higher is required for customer wallet controls.");
+    const walletId=Number(req.params.id),status=clean(req.body.status,20),transferEnabled=req.body.transferEnabled;
+    if(!Number.isSafeInteger(walletId)||!["active","frozen"].includes(status)||typeof transferEnabled!=="boolean")return fail(res,400,"Provide valid wallet status and transfer control values.");
+    const result=await pool.query("UPDATE public.wallets SET status=$1,updated_at=now() WHERE id=$2 AND user_id=$3 RETURNING id,status",[status,walletId,req.user.id]);
+    if(!result.rowCount)return fail(res,404,"Wallet not found.");
+    await pool.query("INSERT INTO public.wallet_controls(wallet_id,transfer_enabled) VALUES($1,$2) ON CONFLICT(wallet_id) DO UPDATE SET transfer_enabled=EXCLUDED.transfer_enabled,updated_at=now()",[walletId,transferEnabled]);
+    await audit(pool,req.user.id,"CUSTOMER_VAULT_WALLET_CONTROL","Wallet "+walletId+" status "+status+", transfers "+(transferEnabled?"enabled":"disabled")+".");
+    res.json({ok:true,wallet:result.rows[0],transferEnabled});
   }));
   router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
     const mode=Number(req.body.mode),config=vaultModes[mode];
