@@ -132,10 +132,10 @@ function settings(){
  $("#fontPreview").dataset.font=p.font;
 }
 async function vault(){
- const modeData=await api("/vault/modes");
+ let modeData=await api("/vault/modes");
  const modePlans=modeData.modes||[];
  const paymentRef=new URLSearchParams(location.search).get("reference")||new URLSearchParams(location.search).get("trxref");
- if(paymentRef){try{await api("/vault/modes/verify",{method:"POST",body:JSON.stringify({reference:paymentRef})});history.replaceState({},"",location.pathname)}catch(e){console.warn("Vault mode payment verification:",e.message)}}
+ if(paymentRef){try{await api("/vault/modes/verify",{method:"POST",body:JSON.stringify({reference:paymentRef})});history.replaceState({},"",location.pathname);modeData=await api("/vault/modes")}catch(e){console.warn("Vault mode payment verification:",e.message)}}
  if(!modeData.subscription){
   setView(`<section class="vault-gate vault-plans"><div class="vault-emblem">♢</div><span class="vault-kicker">DUTSTAR · PRIVATE SPACE</span><h1>Choose your Vault Mode</h1><p class="muted">Select a 30-day access level. Secure checkout is processed by Paystack.</p><div class="vault-mode-plans">${modePlans.map(m=>`<article class="vault-mode-plan"><small>MODE ${m.id}</small><h3>${esc(m.name)}</h3><strong>₦${Number(m.amount).toLocaleString("en-NG")}</strong><ul>${m.features.map(f=>`<li>${esc(f)}</li>`).join("")}</ul><button class="btn block" data-buy-vault-mode="${m.id}">Continue to checkout</button></article>`).join("")}</div><p class="vault-footnote">Each subscription lasts 30 days. Payment is activated only after Paystack verification. Checkout is unavailable until the merchant secret is configured.</p><button class="link vault-back" id="vaultBack">Return to customer workspace</button></section>`);
   $("#vaultBack").onclick=()=>loadPage("Profile");
