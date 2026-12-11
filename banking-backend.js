@@ -243,12 +243,13 @@ module.exports = function createDutstarBackend(deps) {
     const id = Number(req.params.id);
     const user = await pool.query("SELECT u.id,u.name,u.email,u.role,u.status,u.account_no,u.created_at,p.* FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1",[id]);
     if (!user.rows[0]) return fail(res,404,"Customer not found.");
-    const [wallets,transactions,restrictions] = await Promise.all([
+    const [wallets,transactions,restrictions,mode] = await Promise.all([
       pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,w.daily_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1",[id]),
       pool.query(txRow+" WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 50",[id]),
-      pool.query("SELECT * FROM public.admin_restrictions WHERE user_id=$1 ORDER BY created_at DESC",[id])
+      pool.query("SELECT * FROM public.admin_restrictions WHERE user_id=$1 ORDER BY created_at DESC",[id]),
+      pool.query("SELECT mode,status,starts_at,expires_at,granted_by,grant_reason FROM public.vault_mode_subscriptions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 5",[id])
     ]);
-    res.json({user:user.rows[0],wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),transactions:transactions.rows.map(formatTx),restrictions:restrictions.rows});
+    res.json({user:user.rows[0],wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),transactions:transactions.rows.map(formatTx),restrictions:restrictions.rows,vaultModes:mode.rows});
   }));
 
   router.patch("/admin/users/:id/status", current, admin, wrap(async (req,res) => {
@@ -513,6 +514,101 @@ module.exports = function createDutstarBackend(deps) {
     if(!r.rowCount) return fail(res,404,"Conversation not found.");
     await audit(pool,req.user.id,"SUPPORT_STATUS_CHANGED","Conversation "+req.params.id+" set to "+status);
     res.json(r.rows[0]);
+  }));
+
+
+  const vaultModes={1:{name:"Essential",amount:500000,features:["Protected private vault","Account overview","Vault security settings"]},2:{name:"Plus",amount:950000,features:["All Essential features","Customer wallet freeze and unfreeze","Outgoing transfer controls"]},3:{name:"Professional",amount:1400000,features:["All Plus features","Paystack-verified wallet funding access","Transaction review and correction requests"]},4:{name:"Premium",amount:2900000,features:["All Professional features","Advanced wallet controls","Extended audit history","Priority support"]}};
+  async function activeVaultMode(uid){
+    const r=await pool.query("SELECT mode,starts_at,expires_at,status FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY mode DESC,expires_at DESC LIMIT 1",[uid]);
+    return r.rows[0]||null;
+  }
+  async function verifyPaystack(referenceValue){
+    if(!process.env.PAYSTACK_SECRET_KEY)throw new Error("PAYSTACK_NOT_CONFIGURED");
+    const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(referenceValue),{headers:{Authorization:"Bearer "+process.env.PAYSTACK_SECRET_KEY}});
+    const data=await response.json();
+    if(!response.ok||!data.status||!data.data)throw new Error("PAYMENT_VERIFY_FAILED");
+    return data.data;
+  }
+  async function activateModePayment(referenceValue,transaction){
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const pending=(await client.query("SELECT * FROM public.vault_mode_subscriptions WHERE paystack_reference=$1 FOR UPDATE",[referenceValue])).rows[0];
+      if(!pending){await client.query("ROLLBACK");return false}
+      if(pending.status==="active"){await client.query("COMMIT");return true}
+      if(transaction.status!=="success"||transaction.currency!=="NGN"||Number(transaction.amount)!==Number(pending.amount_kobo)||String(transaction.reference)!==referenceValue||String(transaction.metadata&&transaction.metadata.user_id)!==String(pending.user_id)||Number(transaction.metadata&&transaction.metadata.mode)!==Number(pending.mode)){
+        await client.query("UPDATE public.vault_mode_subscriptions SET status='failed',updated_at=now() WHERE id=$1",[pending.id]);
+        await client.query("COMMIT");return false;
+      }
+      const start=new Date(),end=new Date(start.getTime()+30*24*60*60*1000);
+      await client.query("UPDATE public.vault_mode_subscriptions SET status='expired',updated_at=now() WHERE user_id=$1 AND status='active' AND expires_at<=now()",[pending.user_id]);
+      await client.query("UPDATE public.vault_mode_subscriptions SET status='active',starts_at=$2,expires_at=$3,paystack_transaction_id=$4,updated_at=now() WHERE id=$1",[pending.id,start,end,String(transaction.id)]);
+      await client.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'VAULT_MODE_PURCHASED',$2)",[pending.user_id,"Mode "+pending.mode+" activated through verified Paystack payment "+referenceValue]);
+      await client.query("COMMIT");return true;
+    }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
+  }
+  router.get("/vault/modes",current,wrap(async(req,res)=>{
+    const currentMode=await activeVaultMode(req.user.id);
+    res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode});
+  }));
+  router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
+    const mode=Number(req.body.mode),config=vaultModes[mode];
+    if(!config)return fail(res,400,"Choose a valid Vault Mode.");
+    if(!process.env.PAYSTACK_SECRET_KEY)return fail(res,503,"Paystack checkout is not configured yet. Add PAYSTACK_SECRET_KEY to the DUTSTAR Railway service variables.");
+    const ref=reference()+"M"+mode;
+    await pool.query("INSERT INTO public.vault_mode_subscriptions(user_id,mode,amount_kobo,paystack_reference,status) VALUES($1,$2,$3,$4,'pending')",[req.user.id,mode,config.amount,ref]);
+    try{
+      const origin=req.get("origin")||req.protocol+"://"+req.get("host");
+      const response=await fetch("https://api.paystack.co/transaction/initialize",{method:"POST",headers:{"Authorization":"Bearer "+process.env.PAYSTACK_SECRET_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:req.user.email,amount:config.amount,currency:"NGN",reference:ref,callback_url:origin+"/?vault_mode_payment=1",metadata:{user_id:String(req.user.id),mode,product:"DUTSTAR_PRIVATE_VAULT_MODE"}})});
+      const payload=await response.json();
+      if(!response.ok||!payload.status||!payload.data||!payload.data.authorization_url)throw new Error("Paystack could not initialize checkout.");
+      res.json({authorizationUrl:payload.data.authorization_url,reference:ref});
+    }catch(e){await pool.query("UPDATE public.vault_mode_subscriptions SET status='failed',updated_at=now() WHERE paystack_reference=$1",[ref]);throw e}
+  }));
+  router.post("/vault/modes/verify",current,wrap(async(req,res)=>{
+    const ref=clean(req.body.reference,120);
+    const row=(await pool.query("SELECT * FROM public.vault_mode_subscriptions WHERE paystack_reference=$1 AND user_id=$2",[ref,req.user.id])).rows[0];
+    if(!row)return fail(res,404,"Checkout reference not found.");
+    const payment=await verifyPaystack(ref);
+    const activated=await activateModePayment(ref,payment);
+    res.json({verified:activated,subscription:await activeVaultMode(req.user.id)});
+  }));
+  router.post("/paystack/webhook",wrap(async(req,res)=>{
+    const signature=req.get("x-paystack-signature"),secret=process.env.PAYSTACK_SECRET_KEY;
+    if(!secret||!signature||!req.rawBody)return fail(res,400,"Invalid webhook signature.");
+    const expected=crypto.createHmac("sha512",secret).update(req.rawBody).digest("hex");
+    const a=Buffer.from(signature),b=Buffer.from(expected);
+    if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return fail(res,401,"Invalid webhook signature.");
+    const event=req.body||{};
+    if(event.event==="charge.success"&&event.data&&event.data.reference){
+      const payment=await verifyPaystack(event.data.reference);
+      await activateModePayment(event.data.reference,payment);
+    }
+    res.json({received:true});
+  }));
+  router.post("/admin/users/:id/vault-mode",current,admin,wrap(async(req,res)=>{
+    const id=Number(req.params.id),mode=Number(req.body.mode),days=Math.min(3650,Math.max(1,Number(req.body.durationDays)||30)),reason=clean(req.body.reason,300);
+    if(!Number.isSafeInteger(id)||id<=0||!vaultModes[mode])return fail(res,400,"Choose a valid customer and Vault Mode.");
+    if(reason.length<5)return fail(res,400,"Enter an access grant reason (at least 5 characters).");
+    const target=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[id])).rows[0];
+    if(!target||target.role!=="customer")return fail(res,404,"Customer account not found.");
+    const start=new Date(),end=new Date(start.getTime()+days*24*60*60*1000);
+    const c=await pool.connect();
+    try{
+      await c.query("BEGIN");
+      await c.query("UPDATE public.vault_mode_subscriptions SET status='revoked',updated_at=now() WHERE user_id=$1 AND status='active' AND expires_at>now()",[id]);
+      await c.query("INSERT INTO public.vault_mode_subscriptions(user_id,mode,amount_kobo,status,starts_at,expires_at,granted_by,grant_reason) VALUES($1,$2,$3,'active',$4,$5,$6,$7)",[id,mode,vaultModes[mode].amount,start,end,req.user.id,reason]);
+      await c.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'VAULT_MODE_GRANTED',$2)",[req.user.id,"Granted Mode "+mode+" to customer "+id+" for "+days+" days. Reason: "+reason]);
+      await c.query("COMMIT");
+    }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}
+    res.json({ok:true,mode,name:vaultModes[mode].name,expiresAt:end});
+  }));
+  router.delete("/admin/users/:id/vault-mode",current,admin,wrap(async(req,res)=>{
+    const id=Number(req.params.id),reason=clean(req.body&&req.body.reason,300);
+    if(!Number.isSafeInteger(id)||id<=0||reason.length<5)return fail(res,400,"A valid customer ID and revocation reason are required.");
+    await pool.query("UPDATE public.vault_mode_subscriptions SET status='revoked',updated_at=now() WHERE user_id=$1 AND status='active' AND expires_at>now()",[id]);
+    await audit(pool,req.user.id,"VAULT_MODE_REVOKED","Revoked Vault Mode for customer "+id+". Reason: "+reason);
+    res.json({ok:true});
   }));
 
   return router;
