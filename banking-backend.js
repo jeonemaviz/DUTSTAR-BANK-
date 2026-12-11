@@ -421,6 +421,18 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true});
   }));
 
+  router.patch("/admin/transactions/:id/details", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id),description=clean(req.body.description,240),note=clean(req.body.note,300);
+    if(!Number.isSafeInteger(id)||id<=0||description.length<3||note.length<8)return fail(res,400,"Provide a description and an audit reason of at least 8 characters.");
+    await tx(async db=>{
+      const item=(await db.query("SELECT id,description,status FROM public.transactions WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if(!item)throw new Error("TRANSACTION_NOT_FOUND");
+      if(item.status==="reversed")throw new Error("ORIGINAL_NOT_REVERSIBLE");
+      await db.query("UPDATE public.transactions SET description=$1,updated_at=now() WHERE id=$2",[description,id]);
+      await audit(db,req.user.id,"TRANSACTION_DESCRIPTION_CORRECTED","Transaction "+id+" description corrected. Previous: "+String(item.description||"").slice(0,120)+"; new: "+description+"; reason: "+note);
+    });
+    res.json({ok:true});
+  }));
   router.post("/admin/transactions/:id/reverse", current, superAdmin, wrap(async (req,res) => {
     const id=Number(req.params.id), reason=clean(req.body.reason,300);
     if (reason.length<8) return fail(res,400,"Provide a reversal reason of at least eight characters.");
