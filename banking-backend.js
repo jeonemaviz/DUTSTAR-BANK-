@@ -12,7 +12,7 @@ module.exports = function createDutstarBackend(deps) {
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
 
-  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Active customer not found."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Active customer not found."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your six-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
   const toCents = value => Math.round(Number(value) * 100);
   const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
@@ -99,6 +99,14 @@ module.exports = function createDutstarBackend(deps) {
         const source = await getWallet(db, req.user.id, currency, true);
         const target = await getWallet(db, recipient.id, currency, true);
         if (!source || !target || source.status !== "active" || !source.transfer_enabled) throw new Error("SOURCE_WALLET_DISABLED");
+        const vaultPrefs = (await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
+        if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000)) throw new Error("VAULT_LOCKED");
+        const credentials = (await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+        if (credentials && credentials.transaction_pin_hash) {
+          const pin = String(req.body.transactionPin || "");
+          if (!/^[0-9]{6}$/.test(pin)) throw new Error("PIN_REQUIRED");
+          if (!(await bcrypt.compare(pin,credentials.transaction_pin_hash))) throw new Error("PIN_INVALID");
+        }
         if (source.balance_cents < value) throw new Error("INSUFFICIENT_BALANCE");
         const daily = (await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type='internal_transfer' AND created_at >= date_trunc('day',now())", [req.user.id,currency])).rows[0].total;
         if (source.daily_limit_cents != null && Number(daily) + value > Number(source.daily_limit_cents)) throw new Error("DAILY_LIMIT");
@@ -113,7 +121,7 @@ module.exports = function createDutstarBackend(deps) {
       });
       res.json({ ok:true, message:"Internal ledger transfer completed.", reference:ref, settlement:"internal_only" });
     } catch (e) {
-      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."]};
+      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your six-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
       if (errors[e.message]) return fail(res,errors[e.message][0],errors[e.message][1]);
       throw e;
     }
@@ -367,6 +375,44 @@ module.exports = function createDutstarBackend(deps) {
   router.get("/admin/transactions", current, admin, wrap(async (req,res) => {
     const r=await pool.query(txRow+" ORDER BY t.id DESC LIMIT 500");
     res.json(r.rows.map(formatTx));
+  }));
+
+  router.patch("/admin/transactions/:id/status", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id), status=clean(req.body.status,24), note=clean(req.body.note,300);
+    if (!["under_review","flagged","rejected"].includes(status)) return fail(res,400,"Allowed review states are under_review, flagged or rejected. Use a reversal for completed transfers.");
+    await tx(async db => {
+      const item=(await db.query("SELECT id,status FROM public.transactions WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if (!item) throw new Error("TRANSACTION_NOT_FOUND");
+      if (item.status==="reversed") throw new Error("ORIGINAL_NOT_REVERSIBLE");
+      await db.query("UPDATE public.transactions SET status=$1,updated_at=now() WHERE id=$2",[status,id]);
+      await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,$2,$3,$4,$5)",[id,item.status,status,req.user.id,note]);
+      await audit(db,req.user.id,"TRANSACTION_REVIEW_STATUS_CHANGED","Transaction "+id+" status "+item.status+" -> "+status+"; "+note);
+    });
+    res.json({ok:true});
+  }));
+
+  router.post("/admin/transactions/:id/reverse", current, superAdmin, wrap(async (req,res) => {
+    const id=Number(req.params.id), reason=clean(req.body.reason,300);
+    if (reason.length<8) return fail(res,400,"Provide a reversal reason of at least eight characters.");
+    const reversalRef=reference();
+    await tx(async db => {
+      const original=(await db.query("SELECT * FROM public.transactions WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if (!original || original.status!=="completed" || original.reversed_transaction_id || original.type!=="internal_transfer") throw new Error("ORIGINAL_NOT_REVERSIBLE");
+      const ids=[original.from_user_id,original.to_user_id].sort((a,b)=>Number(a)-Number(b));
+      await db.query("SELECT id FROM public.users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE",[ids]);
+      const sender=await getWallet(db,original.from_user_id,original.currency,true);
+      const receiver=await getWallet(db,original.to_user_id,original.currency,true);
+      if (!sender || !receiver || Number(receiver.balance_cents)<Number(original.amount_cents)) throw new Error("RECIPIENT_FUNDS_CHANGED");
+      await db.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2",[original.amount_cents,receiver.id]);
+      await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[original.amount_cents,sender.id]);
+      const rev=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,'transfer_reversal','completed',$6,$7,$8) RETURNING id",[reversalRef,original.to_user_id,original.from_user_id,original.currency,original.amount_cents,reason,req.user.id,JSON.stringify({reverses:original.reference,external_settlement:false})])).rows[0];
+      await addPosting(db,rev.id,receiver.id,null,"debit",original.amount_cents);
+      await addPosting(db,rev.id,sender.id,null,"credit",original.amount_cents);
+      await db.query("UPDATE public.transactions SET status='reversed',reversed_transaction_id=$1,updated_at=now() WHERE id=$2",[rev.id,id]);
+      await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,'completed','reversed',$2,$3)",[id,req.user.id,reason]);
+      await audit(db,req.user.id,"INTERNAL_TRANSFER_REVERSED","Transaction "+original.reference+" reversed as "+reversalRef+"; "+reason);
+    });
+    res.json({ok:true,reference:reversalRef});
   }));
 
   router.get("/admin/audit", current, admin, wrap(async (req,res) => {
