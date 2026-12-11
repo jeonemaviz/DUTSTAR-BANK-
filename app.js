@@ -26,17 +26,31 @@ function shell(){
  $("#logout").onclick=async()=>{await api("/logout",{method:"POST"});state.user=null;try{sessionStorage.removeItem("dutstar.lastPage")}catch{}auth()};
  renderNav();renderMobileTools();const savedPage=sessionStorage.getItem("dutstar.lastPage");const allowed=navItems().map(x=>x[0]);loadPage(savedPage&&allowed.includes(savedPage)?savedPage:"Overview");
 }
+async function navigateFromButton(page,button){
+ if(!page)return;
+ if(button?.dataset.navigating==="true")return;
+ if(button){button.dataset.navigating="true";button.setAttribute("aria-busy","true");button.classList.add("is-navigating")}
+ try{await loadPage(page)}finally{if(button){button.dataset.navigating="false";button.removeAttribute("aria-busy");button.classList.remove("is-navigating")}}
+}
 function renderMobileTools(){
- const primary=["Overview","Wallets","Transfer","Transactions"];
- const panel=$("#mobileMorePanel");
- if(panel)panel.innerHTML=navItems().filter(([n])=>!primary.includes(n)).map(([n,i])=>`<button data-more-page="${n}"><span>${i}</span>${n}</button>`).join("");
- $("#mobileTools")?.querySelectorAll("[data-mobile-page]").forEach(b=>{b.classList.toggle("active",state.page===b.dataset.mobilePage);b.setAttribute("aria-current",state.page===b.dataset.mobilePage?"page":"false");b.onclick=()=>{closeMore();loadPage(b.dataset.mobilePage)}});
- panel?.querySelectorAll("[data-more-page]").forEach(b=>b.onclick=()=>{closeMore();loadPage(b.dataset.morePage)});
+ const primary=["Overview","Wallets","Transfer","Transactions"],panel=$("#mobileMorePanel");
+ if(panel)panel.innerHTML=navItems().filter(([n])=>!primary.includes(n)).map(([n,i])=>'<button type="button" data-more-page="'+n+'" aria-current="'+(state.page===n?"page":"false")+'"><span>'+i+'</span>'+n+'</button>').join("");
+ $("#mobileTools")?.querySelectorAll("[data-mobile-page]").forEach(b=>{const active=state.page===b.dataset.mobilePage;b.classList.toggle("active",active);b.setAttribute("aria-current",active?"page":"false");b.onclick=()=>{closeMore();navigateFromButton(b.dataset.mobilePage,b)}});
+ panel?.querySelectorAll("[data-more-page]").forEach(b=>b.onclick=()=>{closeMore();navigateFromButton(b.dataset.morePage,b)});
  $("#mobileMore")?.classList.toggle("active",!primary.includes(state.page));
  $("#mobileMore")?.setAttribute("aria-expanded",String(!panel?.hidden));
  if($("#mobileMore"))$("#mobileMore").onclick=()=>{panel.hidden=!panel.hidden;const backdrop=$("#mobileMoreBackdrop");if(backdrop)backdrop.hidden=panel.hidden;$("#mobileMore").setAttribute("aria-expanded",String(!panel.hidden))};
 }
-function renderNav(){const items=navItems();let group="";$("#nav").innerHTML=items.map(([n,i,g])=>{const heading=g&&g!==group?'<div class="nav-group-label">'+g+'</div>':"";group=g||group;return heading+'<button data-page="'+n+'" class="'+(state.page===n||((n==="Admin Dashboard"&&state.page==="Admin Overview")||(n==="Users"&&state.page==="Customers"))?"active":"")+'"><span>'+i+'</span>'+n+'</button>'}).join("");$("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{loadPage(b.dataset.page);$("#sidebar").classList.remove("open");$("#navBackdrop").classList.remove("show");$("#menu")?.setAttribute("aria-expanded","false");$("#mobileMorePanel").hidden=true;$("#mobileMoreBackdrop").hidden=true;$("#mobileMore")?.setAttribute("aria-expanded","false")});renderMobileTools()}
+function renderNav(){
+ const items=navItems();let group="";
+ $("#nav").innerHTML=items.map(([n,i,g])=>{const heading=g&&g!==group?'<div class="nav-group-label">'+g+'</div>':"";group=g||group;const active=state.page===n||((n==="Admin Dashboard"&&state.page==="Admin Overview")||(n==="Users"&&state.page==="Customers"));return heading+'<button type="button" data-page="'+n+'" aria-current="'+(active?"page":"false")+'" class="'+(active?"active":"")+'"><span>'+i+'</span>'+n+'</button>'}).join("");
+ $("#nav").querySelectorAll("button[data-page]").forEach(b=>b.onclick=()=>{const page=b.dataset.page;closeWorkspaceDrawers();navigateFromButton(page,b)});
+ renderMobileTools();
+}
+function closeWorkspaceDrawers(){
+ $("#sidebar")?.classList.remove("open");$("#navBackdrop")?.classList.remove("show");$("#menu")?.setAttribute("aria-expanded","false");
+ const panel=$("#mobileMorePanel"),backdrop=$("#mobileMoreBackdrop");if(panel)panel.hidden=true;if(backdrop)backdrop.hidden=true;$("#mobileMore")?.setAttribute("aria-expanded","false");
+}
 function setView(html){$("#view").innerHTML=html;$("#pageTitle").textContent=state.page;renderNav()}
 function walletCards(wallets){return `<div class="wallet-grid">${wallets.map(w=>`<div class="wallet"><small>${w.currency} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong><span class="currency">${w.currency==="USD"?"🇺🇸":w.currency==="EUR"?"🇪🇺":"🇬🇧"} · Available ledger balance</span></div>`).join("")}</div>`}
 function txTable(rows){if(!rows.length)return `<div class="empty">No transactions recorded yet.</div>`;return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Type</th><th>Details</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${esc(t.reference)}</td><td>${esc(t.type.replaceAll("_"," "))}</td><td>${esc(t.description||t.from_name||t.to_name||"—")}</td><td>${fmt(t.amount,t.currency)}</td><td><span class="status">${esc(t.status)}</span></td><td>${esc(t.created_at)}</td></tr>`).join("")}</tbody></table></div>`}
