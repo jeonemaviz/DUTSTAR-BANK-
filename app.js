@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s);
-const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD"};
+const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null};
 const currencies=["USD","EUR","GBP"];
 function loadPreferences(){try{return {...{font:"standard",theme:"teal",motion:"normal"},...JSON.parse(localStorage.getItem("dutstar.preferences")||"{}")}}catch{return {font:"standard",theme:"teal",motion:"normal"}}}
 function applyPreferences(){const root=document.documentElement;root.dataset.font=state.settings.font;root.dataset.theme=state.settings.theme;root.dataset.motion=state.settings.motion;}
@@ -37,7 +37,7 @@ function renderNav(){$("#nav").innerHTML=navItems().map(([n,i])=>`<button data-p
 function setView(html){$("#view").innerHTML=html;$("#pageTitle").textContent=state.page;renderNav()}
 function walletCards(wallets){return `<div class="wallet-grid">${wallets.map(w=>`<div class="wallet"><small>${w.currency} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong><span class="currency">${w.currency==="USD"?"🇺🇸":w.currency==="EUR"?"🇪🇺":"🇬🇧"} · Available ledger balance</span></div>`).join("")}</div>`}
 function txTable(rows){if(!rows.length)return `<div class="empty">No transactions recorded yet.</div>`;return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Type</th><th>Details</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${esc(t.reference)}</td><td>${esc(t.type.replaceAll("_"," "))}</td><td>${esc(t.description||t.from_name||t.to_name||"—")}</td><td>${fmt(t.amount,t.currency)}</td><td><span class="status">${esc(t.status)}</span></td><td>${esc(t.created_at)}</td></tr>`).join("")}</tbody></table></div>`}
-async function loadPage(page){if(page!=="Private Vault")$("#app").classList.remove("vault-mode");state.page=page;$("#pageTitle").textContent=page;renderNav();$("#view").innerHTML=`<div class="page-loading" role="status"><span></span>Loading ${esc(page)}…</div>`;try{
+async function loadPage(page){if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}state.page=page;$("#pageTitle").textContent=page;renderNav();$("#view").innerHTML=`<div class="page-loading" role="status"><span></span>Loading ${esc(page)}…</div>`;try{
  if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}if(state.page!==page)return;
  if(page==="Overview")return overview();
  if(page==="Profile")return profile();
@@ -143,6 +143,7 @@ async function vault(){
  if(!status.unlocked){$("#app").classList.remove("vault-mode");renderGate();return}
  let v;try{v=await api("/vault")}catch(e){if(e.status===423){status.unlocked=false;renderGate();return}throw e}
  const sec=v.security||{},prefs=v.preferences||{};
+ if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=setTimeout(()=>{api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode");if(state.page==="Private Vault")vault()},10*60*1000);
  $("#app").classList.add("vault-mode");
  setView(`<section class="vault-shell"><header class="vault-header"><div><span class="vault-kicker">DUTSTAR · PRIVATE SPACE</span><h1>Private Vault</h1><p>Dedicated customer account controls</p></div><button class="btn light" id="lockVault">Lock vault</button></header>
  <div class="vault-privacy"><span>▣</span><div><b>Private session active</b><small>Protected workspace · Automatically expires after 10 minutes</small></div></div>
@@ -152,8 +153,8 @@ async function vault(){
  <section class="card vault-card"><h3>Account safeguards</h3><label class="check-row"><input id="requireVault" type="checkbox" ${prefs.require_vault_for_transfer?"checked":""}> Require vault unlock before transfers</label><label class="check-row"><input id="emailAlerts" type="checkbox" ${prefs.email_alerts!==false?"checked":""}> Email security alerts preference</label><label class="check-row"><input id="receiptEmails" type="checkbox" ${prefs.receipt_emails!==false?"checked":""}> Email receipt preference</label><button class="btn" id="saveVaultPrefs">Save safeguards</button><div class="error" id="prefsErr"></div></section>
  <section class="card vault-card"><h3>Account password</h3><div class="field"><label for="oldpass">Current password</label><input id="oldpass" type="password" autocomplete="current-password"></div><div class="field"><label for="newpass">New password (8+ characters)</label><input id="newpass" type="password" autocomplete="new-password"></div><div class="error" id="passerr"></div><button class="btn" id="changePass">Update password</button></section></div>
  <button class="link vault-back" id="vaultReturn">Return to customer workspace</button><p class="vault-footnote">Vault controls protect DUTSTAR application records. They do not custody funds or initiate external bank payments.</p></section>`);
- $("#lockVault").onclick=async()=>{await api("/vault/lock",{method:"POST"});$("#app").classList.remove("vault-mode");state.page="Private Vault";renderGate()};
- $("#vaultReturn").onclick=async()=>{await api("/vault/lock",{method:"POST"});$("#app").classList.remove("vault-mode");loadPage("Profile")};
+ $("#lockVault").onclick=async()=>{if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;await api("/vault/lock",{method:"POST"});$("#app").classList.remove("vault-mode");state.page="Private Vault";renderGate()};
+ $("#vaultReturn").onclick=async()=>{if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;await api("/vault/lock",{method:"POST"});$("#app").classList.remove("vault-mode");loadPage("Profile")};
  $("#setVaultCode").onclick=async()=>{try{await api("/vault/passcode/setup",{method:"POST",body:JSON.stringify({passcode:$("#vaultCode").value})});$("#vaultErr").textContent="Vault passcode updated."}catch(e){$("#vaultErr").textContent=e.message}};
  $("#savePin").onclick=async()=>{try{await api("/vault/transaction-pin",{method:"PUT",body:JSON.stringify({pin:$("#newPin").value})});$("#newPin").value="";$("#vaultErr").textContent="Four-digit transaction PIN saved."}catch(e){$("#vaultErr").textContent=e.message}};
  $("#saveVaultPrefs").onclick=async()=>{try{await api("/vault/preferences",{method:"PATCH",body:JSON.stringify({requireVaultForTransfer:$("#requireVault").checked,emailAlerts:$("#emailAlerts").checked,receiptEmails:$("#receiptEmails").checked})});$("#prefsErr").textContent="Safeguards saved."}catch(e){$("#prefsErr").textContent=e.message}};
