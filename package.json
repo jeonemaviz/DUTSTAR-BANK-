@@ -1,25 +1,25 @@
 {
   "name": "dutstar-bank",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "DUTSTAR BANK internal multi-currency ledger banking application",
+  "description": "DUTSTAR BANK internal multi-currency ledger application using PostgreSQL",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
-    "better-sqlite3": "^11.8.1",
-    "express": "^4.21.2",
-    "express-rate-limit": "^7.5.0",
-    "express-session": "^1.18.1",
-    "helmet": "^8.0.0",
-    "@supabase/supabase-js": "^2.49.1",
-    "connect-sqlite3": "^0.9.15",
-    "ws": "^8.18.0"
+    "@supabase/supabase-js": "2.49.1",
+    "bcryptjs": "2.4.3",
+    "connect-pg-simple": "10.0.0",
+    "express": "4.21.2",
+    "express-rate-limit": "7.5.0",
+    "express-session": "1.18.1",
+    "helmet": "8.0.0",
+    "pg": "8.16.3",
+    "ws": "8.18.0"
   }
 }
