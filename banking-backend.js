@@ -236,7 +236,7 @@ module.exports = function createDutstarBackend(deps) {
     const user = await pool.query("SELECT u.id,u.name,u.email,u.role,u.status,u.account_no,u.created_at,p.* FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1",[id]);
     if (!user.rows[0]) return fail(res,404,"Customer not found.");
     const [wallets,transactions,restrictions] = await Promise.all([
-      pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1",[id]),
+      pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,w.daily_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1",[id]),
       pool.query(txRow+" WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 50",[id]),
       pool.query("SELECT * FROM public.admin_restrictions WHERE user_id=$1 ORDER BY created_at DESC",[id])
     ]);
@@ -279,6 +279,26 @@ module.exports = function createDutstarBackend(deps) {
     await pool.query("INSERT INTO public.wallet_controls(wallet_id,updated_by) VALUES($1,$2) ON CONFLICT(wallet_id) DO UPDATE SET updated_by=EXCLUDED.updated_by,updated_at=now()",[id,req.user.id]);
     await audit(pool,req.user.id,"WALLET_STATUS_CHANGED","Wallet "+id+" set to "+status);
     res.json({ok:true,wallet:r.rows[0]});
+  }));
+
+  router.patch("/admin/wallets/:id/controls", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id), enabled=req.body.transferEnabled;
+    const raw=req.body.dailyLimit;
+    if (!Number.isSafeInteger(id) || id<=0 || typeof enabled!=="boolean") return fail(res,400,"Provide valid wallet controls.");
+    let limit=null;
+    if (raw!==null && raw!==undefined && String(raw).trim()!=="") {
+      const n=Number(raw);
+      if (!Number.isFinite(n) || n<0 || n>1000000000) return fail(res,400,"Daily limit must be between zero and 1,000,000,000.");
+      limit=toCents(n);
+    }
+    await tx(async db => {
+      const wallet=(await db.query("SELECT id,user_id,currency FROM public.wallets WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if (!wallet) throw new Error("WALLET_NOT_FOUND");
+      await db.query("UPDATE public.wallets SET daily_limit_cents=$1,updated_at=now() WHERE id=$2",[limit,id]);
+      await db.query("INSERT INTO public.wallet_controls(wallet_id,transfer_enabled,updated_by) VALUES($1,$2,$3) ON CONFLICT(wallet_id) DO UPDATE SET transfer_enabled=EXCLUDED.transfer_enabled,updated_by=EXCLUDED.updated_by,updated_at=now()",[id,enabled,req.user.id]);
+      await audit(db,req.user.id,"WALLET_CONTROLS_UPDATED","Wallet "+id+" transfer_enabled="+enabled+" daily_limit="+(limit===null?"unlimited":money(limit)));
+    });
+    res.json({ok:true});
   }));
 
   router.get("/admin/restrictions", current, admin, wrap(async (req,res) => {
