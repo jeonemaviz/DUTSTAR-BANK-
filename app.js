@@ -37,7 +37,7 @@ function renderNav(){$("#nav").innerHTML=navItems().map(([n,i])=>`<button data-p
 function setView(html){$("#view").innerHTML=html;$("#pageTitle").textContent=state.page;renderNav()}
 function walletCards(wallets){return `<div class="wallet-grid">${wallets.map(w=>`<div class="wallet"><small>${w.currency} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong><span class="currency">${w.currency==="USD"?"🇺🇸":w.currency==="EUR"?"🇪🇺":"🇬🇧"} · Available ledger balance</span></div>`).join("")}</div>`}
 function txTable(rows){if(!rows.length)return `<div class="empty">No transactions recorded yet.</div>`;return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Type</th><th>Details</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${esc(t.reference)}</td><td>${esc(t.type.replaceAll("_"," "))}</td><td>${esc(t.description||t.from_name||t.to_name||"—")}</td><td>${fmt(t.amount,t.currency)}</td><td><span class="status">${esc(t.status)}</span></td><td>${esc(t.created_at)}</td></tr>`).join("")}</tbody></table></div>`}
-async function loadPage(page){if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}state.page=page;$("#pageTitle").textContent=page;renderNav();$("#view").innerHTML=`<div class="page-loading" role="status"><span></span>Loading ${esc(page)}…</div>`;try{
+async function loadPage(page,fromBack=false){if(!fromBack)window.history.pushState({dutstarPage:page},"",window.location.href);if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}state.page=page;$("#pageTitle").textContent=page;renderNav();$("#view").innerHTML=`<div class="page-loading" role="status"><span></span>Loading ${esc(page)}…</div>`;try{
  if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}if(state.page!==page)return;
  if(page==="Overview")return overview();
  if(page==="Profile")return profile();
@@ -391,11 +391,16 @@ boot();
 // Profile and Vault customer controls integrated with the DUTSTAR API.
 
 
-// Keep the app open when the device/browser Back button is pressed.
-(function keepAppOpenOnBack(){
-  const addGuardEntry = () => window.history.pushState({ dutstarAppGuard: true }, "", window.location.href);
-  addGuardEntry();
-  window.addEventListener("popstate", () => {
-    addGuardEntry();
+// Browser/Android Back navigates through DUTSTAR pages, but never exits the app.
+(function manageAppBackNavigation(){
+  const initialPage = () => state.user ? state.page : "Public";
+  window.history.replaceState({ dutstarAppRoot: true }, "", window.location.href);
+  window.addEventListener("popstate", event => {
+    if (event.state && event.state.dutstarPage) {
+      loadPage(event.state.dutstarPage, true);
+      return;
+    }
+    // We reached the app's root history entry: remain on the current page.
+    window.history.pushState({ dutstarPage: initialPage() }, "", window.location.href);
   });
 })();
