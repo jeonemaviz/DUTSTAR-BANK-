@@ -129,6 +129,8 @@ async function ensureLocalUser(authUser) {
 }
 
 app.disable("x-powered-by");
+app.disable("etag");
+app.use((req,res,next)=>{if(req.path.startsWith("/api/")){res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");res.setHeader("Pragma","no-cache");res.setHeader("Expires","0")}next()});
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "100kb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
