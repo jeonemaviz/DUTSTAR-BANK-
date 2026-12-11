@@ -446,7 +446,11 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.get("/admin/transactions/:id/status-history", current, admin, wrap(async (req,res) => {
-    const r=await pool.query("SELECT h.*,u.name AS actor_name FROM public.transaction_status_history h LEFT JOIN public.users u ON u.id=h.changed_by WHERE h.transaction_id=$1 ORDER BY h.id DESC",[Number(req.params.id)]);
+    const id=Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id<=0) return fail(res,400,"Invalid transaction id.");
+    const exists=await pool.query("SELECT id FROM public.transactions WHERE id=$1",[id]);
+    if (!exists.rowCount) return fail(res,404,"Transaction not found.");
+    const r=await pool.query("SELECT h.*,u.name AS actor_name,u.email AS actor_email,u.role AS actor_role FROM public.transaction_status_history h LEFT JOIN public.users u ON u.id=h.changed_by WHERE h.transaction_id=$1 ORDER BY h.id DESC",[id]);
     res.json(r.rows);
   }));
 
