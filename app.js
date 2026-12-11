@@ -47,8 +47,8 @@ async function loadPage(page,fromBack=false){if(!fromBack)window.history.pushSta
  if(page==="International Transfer")return internationalTransfer();
  if(page==="Private Vault")return vault();
  if(page==="Settings")return settings();
- if(page==="Admin Overview")return adminOverview();
- if(page==="Customers")return customers();
+ if(page==="Admin Overview"||page==="Admin Dashboard")return adminOverview();
+ if(page==="Customers"||page==="Users")return customers();
  if(page==="Ledger Adjustments")return adjustments();
  if(page==="All Transactions")return allTransactions();
  if(page==="International Operations")return adminInternationalTransfers();
