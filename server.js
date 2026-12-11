@@ -200,7 +200,9 @@ app.get("/api/admin/audit",current,admin,(req,res)=>{
 app.get("/api/admin/transactions",current,admin,(req,res)=>{
  res.json(db.prepare(`SELECT t.*,fu.name from_name,tu.name to_name FROM transactions t LEFT JOIN users fu ON fu.id=t.from_user_id LEFT JOIN users tu ON tu.id=t.to_user_id ORDER BY t.id DESC LIMIT 250`).all().map(t=>({...t,amount:money(t.amount_cents)})));
 });
-app.use(express.static(path.join(__dirname,"public")));
-app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
+// Serve frontend assets from the repository root; do not expose server-side files.
+app.get("/style.css",(req,res)=>res.sendFile(path.join(__dirname,"Style.css")));
+app.get("/app.js",(req,res)=>res.sendFile(path.join(__dirname,"app.js")));
+app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"index.html")));
 app.listen(PORT,()=>console.log(`DUTSTAR BANK listening on ${PORT}`));
         
