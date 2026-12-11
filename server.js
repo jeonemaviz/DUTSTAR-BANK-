@@ -217,7 +217,7 @@ app.post("/api/verify-otp", async (req, res) => {
   const token = String(req.body.token || "").trim();
   if (!email || !/^\d{6}$/.test(token)) return res.status(400).json({ error: "Enter the 6-digit email verification code." });
   try {
-    const result = await supabase.auth.verifyOtp({ email, token, type: "signup" });
+    const result = await supabase.auth.verifyOtp({ email, token, type: "email" });
     if (result.error || !result.data.session) return res.status(400).json({ error: (result.error && result.error.message) || "Verification failed. Request a new code." });
     const user = await ensureLocalUser(result.data.user);
     persistAuth(req, result.data.session);
