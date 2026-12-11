@@ -4,6 +4,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
 const { createClient } = require("@supabase/supabase-js");
+const WebSocket = require("ws");
 const SQLiteStore = require("connect-sqlite3")(session);
 const Database = require("better-sqlite3");
 const fs = require("fs");
@@ -21,7 +22,7 @@ if (!userColumns.includes("auth_user_id")) db.exec("ALTER TABLE users ADD COLUMN
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_auth_user_id_unique ON users(auth_user_id) WHERE auth_user_id IS NOT NULL");
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}) : null;
+const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{transport:WebSocket}}) : null;
 const adminEmail = (process.env.ADMIN_EMAIL || "offixiatoolz@gmail.com").trim().toLowerCase();
 const staffEmails = new Set((process.env.STAFF_EMAIL_ALLOWLIST || "").split(",").map(v=>v.trim().toLowerCase()).filter(Boolean));
 function authReady(res){ if(!supabase){res.status(503).json({error:"Authentication is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Railway variables."});return false;} return true; }
@@ -131,7 +132,7 @@ async function current(req,res,next){
   }
   if(result.error || !result.data.user) {req.session.destroy(()=>{});return res.status(401).json({error:"Please sign in again."});}
   req.user=ensureLocalUser(result.data.user);
-  req.supabaseUser=createClient(SUPABASE_URL,SUPABASE_KEY,{global:{headers:{Authorization:"Bearer "+req.session.authAccessToken}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  req.supabaseUser=createClient(SUPABASE_URL,SUPABASE_KEY,{global:{headers:{Authorization:"Bearer "+req.session.authAccessToken}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{transport:WebSocket}});
   next();
  } catch(e) { next(e); }
 }
