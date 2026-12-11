@@ -140,7 +140,7 @@ async function vault(){
   if(status.passcodeConfigured)$("#unlockVault").onclick=async()=>{const btn=$("#unlockVault");btn.disabled=true;btn.textContent="Verifying…";try{await api("/vault/unlock",{method:"POST",body:JSON.stringify({passcode:$("#unlockCode").value})});vault()}catch(e){$("#vaultErr").textContent=e.message;btn.disabled=false;btn.textContent="Unlock private space"}};
   else $("#setVaultCode").onclick=async()=>{const btn=$("#setVaultCode");btn.disabled=true;try{await api("/vault/passcode/setup",{method:"POST",body:JSON.stringify({passcode:$("#vaultCode").value})});await api("/vault/unlock",{method:"POST",body:JSON.stringify({passcode:$("#vaultCode").value})});vault()}catch(e){$("#vaultErr").textContent=e.message;btn.disabled=false}};
  };
- if(!status.unlocked){renderGate();return}
+ if(!status.unlocked){$("#app").classList.remove("vault-mode");renderGate();return}
  let v;try{v=await api("/vault")}catch(e){if(e.status===423){status.unlocked=false;renderGate();return}throw e}
  const sec=v.security||{},prefs=v.preferences||{};
  $("#app").classList.add("vault-mode");
