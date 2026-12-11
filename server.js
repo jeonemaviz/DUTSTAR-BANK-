@@ -134,6 +134,7 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "100kb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false }));
 app.use(session({
+  name: "dutstar.sid",
   store: new PgSession({
     pool,
     tableName: "user_sessions",
@@ -144,7 +145,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   proxy: true,
-  cookie: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 8 * 60 * 60 * 1000 }
+  cookie: { domain: ".dutstar.online", path: "/", httpOnly: true, sameSite: "none", secure: true, maxAge: 8 * 60 * 60 * 1000 }
 }));
 app.use((req, res, next) => {
   if (req.path === "/api/login" || req.path === "/api/register" || req.path === "/api/verify-otp" || req.path === "/api/me") {
