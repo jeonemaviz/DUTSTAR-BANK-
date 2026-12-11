@@ -1,0 +1,451 @@
+"use strict";
+
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
+
+module.exports = function createDutstarBackend(deps) {
+  const router = express.Router();
+  const pool = deps.pool;
+  const current = deps.current;
+  const admin = deps.admin;
+  const superAdmin = deps.superAdmin;
+  const currencies = deps.currencies || ["USD", "EUR", "GBP"];
+
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+  const money = cents => (Number(cents || 0) / 100).toFixed(2);
+  const toCents = value => Math.round(Number(value) * 100);
+  const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
+  const reference = () => "DST" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(5).toString("hex").toUpperCase();
+  const clean = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+  const fail = (res, status, error) => res.status(status).json({ error });
+  const audit = async (db, actor, action, details) => {
+    await db.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)", [actor || null, action, clean(details, 500)]);
+  };
+  const tx = async fn => {
+    const client = await pool.connect();
+    try { await client.query("BEGIN"); const value = await fn(client); await client.query("COMMIT"); return value; }
+    catch (e) { await client.query("ROLLBACK"); throw e; }
+    finally { client.release(); }
+  };
+  const getWallet = async (db, userId, currency, lock) => {
+    const q = "SELECT w.*,COALESCE(c.transfer_enabled,true) AS transfer_enabled,COALESCE(c.withdrawal_enabled,false) AS withdrawal_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 AND w.currency=$2" + (lock ? " FOR UPDATE OF w" : "");
+    return (await db.query(q, [userId, currency])).rows[0] || null;
+  };
+  const addPosting = async (db, transactionId, walletId, systemWalletId, direction, amount) => {
+    await db.query("INSERT INTO public.ledger_postings(transaction_id,wallet_id,system_wallet_id,direction,amount_cents) VALUES($1,$2,$3,$4,$5)", [transactionId, walletId, systemWalletId, direction, amount]);
+  };
+  const activeRestriction = async (db, userId, type) => {
+    const r = await db.query("SELECT id,reason FROM public.admin_restrictions WHERE user_id=$1 AND active=true AND restriction_type=$2 LIMIT 1", [userId, type]);
+    return r.rows[0] || null;
+  };
+  const txRow = "SELECT t.*,fu.name AS from_name,tu.name AS to_name FROM public.transactions t LEFT JOIN public.users fu ON fu.id=t.from_user_id LEFT JOIN public.users tu ON tu.id=t.to_user_id";
+  const formatTx = row => Object.assign({}, row, { amount: money(row.amount_cents) });
+
+  router.get("/dashboard", current, wrap(async (req, res) => {
+    const [wallets, transactions, profile] = await Promise.all([
+      pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency", [req.user.id]),
+      pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
+      pool.query("SELECT phone,city,state,country,occupation FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
+    ]);
+    res.json({
+      user: { id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,status:req.user.status,accountNo:req.user.account_no },
+      wallets: wallets.rows.map(w => Object.assign({}, w, { balance:money(w.balance_cents) })),
+      transactions: transactions.rows.map(formatTx),
+      profile: profile.rows[0] || {}
+    });
+  }));
+
+  router.get("/profile", current, wrap(async (req, res) => {
+    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
+    res.json(r.rows[0]);
+  }));
+
+  router.put("/profile", current, wrap(async (req, res) => {
+    const name = clean(req.body.name, 80);
+    const fields = {
+      phone:clean(req.body.phone, 30), date_of_birth:req.body.dateOfBirth || null,
+      address_line:clean(req.body.addressLine, 160), city:clean(req.body.city, 80),
+      state:clean(req.body.state, 80), country:clean(req.body.country || "Nigeria", 80),
+      postal_code:clean(req.body.postalCode, 20), occupation:clean(req.body.occupation, 100)
+    };
+    if (name.length < 2) return fail(res, 400, "Enter a valid full name.");
+    if (fields.date_of_birth && !/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth)) return fail(res, 400, "Date of birth must use YYYY-MM-DD.");
+    await tx(async db => {
+      await db.query("UPDATE public.users SET name=$1 WHERE id=$2", [name, req.user.id]);
+      await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()", [req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
+      await audit(db, req.user.id, "CUSTOMER_PROFILE_UPDATED", "Customer updated own profile.");
+    });
+    res.json({ ok:true });
+  }));
+
+  router.post("/transfer", current, wrap(async (req, res) => {
+    const account = clean(req.body.accountNo, 24).toUpperCase();
+    const currency = clean(req.body.currency, 3).toUpperCase();
+    const amount = req.body.amount;
+    const description = clean(req.body.description, 120);
+    if (!/^DS[0-9]{10}$/.test(account) || !currencies.includes(currency) || !validAmount(amount)) return fail(res, 400, "Enter a valid recipient account, currency and amount.");
+    const value = toCents(amount);
+    const ref = reference();
+    try {
+      await tx(async db => {
+        const restrictions = await activeRestriction(db, req.user.id, "transfers");
+        if (restrictions) throw new Error("TRANSFER_RESTRICTED");
+        const recipient = (await db.query("SELECT id,account_no,status FROM public.users WHERE account_no=$1", [account])).rows[0];
+        if (!recipient || recipient.status !== "active") throw new Error("RECIPIENT_UNAVAILABLE");
+        if (recipient.id === req.user.id) throw new Error("SELF_TRANSFER");
+        const ids = [req.user.id, recipient.id].sort((a,b) => Number(a)-Number(b));
+        await db.query("SELECT id FROM public.users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE", [ids]);
+        const source = await getWallet(db, req.user.id, currency, true);
+        const target = await getWallet(db, recipient.id, currency, true);
+        if (!source || !target || source.status !== "active" || !source.transfer_enabled) throw new Error("SOURCE_WALLET_DISABLED");
+        if (source.balance_cents < value) throw new Error("INSUFFICIENT_BALANCE");
+        const daily = (await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type='internal_transfer' AND created_at >= date_trunc('day',now())", [req.user.id,currency])).rows[0].total;
+        if (source.daily_limit_cents != null && Number(daily) + value > Number(source.daily_limit_cents)) throw new Error("DAILY_LIMIT");
+        const debit = await db.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2 AND balance_cents >= $1", [value,source.id]);
+        if (debit.rowCount !== 1) throw new Error("INSUFFICIENT_BALANCE");
+        await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2", [value,target.id]);
+        const inserted = await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,'internal_transfer','completed',$6,$2,$7) RETURNING id", [ref,req.user.id,recipient.id,currency,value,description || "Internal DUTSTAR ledger transfer",JSON.stringify({channel:"internal_ledger",settlement:"none"})]);
+        await addPosting(db,inserted.rows[0].id,source.id,null,"debit",value);
+        await addPosting(db,inserted.rows[0].id,target.id,null,"credit",value);
+        await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,'Internal ledger transfer posted')", [inserted.rows[0].id,req.user.id]);
+        await audit(db,req.user.id,"INTERNAL_TRANSFER_POSTED",currency+" "+money(value)+" to "+account+" ref "+ref);
+      });
+      res.json({ ok:true, message:"Internal ledger transfer completed.", reference:ref, settlement:"internal_only" });
+    } catch (e) {
+      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."]};
+      if (errors[e.message]) return fail(res,errors[e.message][0],errors[e.message][1]);
+      throw e;
+    }
+  }));
+
+  router.get("/transactions", current, wrap(async (req, res) => {
+    const r = await pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 250", [req.user.id]);
+    res.json(r.rows.map(formatTx));
+  }));
+
+  router.get("/transactions/:id", current, wrap(async (req, res) => {
+    const r = await pool.query(txRow + " WHERE t.id=$1 AND (t.from_user_id=$2 OR t.to_user_id=$2)", [Number(req.params.id),req.user.id]);
+    if (!r.rows[0]) return fail(res,404,"Transaction not found.");
+    const notes = await pool.query("SELECT note,updated_at FROM public.transaction_notes WHERE transaction_id=$1 AND user_id=$2", [Number(req.params.id),req.user.id]);
+    res.json({ transaction:formatTx(r.rows[0]), note:notes.rows[0] || null });
+  }));
+
+  router.put("/transactions/:id/note", current, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const note = clean(req.body.note,500);
+    const own = await pool.query("SELECT id FROM public.transactions WHERE id=$1 AND (from_user_id=$2 OR to_user_id=$2)",[id,req.user.id]);
+    if (!own.rowCount) return fail(res,404,"Transaction not found.");
+    if (!note) await pool.query("DELETE FROM public.transaction_notes WHERE transaction_id=$1 AND user_id=$2",[id,req.user.id]);
+    else await pool.query("INSERT INTO public.transaction_notes(user_id,transaction_id,note) VALUES($1,$2,$3) ON CONFLICT(user_id,transaction_id) DO UPDATE SET note=EXCLUDED.note,updated_at=now()",[req.user.id,id,note]);
+    res.json({ok:true});
+  }));
+
+  router.get("/vault", current, wrap(async (req, res) => {
+    const [wallets, credential, prefs, restrictions] = await Promise.all([
+      pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]),
+      pool.query("SELECT (passcode_hash IS NOT NULL) AS passcode_configured,(transaction_pin_hash IS NOT NULL) AS transaction_pin_configured,locked_until FROM public.vault_credentials WHERE user_id=$1",[req.user.id]),
+      pool.query("SELECT email_alerts,receipt_emails,require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id]),
+      pool.query("SELECT restriction_type,reason FROM public.admin_restrictions WHERE user_id=$1 AND active=true AND restriction_type IN ('vault_access','wallet_access')",[req.user.id])
+    ]);
+    res.json({accountNo:req.user.account_no,name:req.user.name,email:req.user.email,wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),security:credential.rows[0] || {passcode_configured:false,transaction_pin_configured:false},preferences:prefs.rows[0] || {email_alerts:true,receipt_emails:true,require_vault_for_transfer:false},restrictions:restrictions.rows,sessionUnlocked:!!req.session.vaultUnlockedAt,note:"Private Vault controls protect DUTSTAR application records. They do not custody funds or initiate external payments."});
+  }));
+
+  router.post("/vault/passcode/setup", current, wrap(async (req,res) => {
+    const code = String(req.body.passcode || "");
+    if (!/^[0-9]{6}$/.test(code)) return fail(res,400,"Vault passcode must contain exactly six digits.");
+    if (await activeRestriction(pool,req.user.id,"vault_access")) return fail(res,403,"Vault access is restricted. Contact support.");
+    const hash = await bcrypt.hash(code,12);
+    await pool.query("INSERT INTO public.vault_credentials(user_id,passcode_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET passcode_hash=EXCLUDED.passcode_hash,failed_attempts=0,locked_until=NULL,updated_at=now()",[req.user.id,hash]);
+    await audit(pool,req.user.id,"VAULT_PASSCODE_SET","Customer configured vault passcode.");
+    res.json({ok:true});
+  }));
+
+  router.post("/vault/unlock", current, wrap(async (req,res) => {
+    if (await activeRestriction(pool,req.user.id,"vault_access")) return fail(res,403,"Vault access is restricted. Contact support.");
+    const row = (await pool.query("SELECT * FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+    if (!row || !row.passcode_hash) return fail(res,409,"Set up your six-digit Vault passcode first.");
+    if (row.locked_until && new Date(row.locked_until) > new Date()) return fail(res,423,"Vault is temporarily locked. Try again later.");
+    const ok = await bcrypt.compare(String(req.body.passcode || ""),row.passcode_hash);
+    if (!ok) {
+      const attempts = Number(row.failed_attempts || 0) + 1;
+      const lock = attempts >= 5 ? new Date(Date.now()+15*60*1000) : null;
+      await pool.query("UPDATE public.vault_credentials SET failed_attempts=$1,locked_until=$2,updated_at=now() WHERE user_id=$3",[attempts,lock,req.user.id]);
+      return fail(res,401,lock ? "Too many failed attempts. Vault locked for 15 minutes." : "Incorrect Vault passcode.");
+    }
+    await pool.query("UPDATE public.vault_credentials SET failed_attempts=0,locked_until=NULL,updated_at=now() WHERE user_id=$1",[req.user.id]);
+    req.session.vaultUnlockedAt = Date.now();
+    await audit(pool,req.user.id,"VAULT_UNLOCKED","Vault session opened.");
+    res.json({ok:true,expiresInMinutes:10});
+  }));
+
+  router.post("/vault/lock", current, wrap(async (req,res) => {
+    delete req.session.vaultUnlockedAt;
+    await audit(pool,req.user.id,"VAULT_LOCKED","Vault session closed.");
+    res.json({ok:true});
+  }));
+
+  router.patch("/vault/preferences", current, wrap(async (req,res) => {
+    const p = req.body || {};
+    await pool.query("INSERT INTO public.vault_preferences(user_id,email_alerts,receipt_emails,require_vault_for_transfer) VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET email_alerts=EXCLUDED.email_alerts,receipt_emails=EXCLUDED.receipt_emails,require_vault_for_transfer=EXCLUDED.require_vault_for_transfer,updated_at=now()",[req.user.id,p.emailAlerts !== false,p.receiptEmails !== false,p.requireVaultForTransfer === true]);
+    await audit(pool,req.user.id,"VAULT_PREFERENCES_UPDATED","Customer updated Vault preferences.");
+    res.json({ok:true});
+  }));
+
+  router.put("/vault/transaction-pin", current, wrap(async (req,res) => {
+    if (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000) return fail(res,423,"Unlock your Private Vault before changing the transaction PIN.");
+    const pin = String(req.body.pin || "");
+    if (!/^[0-9]{6}$/.test(pin)) return fail(res,400,"Transaction PIN must contain exactly six digits.");
+    const hash = await bcrypt.hash(pin,12);
+    await pool.query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
+    await audit(pool,req.user.id,"TRANSACTION_PIN_UPDATED","Customer updated transaction PIN.");
+    res.json({ok:true});
+  }));
+
+  router.get("/wallets", current, wrap(async (req,res) => {
+    const r = await pool.query("SELECT id,currency,balance_cents,status,daily_limit_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]);
+    res.json(r.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents),dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents)})));
+  }));
+
+  router.get("/admin/overview", current, admin, wrap(async (req,res) => {
+    const [users,transactions,wallets,recent,requests] = await Promise.all([
+      pool.query("SELECT COUNT(*)::int AS n FROM public.users WHERE role='customer'"),
+      pool.query("SELECT COUNT(*)::int AS n FROM public.transactions"),
+      pool.query("SELECT currency,COALESCE(SUM(balance_cents),0) AS total FROM public.wallets GROUP BY currency ORDER BY currency"),
+      pool.query(txRow+" ORDER BY t.id DESC LIMIT 20"),
+      pool.query("SELECT COUNT(*)::int AS n FROM public.ledger_requests WHERE status='pending'")
+    ]);
+    res.json({users:users.rows[0].n,transactions:transactions.rows[0].n,pendingLedgerRequests:requests.rows[0].n,wallets:wallets.rows.map(w=>Object.assign({},w,{total:money(w.total)})),recent:recent.rows.map(formatTx)});
+  }));
+
+  router.get("/admin/users", current, admin, wrap(async (req,res) => {
+    const r = await pool.query("SELECT u.id,u.name,u.email,u.role,u.status,u.account_no,u.created_at,p.phone,p.city,p.state FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id ORDER BY u.id DESC LIMIT 1000");
+    res.json(r.rows);
+  }));
+
+  router.get("/admin/users/:id", current, admin, wrap(async (req,res) => {
+    const id = Number(req.params.id);
+    const user = await pool.query("SELECT u.id,u.name,u.email,u.role,u.status,u.account_no,u.created_at,p.* FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1",[id]);
+    if (!user.rows[0]) return fail(res,404,"Customer not found.");
+    const [wallets,transactions,restrictions] = await Promise.all([
+      pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1",[id]),
+      pool.query(txRow+" WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 50",[id]),
+      pool.query("SELECT * FROM public.admin_restrictions WHERE user_id=$1 ORDER BY created_at DESC",[id])
+    ]);
+    res.json({user:user.rows[0],wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),transactions:transactions.rows.map(formatTx),restrictions:restrictions.rows});
+  }));
+
+  router.patch("/admin/users/:id/status", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id), status=clean(req.body.status,20);
+    if (!["active","suspended","restricted"].includes(status)) return fail(res,400,"Invalid customer status.");
+    const target=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[id])).rows[0];
+    if (!target || target.role==="super_admin" || (target.role==="staff_admin" && req.user.role!=="super_admin")) return fail(res,403,"This account cannot be changed by your role.");
+    await pool.query("UPDATE public.users SET status=$1 WHERE id=$2",[status,id]);
+    await audit(pool,req.user.id,"CUSTOMER_STATUS_CHANGED","User "+id+" status set to "+status);
+    res.json({ok:true});
+  }));
+
+  router.patch("/admin/users/:id/role", current, superAdmin, wrap(async (req,res) => {
+    const id=Number(req.params.id), role=clean(req.body.role,30);
+    if (!["customer","staff_admin"].includes(role)) return fail(res,400,"Invalid role.");
+    const target=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[id])).rows[0];
+    if (!target || target.role==="super_admin") return fail(res,403,"Protected account.");
+    await pool.query("UPDATE public.users SET role=$1 WHERE id=$2",[role,id]);
+    await audit(pool,req.user.id,"CUSTOMER_ROLE_CHANGED","User "+id+" role set to "+role);
+    res.json({ok:true});
+  }));
+
+  router.patch("/admin/users/:id/profile", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id), name=clean(req.body.name,80);
+    if (name.length<2) return fail(res,400,"Enter a valid customer name.");
+    await pool.query("UPDATE public.users SET name=$1 WHERE id=$2",[name,id]);
+    await audit(pool,req.user.id,"ADMIN_PROFILE_CORRECTION","Customer "+id+" name corrected by administrator.");
+    res.json({ok:true});
+  }));
+
+  router.patch("/admin/wallets/:id", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id), status=clean(req.body.status,20);
+    if (!["active","frozen","restricted"].includes(status)) return fail(res,400,"Invalid wallet status.");
+    const r=await pool.query("UPDATE public.wallets SET status=$1,updated_at=now() WHERE id=$2 RETURNING id,user_id,currency,status",[status,id]);
+    if (!r.rowCount) return fail(res,404,"Wallet not found.");
+    await pool.query("INSERT INTO public.wallet_controls(wallet_id,updated_by) VALUES($1,$2) ON CONFLICT(wallet_id) DO UPDATE SET updated_by=EXCLUDED.updated_by,updated_at=now()",[id,req.user.id]);
+    await audit(pool,req.user.id,"WALLET_STATUS_CHANGED","Wallet "+id+" set to "+status);
+    res.json({ok:true,wallet:r.rows[0]});
+  }));
+
+  router.get("/admin/restrictions", current, admin, wrap(async (req,res) => {
+    const r=await pool.query("SELECT r.*,u.name AS customer_name,u.account_no FROM public.admin_restrictions r JOIN public.users u ON u.id=r.user_id ORDER BY r.created_at DESC LIMIT 500");
+    res.json(r.rows);
+  }));
+
+  router.post("/admin/restrictions", current, admin, wrap(async (req,res) => {
+    const userId=Number(req.body.userId), type=clean(req.body.type,30), reason=clean(req.body.reason,300);
+    if (!["transfers","wallet_access","vault_access","account_access"].includes(type) || reason.length<5) return fail(res,400,"Choose a valid restriction and provide a reason.");
+    const user=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[userId])).rows[0];
+    if (!user || user.role==="super_admin" || (user.role==="staff_admin" && req.user.role!=="super_admin")) return fail(res,403,"This customer cannot be restricted.");
+    const r=await pool.query("INSERT INTO public.admin_restrictions(user_id,restriction_type,reason,created_by) VALUES($1,$2,$3,$4) RETURNING *",[userId,type,reason,req.user.id]);
+    await audit(pool,req.user.id,"CUSTOMER_RESTRICTION_ADDED","Restriction "+type+" applied to user "+userId);
+    res.status(201).json(r.rows[0]);
+  }));
+
+  router.post("/admin/restrictions/:id/remove", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id);
+    const r=await pool.query("UPDATE public.admin_restrictions SET active=false,removed_by=$1,removed_at=now() WHERE id=$2 AND active=true RETURNING *",[req.user.id,id]);
+    if (!r.rowCount) return fail(res,404,"Active restriction not found.");
+    await audit(pool,req.user.id,"CUSTOMER_RESTRICTION_REMOVED","Restriction "+id+" removed.");
+    res.json({ok:true});
+  }));
+
+  router.post("/admin/adjustment", current, admin, wrap(async (req,res) => {
+    const account=clean(req.body.accountNo,24).toUpperCase(), currency=clean(req.body.currency,3).toUpperCase(), direction=clean(req.body.direction,10), reason=clean(req.body.reason,300);
+    if (!currencies.includes(currency) || !validAmount(req.body.amount) || !["credit","debit"].includes(direction) || reason.length<8) return fail(res,400,"Provide a valid adjustment, amount, currency and reason (at least 8 characters).");
+    const value=toCents(req.body.amount), ref=reference();
+    await tx(async db => {
+      const target=(await db.query("SELECT id FROM public.users WHERE account_no=$1 AND role='customer' AND status='active' FOR UPDATE",[account])).rows[0];
+      if (!target) throw new Error("CUSTOMER_NOT_FOUND");
+      const wallet=await getWallet(db,target.id,currency,true);
+      const system=(await db.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
+      if (!wallet || !system) throw new Error("WALLET_NOT_FOUND");
+      if (direction==="debit" && wallet.balance_cents<value) throw new Error("INSUFFICIENT_BALANCE");
+      await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[direction==="credit"?value:-value,wallet.id]);
+      await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents+$1 WHERE id=$2",[direction==="credit"?-value:value,system.id]);
+      const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9) RETURNING id",[ref,direction==="debit"?target.id:null,direction==="credit"?target.id:null,currency,value,"admin_"+direction,reason,req.user.id,JSON.stringify({channel:"admin_ledger_adjustment",external_settlement:false})])).rows[0];
+      await addPosting(db,tr.id,direction==="credit"?null:wallet.id,direction==="credit"?system.id:null,direction==="credit"?"debit":"credit",value);
+      await addPosting(db,tr.id,direction==="credit"?wallet.id:null,direction==="credit"?null:system.id,direction==="credit"?"credit":"debit",value);
+      await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,reason]);
+      await audit(db,req.user.id,"LEDGER_ADJUSTMENT",direction+" "+currency+" "+money(value)+" for "+account+"; "+reason);
+    });
+    res.json({ok:true,message:"Auditable internal ledger adjustment posted.",reference:ref});
+  }).catch(e => {
+    if(e.message==="CUSTOMER_NOT_FOUND") return fail(res,404,"Active customer not found.");
+    if(e.message==="WALLET_NOT_FOUND") return fail(res,404,"Customer wallet not found.");
+    if(e.message==="INSUFFICIENT_BALANCE") return fail(res,400,"Insufficient customer ledger balance.");
+    throw e;
+  }));
+
+  router.post("/ledger-requests", current, wrap(async (req,res) => {
+    const currency=clean(req.body.currency,3).toUpperCase(), amount=req.body.amount, type=clean(req.body.type,20), description=clean(req.body.description,240);
+    if (!currencies.includes(currency) || !validAmount(amount) || !["credit_review","debit_review"].includes(type)) return fail(res,400,"Enter a valid ledger review request.");
+    const r=await pool.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[reference(),req.user.id,currency,toCents(amount),type,description]);
+    await audit(pool,req.user.id,"LEDGER_REVIEW_REQUESTED",type+" "+currency+" "+money(toCents(amount)));
+    res.status(201).json(r.rows[0]);
+  }));
+
+  router.get("/ledger-requests", current, wrap(async (req,res) => {
+    const r=await pool.query("SELECT id,reference,currency,amount_cents,request_type,status,description,review_note,created_at,reviewed_at FROM public.ledger_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[req.user.id]);
+    res.json(r.rows.map(x=>Object.assign({},x,{amount:money(x.amount_cents)})));
+  }));
+
+  router.get("/admin/ledger-requests", current, admin, wrap(async (req,res) => {
+    const r=await pool.query("SELECT l.*,u.name AS customer_name,u.email,u.account_no FROM public.ledger_requests l JOIN public.users u ON u.id=l.user_id ORDER BY CASE WHEN l.status='pending' THEN 0 ELSE 1 END,l.id DESC LIMIT 500");
+    res.json(r.rows.map(x=>Object.assign({},x,{amount:money(x.amount_cents)})));
+  }));
+
+  router.patch("/admin/ledger-requests/:id", current, admin, wrap(async (req,res) => {
+    const id=Number(req.params.id), decision=clean(req.body.status,20), note=clean(req.body.note,300);
+    if (!["approved","rejected"].includes(decision)) return fail(res,400,"Decision must be approved or rejected.");
+    await tx(async db => {
+      const request=(await db.query("SELECT * FROM public.ledger_requests WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if (!request || request.status!=="pending") throw new Error("REQUEST_NOT_PENDING");
+      if (decision==="approved") {
+        const wallet=await getWallet(db,request.user_id,request.currency,true);
+        const system=(await db.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[request.currency])).rows[0];
+        if (!wallet || !system) throw new Error("WALLET_NOT_FOUND");
+        const credit=request.request_type==="credit_review";
+        if (!credit && wallet.balance_cents<request.amount_cents) throw new Error("INSUFFICIENT_BALANCE");
+        const delta=credit?request.amount_cents:-request.amount_cents;
+        await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[delta,wallet.id]);
+        await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents-$1 WHERE id=$2",[delta,system.id]);
+        const ref=reference();
+        const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9) RETURNING id",[ref,credit?null:request.user_id,credit?request.user_id:null,request.currency,request.amount_cents,"admin_"+(credit?"credit":"debit"),"Approved ledger review: "+(request.description||""),req.user.id,JSON.stringify({channel:"reviewed_internal_ledger",external_settlement:false})])).rows[0];
+        await addPosting(db,tr.id,credit?null:wallet.id,credit?system.id:null,credit?"debit":"credit",request.amount_cents);
+        await addPosting(db,tr.id,credit?wallet.id:null,credit?null:system.id,credit?"credit":"debit",request.amount_cents);
+        await db.query("UPDATE public.ledger_requests SET status=$1,reviewed_by=$2,review_note=$3,reviewed_at=now(),transaction_id=$4 WHERE id=$5",[decision,req.user.id,note,tr.id,id]);
+      } else {
+        await db.query("UPDATE public.ledger_requests SET status=$1,reviewed_by=$2,review_note=$3,reviewed_at=now() WHERE id=$4",[decision,req.user.id,note,id]);
+      }
+      await audit(db,req.user.id,"LEDGER_REQUEST_"+decision.toUpperCase(),"Request "+id+" reviewed: "+note);
+    });
+    res.json({ok:true});
+  }).catch(e => {
+    if(e.message==="REQUEST_NOT_PENDING") return fail(res,409,"This ledger request is no longer pending.");
+    if(e.message==="WALLET_NOT_FOUND") return fail(res,404,"Wallet not found.");
+    if(e.message==="INSUFFICIENT_BALANCE") return fail(res,400,"Customer wallet has insufficient balance for this debit review.");
+    throw e;
+  }));
+
+  router.get("/admin/transactions", current, admin, wrap(async (req,res) => {
+    const r=await pool.query(txRow+" ORDER BY t.id DESC LIMIT 500");
+    res.json(r.rows.map(formatTx));
+  }));
+
+  router.get("/admin/audit", current, admin, wrap(async (req,res) => {
+    const r=await pool.query("SELECT a.*,u.name AS actor_name,u.email AS actor_email FROM public.audit_logs a LEFT JOIN public.users u ON u.id=a.actor_id ORDER BY a.id DESC LIMIT 500");
+    res.json(r.rows);
+  }));
+
+  router.get("/admin/ledger", current, admin, wrap(async (req,res) => {
+    const r=await pool.query("SELECT t.reference,t.currency,t.amount_cents,t.type,t.status,t.created_at,lp.direction,lp.amount_cents AS posting_amount,w.currency AS wallet_currency,w.user_id,sw.currency AS system_currency FROM public.ledger_postings lp JOIN public.transactions t ON t.id=lp.transaction_id LEFT JOIN public.wallets w ON w.id=lp.wallet_id LEFT JOIN public.system_wallets sw ON sw.id=lp.system_wallet_id ORDER BY lp.id DESC LIMIT 1000");
+    res.json(r.rows.map(x=>Object.assign({},x,{amount:money(x.posting_amount)})));
+  }));
+
+  router.get("/admin/transactions/:id/status-history", current, admin, wrap(async (req,res) => {
+    const r=await pool.query("SELECT h.*,u.name AS actor_name FROM public.transaction_status_history h LEFT JOIN public.users u ON u.id=h.changed_by WHERE h.transaction_id=$1 ORDER BY h.id DESC",[Number(req.params.id)]);
+    res.json(r.rows);
+  }));
+
+  router.get("/support/conversations", current, wrap(async (req,res) => {
+    const r=await pool.query("SELECT c.*, (SELECT message FROM public.support_messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message FROM public.support_conversations c WHERE c.user_id=$1 ORDER BY c.last_message_at DESC",[req.user.id]);
+    res.json(r.rows);
+  }));
+
+  router.post("/support/conversations", current, wrap(async (req,res) => {
+    const subject=clean(req.body.subject,120), message=clean(req.body.message,4000);
+    if(subject.length<3 || message.length<1) return fail(res,400,"Enter a subject and message.");
+    const result=await tx(async db=>{
+      const c=(await db.query("INSERT INTO public.support_conversations(user_id,subject) VALUES($1,$2) RETURNING *",[req.user.id,subject])).rows[0];
+      const m=(await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,message) VALUES($1,$2,$3) RETURNING *",[c.id,req.user.id,message])).rows[0];
+      await audit(db,req.user.id,"SUPPORT_CONVERSATION_CREATED","Conversation "+c.id+" created.");
+      return {conversation:c,message:m};
+    });
+    res.status(201).json(result);
+  }));
+
+  router.get("/support/conversations/:id/messages", current, wrap(async (req,res) => {
+    const id=Number(req.params.id);
+    const c=(await pool.query("SELECT id,user_id FROM public.support_conversations WHERE id=$1",[id])).rows[0];
+    if(!c || (c.user_id!==req.user.id && !["super_admin","staff_admin"].includes(req.user.role))) return fail(res,404,"Conversation not found.");
+    const r=await pool.query("SELECT m.*,u.name AS sender_name,u.role AS sender_role FROM public.support_messages m JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
+    res.json(r.rows);
+  }));
+
+  router.post("/support/conversations/:id/messages", current, wrap(async (req,res) => {
+    const id=Number(req.params.id), message=clean(req.body.message,4000);
+    if(!message) return fail(res,400,"Message cannot be empty.");
+    const c=(await pool.query("SELECT * FROM public.support_conversations WHERE id=$1",[id])).rows[0];
+    if(!c || (c.user_id!==req.user.id && !["super_admin","staff_admin"].includes(req.user.role))) return fail(res,404,"Conversation not found.");
+    const result=await tx(async db=>{
+      const m=(await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,message) VALUES($1,$2,$3) RETURNING *",[id,req.user.id,message])).rows[0];
+      await db.query("UPDATE public.support_conversations SET last_message_at=now(),status=CASE WHEN $2 THEN 'pending' ELSE 'open' END WHERE id=$1",[id,req.user.role==="customer"]);
+      await audit(db,req.user.id,"SUPPORT_MESSAGE_SENT","Message added to conversation "+id);
+      return m;
+    });
+    res.status(201).json(result);
+  }));
+
+  router.get("/admin/support/conversations", current, admin, wrap(async (req,res) => {
+    const r=await pool.query("SELECT c.*,u.name AS customer_name,u.email,u.account_no FROM public.support_conversations c JOIN public.users u ON u.id=c.user_id ORDER BY c.last_message_at DESC LIMIT 500");
+    res.json(r.rows);
+  }));
+
+  router.patch("/admin/support/conversations/:id", current, admin, wrap(async (req,res) => {
+    const status=clean(req.body.status,20);
+    if(!["open","pending","closed"].includes(status)) return fail(res,400,"Invalid support status.");
+    const r=await pool.query("UPDATE public.support_conversations SET status=$1,assigned_to=$2 WHERE id=$3 RETURNING *",[status,req.user.id,Number(req.params.id)]);
+    if(!r.rowCount) return fail(res,404,"Conversation not found.");
+    await audit(pool,req.user.id,"SUPPORT_STATUS_CHANGED","Conversation "+req.params.id+" set to "+status);
+    res.json(r.rows[0]);
+  }));
+
+  return router;
+};
