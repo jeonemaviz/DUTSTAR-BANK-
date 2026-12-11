@@ -403,16 +403,32 @@ boot();
 // Profile and Vault customer controls integrated with the DUTSTAR API.
 
 
-// Browser/Android Back navigates through DUTSTAR pages, but never exits the app.
+// Keep Android/browser Back inside DUTSTAR. Page history still works normally;
+// the root guard prevents the final Back action from leaving the web app.
 (function manageAppBackNavigation(){
-  const initialPage = () => state.user ? state.page : "Public";
-  window.history.replaceState({ dutstarAppRoot: true }, "", window.location.href);
-  window.addEventListener("popstate", event => {
-    if (event.state && event.state.dutstarPage) {
-      loadPage(event.state.dutstarPage, true);
+  const currentPage=()=>state.user?(state.page||"Overview"):"Public";
+  const url=()=>window.location.href;
+  const pushRootGuard=()=>{
+    try{
+      window.history.pushState({dutstarAppRoot:true},"",url());
+      window.history.pushState({dutstarPage:currentPage()},"",url());
+    }catch{}
+  };
+  try{
+    window.history.replaceState({dutstarAppRoot:true},"",url());
+    window.history.pushState({dutstarPage:currentPage()},"",url());
+  }catch{}
+  window.addEventListener("popstate",event=>{
+    if(event.state&&event.state.dutstarPage){
+      const page=event.state.dutstarPage;
+      if(state.user&&navItems().some(item=>item[0]===page))loadPage(page,true);
+      else if(!state.user)landing();
       return;
     }
-    // We reached the app's root history entry: remain on the current page.
-    window.history.pushState({ dutstarPage: initialPage() }, "", window.location.href);
+    // At the root: immediately rebuild the guard instead of allowing browser exit.
+    pushRootGuard();
+  });
+  window.addEventListener("pageshow",event=>{
+    if(event.persisted&&!window.history.state?.dutstarPage&&!window.history.state?.dutstarAppRoot)pushRootGuard();
   });
 })();
