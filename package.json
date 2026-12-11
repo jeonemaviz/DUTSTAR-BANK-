@@ -19,6 +19,7 @@
     "express-session": "^1.18.1",
     "helmet": "^8.0.0",
     "@supabase/supabase-js": "^2.49.1",
-    "connect-sqlite3": "^0.9.15"
+    "connect-sqlite3": "^0.9.15",
+    "ws": "^8.18.0"
   }
 }
