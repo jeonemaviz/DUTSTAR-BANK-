@@ -11,7 +11,6 @@ const path = require("path");
 
 types.setTypeParser(20, value => Number(value));
 const app = express();
-app.use((req,res,next)=>{const host=String(req.headers.host||"").split(":")[0].toLowerCase();if(host==="bank.dutstar.online"||host==="www.bank.dutstar.online")return res.redirect(301,"https://dutstar.online"+req.originalUrl);next();});
 const PORT = Number(process.env.PORT || 3000);
 const DATABASE_URL = process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required. Configure the Supabase PostgreSQL connection string in Railway.");
