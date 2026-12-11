@@ -85,6 +85,21 @@ async function openCustomerTransaction(id){
  $("#saveTransactionNote").onclick=async()=>{try{await api("/transactions/"+id+"/note",{method:"PUT",body:JSON.stringify({note:$("#transactionNote").value})});$("#transactionNoteError").textContent="Private note saved."}catch(e){$("#transactionNoteError").textContent=e.message}};
 }
 
+
+function pinKeypad(id){
+ return `<div class="pin-entry"><input id="${id}" class="pin-display" type="password" value="" readonly inputmode="none" autocomplete="off" maxlength="4" placeholder="••••" aria-label="Four-digit transaction PIN"><div class="pin-keypad" data-pin-keypad="${id}">${["1","2","3","4","5","6","7","8","9","clear","0","back"].map(k=>k==="clear"?'<button type="button" class="pin-key pin-action" data-pin-key="clear">Clear</button>':k==="back"?'<button type="button" class="pin-key pin-action" data-pin-key="back" aria-label="Delete last digit">⌫</button>':`<button type="button" class="pin-key" data-pin-key="${k}" aria-label="Digit ${k}">${k}</button>`).join("")}</div><small class="field-hint">Use the secure on-screen keypad. Four digits required.</small></div>`;
+}
+function bindPinKeypad(id){
+ const input=$("#"+id),pad=document.querySelector('[data-pin-keypad="'+id+'"]');if(!input||!pad)return;
+ pad.querySelectorAll("[data-pin-key]").forEach(button=>button.onclick=()=>{
+  const key=button.dataset.pinKey;
+  if(key==="clear")input.value="";
+  else if(key==="back")input.value=input.value.slice(0,-1);
+  else if(/^\d$/.test(key)&&input.value.length<4)input.value+=key;
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+ });
+}
+
 function transfer(){
  const wallets=(state.dashboard?.wallets||[]).filter(w=>w.status==="active");
  const [first]=wallets;
@@ -96,11 +111,12 @@ function transfer(){
  <div class="field"><label for="tcurrency">From wallet</label><select id="tcurrency">${wallets.map(w=>`<option value="${esc(w.currency)}" ${w.currency=== "USD"?"selected":""}>${esc(w.currency)} wallet · ${fmt(w.balance,w.currency)} available</option>`).join("")}</select></div>
  <div class="field"><label for="tamount">Amount</label><div class="amount-input"><span id="currencyPrefix">${first?.currency||"USD"}</span><input id="tamount" type="number" min=".01" step=".01" inputmode="decimal" placeholder="0.00"></div><small id="availableBalance" class="field-hint">${first?fmt(first.balance,first.currency)+" available":"No active wallet available"}</small></div>
  <div class="field"><label for="tdesc">Payment reference <span class="optional">(optional)</span></label><input id="tdesc" maxlength="120" placeholder="What is this transfer for?"></div>
- <div class="field"><label for="tpin">Transaction PIN <span class="optional">(if configured)</span></label><input id="tpin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Enter your 4-digit PIN"></div>
+ <div class="field"><label for="tpin">Transaction PIN <span class="optional">(if configured)</span></label>${pinKeypad("tpin")}</div>
  <div class="transfer-security"><span>▣</span><p>Your transfer is processed as an internal DUTSTAR ledger entry. Check recipient details carefully before confirming.</p></div>
  <div class="error" id="terr" role="alert"></div><button class="btn block transfer-submit" id="reviewTransfer" ${wallets.length?"":"disabled"}>Review transfer <span>→</span></button></section>
  <aside class="card transfer-summary"><h3>Transfer summary</h3><div class="summary-row"><span>Transfer type</span><b>Customer transfer</b></div><div class="summary-row"><span>Processing</span><b>Internal ledger</b></div><div class="summary-row"><span>Currency wallets</span><b>USD · EUR · GBP</b></div><div class="summary-note">Only transfer to a DUTSTAR account number. Transfers do not use external bank payment networks.</div></aside></div>`);
  const currency=$("#tcurrency"),amount=$("#tamount"),recipient=$("#recipient"),pin=$("#tpin"),desc=$("#tdesc");
+ bindPinKeypad("tpin");
  const sync=()=>{const w=wallets.find(x=>x.currency===currency.value);$("#currencyPrefix").textContent=currency.value;$("#availableBalance").textContent=w?fmt(w.balance,w.currency)+" available":"Wallet unavailable"};
  currency.onchange=sync;
  $("#reviewTransfer").onclick=()=>{
@@ -108,7 +124,7 @@ function transfer(){
   if(!/^DS[A-Z0-9]{6,20}$/.test(accountNo)){$("#terr").textContent="Enter a valid DUTSTAR account number.";recipient.focus();return}
   if(accountNo===String(state.user.accountNo||"").toUpperCase()){$("#terr").textContent="You cannot transfer to your own account.";return}
   if(!Number.isFinite(value)||value<=0){$("#terr").textContent="Enter an amount greater than zero.";amount.focus();return}
-  if(pin.value&&!/^\d{6}$/.test(pin.value)){$("#terr").textContent="Transaction PIN must contain six digits.";pin.focus();return}
+  if(pin.value&&!/^\d{4}$/.test(pin.value)){$("#terr").textContent="Transaction PIN must contain four digits.";pin.focus();return}
   const w=wallets.find(x=>x.currency===c);if(!w){$("#terr").textContent="The selected wallet is not available.";return}
   if(value>Number(w.balance)){ $("#terr").textContent="The amount exceeds your available wallet balance.";return}
   const payload={accountNo,currency:c,amount:value.toFixed(2),description:desc.value.trim(),transactionPin:pin.value};
@@ -136,10 +152,11 @@ async function internationalTransfer(){
  <div class="field"><label>SWIFT / BIC</label><input id="ixSwift" maxlength="11" autocapitalize="characters" placeholder="8 or 11 characters"></div>
  <div class="field"><label>IBAN <span class="optional">(if applicable)</span></label><input id="ixIban" maxlength="34" autocapitalize="characters"></div>
  <div class="field"><label>Transfer purpose</label><input id="ixPurpose" maxlength="160" placeholder="e.g. Family support, tuition, invoice"></div>
- <div class="field"><label>Transaction PIN <span class="optional">(if configured)</span></label><input id="ixPin" type="password" inputmode="numeric" maxlength="4"></div>
+ <div class="field"><label>Transaction PIN <span class="optional">(if configured)</span></label>${pinKeypad("ixPin")}</div>
  <div class="error" id="ixError" role="alert"></div><button class="btn block" id="ixSubmit">Submit for review</button></section>
  <aside class="card transfer-summary"><h3>How it works</h3><div class="summary-row"><span>Initial status</span><b>Pending review</b></div><div class="summary-row"><span>Wallet debit</span><b>No</b></div><div class="summary-row"><span>FX quote</span><b>Operations review</b></div><div class="summary-row"><span>External delivery</span><b>Not enabled</b></div></aside></div>
  <section class="card" style="margin-top:18px"><h3>Your international transfer requests</h3><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Beneficiary</th><th>Route</th><th>Amount</th><th>Status</th><th>Operations note</th></tr></thead><tbody>${history.map(r=>`<tr><td>${esc(r.reference)}</td><td>${esc(r.beneficiary_name)}<br><small>${esc(r.beneficiary_bank)}</small></td><td>${esc(r.source_currency)} → ${esc(r.destination_currency)}<br><small>${esc(r.beneficiary_country)}</small></td><td>${fmt(r.source_amount,r.source_currency)}</td><td><span class="status">${esc(r.status.replaceAll("_"," "))}</span></td><td>${esc(r.admin_note||"Awaiting review")}</td></tr>`).join("")||'<tr><td colspan="6" class="empty">No international requests yet.</td></tr>'}</tbody></table></div></section>`);
+ bindPinKeypad("ixPin");
  $("#ixSubmit").onclick=async()=>{const b=$("#ixSubmit");b.disabled=true;try{const d=await api("/international-transfers",{method:"POST",body:JSON.stringify({sourceCurrency:$("#ixSource").value,destinationCurrency:$("#ixDest").value,amount:$("#ixAmount").value,beneficiaryName:$("#ixName").value,country:$("#ixCountry").value,bankName:$("#ixBank").value,accountNumber:$("#ixAccount").value,swiftBic:$("#ixSwift").value,iban:$("#ixIban").value,purpose:$("#ixPurpose").value,transactionPin:$("#ixPin").value})});$("#ixError").textContent=d.message+" Reference: "+d.reference;await internationalTransfer()}catch(e){$("#ixError").textContent=e.message}finally{b.disabled=false}};
 }
 
