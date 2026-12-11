@@ -130,13 +130,14 @@ async function current(req,res,next){
   }
   if(result.error || !result.data.user) {req.session.destroy(()=>{});return res.status(401).json({error:"Please sign in again."});}
   req.user=ensureLocalUser(result.data.user);
+  req.supabaseUser=createClient(SUPABASE_URL,SUPABASE_KEY,{global:{headers:{Authorization:"Bearer "+req.session.authAccessToken}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   next();
  } catch(e) { next(e); }
 }
 app.post("/api/register",async(req,res)=>{
  if(!authReady(res)) return;
  const name=String(req.body.name||"").trim(),email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
- if(name.length<2||name.length>80||!/^.+@.+\\..+$/.test(email)||password.length<8) return res.status(400).json({error:"Enter a valid name and email. Password must be at least 8 characters."});
+ if(name.length<2||name.length>80||!/^.+@.+\..+$/.test(email)||password.length<8) return res.status(400).json({error:"Enter a valid name and email. Password must be at least 8 characters."});
  try {
   const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name}}});
   if(error) return res.status(400).json({error:error.message});
@@ -244,10 +245,11 @@ app.get("/api/vault",current,(req,res)=>{
  res.json({wallets,accountNo:req.user.account_no,security:{passwordChangeAvailable:true,transactionPinConfigured:false,transferLimit:"Not configured"},note:"Vault settings are customer-controlled. Sensitive credentials are never shown to administrators."});
 });
 app.post("/api/change-password",current,async(req,res)=>{
- const old=String(req.body.oldPassword||""), next=String(req.body.newPassword||"");
- if(!bcrypt.compareSync(old,req.user.password_hash))return res.status(400).json({error:"Current password is incorrect."});
- if(next.length<10)return res.status(400).json({error:"New password must be at least 10 characters."});
- db.prepare("UPDATE users SET password_hash=? WHERE id=?").run(bcrypt.hashSync(next,12),req.user.id);audit(req.user.id,"PASSWORD_CHANGED");res.json({ok:true});
+ const next=String(req.body.newPassword||"");
+ if(next.length<8)return res.status(400).json({error:"New password must be at least 8 characters."});
+ const {error}=await req.supabaseUser.auth.updateUser({password:next});
+ if(error)return res.status(400).json({error:error.message});
+ audit(req.user.id,"PASSWORD_CHANGED");res.json({ok:true});
 });
 
 // Admin APIs
