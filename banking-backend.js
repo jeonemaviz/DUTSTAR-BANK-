@@ -121,7 +121,7 @@ module.exports = function createDutstarBackend(deps) {
       });
       res.json({ ok:true, message:"Internal ledger transfer completed.", reference:ref, settlement:"internal_only" });
     } catch (e) {
-      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your six-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
+      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
       if (errors[e.message]) return fail(res,errors[e.message][0],errors[e.message][1]);
       throw e;
     }
