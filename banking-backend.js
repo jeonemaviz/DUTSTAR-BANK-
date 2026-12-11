@@ -12,7 +12,7 @@ module.exports = function createDutstarBackend(deps) {
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
 
-  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Active customer not found."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
   const toCents = value => Math.round(Number(value) * 100);
   const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
@@ -310,17 +310,12 @@ module.exports = function createDutstarBackend(deps) {
       await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[direction==="credit"?value:-value,wallet.id]);
       await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents+$1 WHERE id=$2",[direction==="credit"?-value:value,system.id]);
       const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9) RETURNING id",[ref,direction==="debit"?target.id:null,direction==="credit"?target.id:null,currency,value,"admin_"+direction,reason,req.user.id,JSON.stringify({channel:"admin_ledger_adjustment",external_settlement:false})])).rows[0];
-      await addPosting(db,tr.id,direction==="credit"?null:wallet.id,direction==="credit"?system.id:null,direction==="credit"?"debit":"credit",value);
-      await addPosting(db,tr.id,direction==="credit"?wallet.id:null,direction==="credit"?null:system.id,direction==="credit"?"credit":"debit",value);
+      if (direction==="credit") { await addPosting(db,tr.id,null,system.id,"debit",value); await addPosting(db,tr.id,wallet.id,null,"credit",value); }
+      else { await addPosting(db,tr.id,wallet.id,null,"debit",value); await addPosting(db,tr.id,null,system.id,"credit",value); }
       await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,reason]);
       await audit(db,req.user.id,"LEDGER_ADJUSTMENT",direction+" "+currency+" "+money(value)+" for "+account+"; "+reason);
     });
     res.json({ok:true,message:"Auditable internal ledger adjustment posted.",reference:ref});
-  }).catch(e => {
-    if(e.message==="CUSTOMER_NOT_FOUND") return fail(res,404,"Active customer not found.");
-    if(e.message==="WALLET_NOT_FOUND") return fail(res,404,"Customer wallet not found.");
-    if(e.message==="INSUFFICIENT_BALANCE") return fail(res,400,"Insufficient customer ledger balance.");
-    throw e;
   }));
 
   router.post("/ledger-requests", current, wrap(async (req,res) => {
@@ -358,8 +353,8 @@ module.exports = function createDutstarBackend(deps) {
         await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents-$1 WHERE id=$2",[delta,system.id]);
         const ref=reference();
         const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9) RETURNING id",[ref,credit?null:request.user_id,credit?request.user_id:null,request.currency,request.amount_cents,"admin_"+(credit?"credit":"debit"),"Approved ledger review: "+(request.description||""),req.user.id,JSON.stringify({channel:"reviewed_internal_ledger",external_settlement:false})])).rows[0];
-        await addPosting(db,tr.id,credit?null:wallet.id,credit?system.id:null,credit?"debit":"credit",request.amount_cents);
-        await addPosting(db,tr.id,credit?wallet.id:null,credit?null:system.id,credit?"credit":"debit",request.amount_cents);
+        if (credit) { await addPosting(db,tr.id,null,system.id,"debit",request.amount_cents); await addPosting(db,tr.id,wallet.id,null,"credit",request.amount_cents); }
+        else { await addPosting(db,tr.id,wallet.id,null,"debit",request.amount_cents); await addPosting(db,tr.id,null,system.id,"credit",request.amount_cents); }
         await db.query("UPDATE public.ledger_requests SET status=$1,reviewed_by=$2,review_note=$3,reviewed_at=now(),transaction_id=$4 WHERE id=$5",[decision,req.user.id,note,tr.id,id]);
       } else {
         await db.query("UPDATE public.ledger_requests SET status=$1,reviewed_by=$2,review_note=$3,reviewed_at=now() WHERE id=$4",[decision,req.user.id,note,id]);
@@ -367,11 +362,6 @@ module.exports = function createDutstarBackend(deps) {
       await audit(db,req.user.id,"LEDGER_REQUEST_"+decision.toUpperCase(),"Request "+id+" reviewed: "+note);
     });
     res.json({ok:true});
-  }).catch(e => {
-    if(e.message==="REQUEST_NOT_PENDING") return fail(res,409,"This ledger request is no longer pending.");
-    if(e.message==="WALLET_NOT_FOUND") return fail(res,404,"Wallet not found.");
-    if(e.message==="INSUFFICIENT_BALANCE") return fail(res,400,"Customer wallet has insufficient balance for this debit review.");
-    throw e;
   }));
 
   router.get("/admin/transactions", current, admin, wrap(async (req,res) => {
