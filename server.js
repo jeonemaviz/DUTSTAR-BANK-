@@ -130,7 +130,22 @@ async function ensureLocalUser(authUser) {
 
 app.disable("x-powered-by");
 app.disable("etag");
-app.use((req,res,next)=>{if(req.path.startsWith("/api/")){res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");res.setHeader("Pragma","no-cache");res.setHeader("Expires","0")}next()});
+// Never allow stale HTML, JavaScript, or CSS to strand the SPA on its boot screen.
+// Strip conditional request headers because sendFile can otherwise answer 304.
+app.use((req, res, next) => {
+  const parts = String(req.path || "/").split("/").filter(Boolean);
+  const blocked = parts.some(part => /^\.(?:env|git|svn|hg|ht|ds_store|idea|vscode)/i.test(part));
+  if (blocked) return res.status(404).type("text").send("Not found");
+  const frontendAsset = req.path === "/" || req.path === "/app.js" || req.path === "/style.css";
+  if (req.path.startsWith("/api/") || frontendAsset) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    delete req.headers["if-none-match"];
+    delete req.headers["if-modified-since"];
+  }
+  next();
+});
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "100kb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
@@ -458,9 +473,17 @@ app.get("/api/admin/transactions", current, admin, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.get("/style.css", (req, res) => res.sendFile(path.join(__dirname, "Style.css")));
-app.get("/app.js", (req, res) => res.sendFile(path.join(__dirname, "app.js")));
-app.get("*", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+app.get("/style.css", (req, res) => res.sendFile(path.join(__dirname, "Style.css"), { cacheControl: false, lastModified: false }));
+app.get("/app.js", (req, res) => res.type("application/javascript").sendFile(path.join(__dirname, "app.js"), { cacheControl: false, lastModified: false }));
+app.get("*", (req, res) => {
+  // Unknown API endpoints and missing assets must not receive the SPA HTML shell.
+  if (req.path.startsWith("/api/")) return res.status(404).json({ error: "API endpoint not found." });
+  if (path.extname(req.path) || !req.accepts("html")) return res.status(404).type("text").send("Not found");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.sendFile(path.join(__dirname, "index.html"), { cacheControl: false, lastModified: false });
+});
 
 app.use((error, req, res, next) => {
   console.error("Request failed:", error.message);
