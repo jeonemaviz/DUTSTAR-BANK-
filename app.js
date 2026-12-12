@@ -88,7 +88,7 @@ async function loadPage(page,fromBack=false){
  if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}
  state.page=page;try{sessionStorage.setItem("dutstar.lastPage",page)}catch{}
  $("#pageTitle").textContent=page;renderNav();
- $("#view").setAttribute("aria-busy","true");$("#view").innerHTML=`<section class="page-loading" role="status" aria-live="polite" aria-label="Loading ${esc(page)}"><div class="loading-heading"><span class="loading-mark">D</span><div><b>Loading ${esc(page)}</b><small>Securing and preparing your workspace</small></div></div><div class="loading-skeleton-grid" aria-hidden="true"><i></i><i></i><i></i></div><div class="loading-skeleton-panel" aria-hidden="true"><span></span><span></span><span></span></div><div class="loading-progress"><i></i></div><small class="loading-footnote">DUTSTAR BANK <span>•</span> Please wait</small></section>`;
+ $("#view").setAttribute("aria-busy","true");$("#view").innerHTML=`<section class="page-loading" role="status" aria-live="polite" aria-label="Loading ${esc(page)}"><span class="loading-mark" aria-hidden="true">🏦</span><b class="loading-title">Loading ${esc(page)}</b><div class="loading-progress" aria-hidden="true"><i></i></div><small class="loading-footnote">DUTSTAR BANK <span>•</span> SECURE WORKSPACE</small></section>`;
  try{
   if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
   if(loadId!==state.pageLoadId)return;
