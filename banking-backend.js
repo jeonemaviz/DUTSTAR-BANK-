@@ -621,7 +621,8 @@ module.exports = function createDutstarBackend(deps) {
     const wallet=(await pool.query("SELECT id,balance_cents FROM public.wallets WHERE user_id=$1 AND currency=$2 AND status='active' LIMIT 1",[req.user.id,currency])).rows[0];
     if(!wallet)return fail(res,404,"No active wallet was found for the selected currency.");
     const value=toCents(amount);
-    if(type==="debit_review"&&Number(wallet.balance_cents)<value)return fail(res,409,"The selected wallet does not have enough available balance for this debit request.");
+    if(type==="debit_review"&&Number(wallet.balance_cents)<=0)return fail(res,409,"Your selected wallet has no positive available balance to debit.");
+    if(type==="debit_review"&&Number(wallet.balance_cents)<value)return fail(res,409,"The debit amount exceeds your available wallet balance.");
     let fx=null,usdEquivalentCents=null;
     if(type==="credit_review"&&Number(mode.mode)<4){
       try{fx=await frankfurterToUsd(currency)}catch(error){console.error("Frankfurter funding limit check failed:",error.message);return fail(res,503,"Frankfurter exchange rates are unavailable. Your funding request was not submitted; please try again later.");}
@@ -654,21 +655,31 @@ module.exports = function createDutstarBackend(deps) {
       }
       const credit=type==="credit_review";
       let transactionId=null,transactionRef=null,row;
+      const walletLocked=(await client.query("SELECT id,balance_cents FROM public.wallets WHERE user_id=$1 AND currency=$2 AND status='active' FOR UPDATE",[req.user.id,currency])).rows[0];
+      const system=(await client.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
+      if(!walletLocked||!system){await client.query("ROLLBACK");return fail(res,404,"The selected sandbox ledger or active wallet is unavailable.");}
+      if(!credit&&Number(walletLocked.balance_cents)<=0){await client.query("ROLLBACK");return fail(res,409,"Your selected wallet has no positive available balance to debit.");}
+      if(!credit&&Number(walletLocked.balance_cents)<value){await client.query("ROLLBACK");return fail(res,409,"The debit amount exceeds your available wallet balance.");}
+      const txRef=reference();
+      const transactionType=credit?"sandbox_credit":"sandbox_debit";
+      const transactionDescription=(credit?"Sandbox wallet credit: ":"Sandbox wallet debit: ")+description;
+      const metadata={channel:"dutstar_internal_sandbox_ledger",sandbox:true,external_settlement:false,activity_date:activityAt.toISOString(),posted_at:new Date().toISOString(),direction:credit?"credit":"debit",fx_base_currency:fx?"USD":null,fx_rate:fx?String(fx.rate):null,fx_rate_date:fx?fx.date:null,usd_equivalent_cents:usdEquivalentCents==null?null:String(usdEquivalentCents)};
+      const tr=(await client.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata,created_at) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9,$10) RETURNING id",[txRef,credit?null:req.user.id,credit?req.user.id:null,currency,value,transactionType,transactionDescription,req.user.id,JSON.stringify(metadata),activityAt.toISOString()])).rows[0];
+      transactionId=tr.id;transactionRef=txRef;
       if(credit){
-        const walletLocked=(await client.query("SELECT id,balance_cents FROM public.wallets WHERE user_id=$1 AND currency=$2 AND status='active' FOR UPDATE",[req.user.id,currency])).rows[0];
-        const system=(await client.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
-        if(!walletLocked||!system){await client.query("ROLLBACK");return fail(res,404,"The selected sandbox ledger or active wallet is unavailable.");}
-        const txRef=reference();
-        const tr=(await client.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata,created_at) VALUES($1,NULL,$2,$3,$4,'sandbox_credit','completed',$5,$6,$7,$8) RETURNING id",[txRef,req.user.id,currency,value,"Sandbox wallet credit: "+description,req.user.id,JSON.stringify({channel:"dutstar_internal_sandbox_ledger",sandbox:true,external_settlement:false,activity_date:activityAt.toISOString(),posted_at:new Date().toISOString(),fx_base_currency:fx?"USD":null,fx_rate:fx?String(fx.rate):null,fx_rate_date:fx?fx.date:null,usd_equivalent_cents:usdEquivalentCents==null?null:String(usdEquivalentCents)}),activityAt.toISOString()])).rows[0];
-        transactionId=tr.id;transactionRef=txRef;
         await client.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[value,walletLocked.id]);
         await client.query("UPDATE public.system_wallets SET balance_cents=balance_cents-$1 WHERE id=$2",[value,system.id]);
         await addPosting(client,tr.id,null,system.id,"debit",value);
         await addPosting(client,tr.id,walletLocked.id,null,"credit",value);
-        await client.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,"Internal sandbox ledger credit. "+description]);
+      }else{
+        await client.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2",[value,walletLocked.id]);
+        await client.query("UPDATE public.system_wallets SET balance_cents=balance_cents+$1 WHERE id=$2",[value,system.id]);
+        await addPosting(client,tr.id,walletLocked.id,null,"debit",value);
+        await addPosting(client,tr.id,null,system.id,"credit",value);
       }
-      row=(await client.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description,status,reviewed_by,review_note,reviewed_at,transaction_id,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $7='approved' THEN now() ELSE NULL END,$10,$11,$12,$13) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date",[ref,req.user.id,currency,value,type,requestDescription,credit?"approved":"pending",credit?req.user.id:null,credit?"Automatically posted from DUTSTAR internal sandbox ledger.":null,transactionId,usdEquivalentCents,fx&&fx.rate||null,fx&&fx.date||null])).rows[0];
-      await audit(client,req.user.id,credit?"VAULT_SANDBOX_CREDIT_POSTED":"VAULT_FUNDING_REQUESTED",type+" "+currency+" "+money(value)+(fx?" = USD "+money(usdEquivalentCents):"")+(credit?" directly credited from DUTSTAR internal sandbox ledger. Transaction "+transactionRef:" submitted for administrator review.")+" Mode "+freshMode.mode+". Reference "+ref);
+      await client.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,"Internal sandbox ledger "+(credit?"credit":"debit")+" posted directly. "+description]);
+      row=(await client.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description,status,reviewed_by,review_note,reviewed_at,transaction_id,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date) VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,now(),$9,$10,$11,$12) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date",[ref,req.user.id,currency,value,type,requestDescription,req.user.id,"Directly posted from DUTSTAR internal sandbox ledger; no administrator review.",transactionId,usdEquivalentCents,fx&&fx.rate||null,fx&&fx.date||null])).rows[0];
+      await audit(client,req.user.id,credit?"VAULT_SANDBOX_CREDIT_POSTED":"VAULT_SANDBOX_DEBIT_POSTED",type+" "+currency+" "+money(value)+(fx?" = USD "+money(usdEquivalentCents):"")+(credit?" directly credited":" directly debited")+" from DUTSTAR internal sandbox ledger. Transaction "+transactionRef+". Mode "+freshMode.mode+". Reference "+ref);
       await client.query("COMMIT");
       res.status(201).json(Object.assign({},row,{amount:money(row.amount_cents),usdEquivalent:row.usd_equivalent_cents==null?null:money(row.usd_equivalent_cents),fxRate:row.usd_fx_rate,fxRateDate:row.usd_fx_rate_date,transactionReference:transactionRef,sandbox:credit}));
     }catch(error){await client.query("ROLLBACK");throw error}finally{client.release()}
