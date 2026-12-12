@@ -704,10 +704,10 @@ module.exports = function createDutstarBackend(deps) {
       if(prefs&&prefs.require_vault_for_transfer&&(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>600000))throw new Error("VAULT_LOCKED");
       const creds=(await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
       if(!creds||!creds.transaction_pin_hash)throw new Error("PIN_NOT_CONFIGURED");const pin=String(req.body.transactionPin||"");if(!/^[0-9]{4}$/.test(pin))throw new Error("PIN_REQUIRED");if(!(await bcrypt.compare(pin,creds.transaction_pin_hash)))throw new Error("PIN_INVALID");
-      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending_review')",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose]);
-      await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_REQUESTED","Request "+ref+" submitted; no wallet debit or external settlement.");
+      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,admin_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'completed','Completed in DUTSTAR; internal record only, no external settlement.')",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose]);
+      await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_COMPLETED_IN_DUTSTAR","Request "+ref+" recorded as completed in DUTSTAR. No external payment, FX conversion or bank settlement occurred.");
     });
-    res.status(201).json({ok:true,reference:ref,status:"pending_review",message:"Request submitted for internal review. Your wallet has not been debited; no FX conversion or external payment has occurred."});
+    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_record",message:"Recorded as completed in DUTSTAR. This is an internal application record only; no external bank payment or settlement occurred and your wallet has not been debited."});
   }));
   router.get("/admin/international-transfers",current,admin,wrap(async(req,res)=>{
     const rows=await pool.query("SELECT r.*,u.name AS customer_name,u.email AS customer_email FROM public.international_transfer_requests r JOIN public.users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 300");
