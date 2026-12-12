@@ -44,7 +44,7 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/dashboard", current, wrap(async (req, res) => {
     const [wallets, transactions, profile] = await Promise.all([
-      pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency", [req.user.id]),
+      pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
       pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
       pool.query("SELECT phone,city,state,country,occupation FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
     ]);
