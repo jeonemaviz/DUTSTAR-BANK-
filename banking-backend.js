@@ -11,6 +11,7 @@ module.exports = function createDutstarBackend(deps) {
   const admin = deps.admin;
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
+  const internationalStatusSchemaReady = pool.query("ALTER TABLE public.international_transfer_requests ALTER COLUMN status SET DEFAULT 'completed'").then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_status_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD CONSTRAINT international_transfer_requests_status_check CHECK (status IN ('completed','pending_review','quoted','approved','rejected','cancelled'))")).catch(error => { console.error("International transfer status schema update failed:", error.message); throw error; });
 
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
@@ -686,6 +687,7 @@ module.exports = function createDutstarBackend(deps) {
     res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
   }));
   router.post("/international-transfers", current, wrap(async(req,res)=>{
+    await internationalStatusSchemaReady;
     const activeMode=await activeVaultMode(req.user.id);
     if(!activeMode)return fail(res,403,"An active Vault Mode (Mode 1–4) is required for international transfers.");
     const sc=clean(req.body.sourceCurrency,3).toUpperCase(),dc=clean(req.body.destinationCurrency,3).toUpperCase(),amount=req.body.amount;
