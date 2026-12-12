@@ -1,4 +1,5 @@
 const $=s=>document.querySelector(s);
+const $=s=>Array.from(document.querySelectorAll(s));
 const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null,pageLoadId:0};
 const currencies=["USD","EUR","GBP"];
 function loadPreferences(){try{return {...{font:"standard",theme:"teal",motion:"normal",darkMode:false},...JSON.parse(localStorage.getItem("dutstar.preferences")||"{}")}}catch{return {font:"standard",theme:"teal",motion:"normal"}}}
