@@ -11,4 +11,17 @@
   <div class="startup-foot"><span>PRIVATE</span><b></b><span>SECURE</span><b></b><span>CONNECTED</span></div>
  </div>
  <div class="startup-version">DUTSTAR BANK <span>•</span> DIGITAL WORKSPACE</div>
- </div><div id="app" aria-busy="true"></div><script src="/app.js" defer></script></body></html>
+ </div><div id="app" aria-busy="true"></div><script>
+(function(){
+ const reveal=function(message){
+  const screen=document.getElementById("startup-screen");
+  if(screen){screen.style.display="none";screen.setAttribute("aria-hidden","true")}
+  const app=document.getElementById("app");
+  if(app&&!app.innerHTML.trim())app.innerHTML='<main style="max-width:440px;margin:18vh auto;padding:28px 22px;text-align:center;font:14px system-ui;color:#173653"><h2>DUTSTAR BANK</h2><p>'+message+'</p><button onclick="location.reload()" style="padding:12px 20px;border:0;border-radius:9px;background:#173653;color:#fff">Reload app</button></main>';
+ };
+ window.addEventListener("error",function(e){if(!window.__dutstarBooted)reveal("The app encountered a startup error. Reload to try again.");});
+ window.addEventListener("unhandledrejection",function(){if(!window.__dutstarBooted)reveal("The app could not finish starting. Reload to try again.");});
+ setTimeout(function(){if(!window.__dutstarBooted)reveal("Startup is taking longer than expected. Please reload the app.");},7000);
+})();
+</script>
+<script src="/app.js" defer></script></body></html>
