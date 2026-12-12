@@ -58,7 +58,7 @@ function closeWorkspaceDrawers(){
  $("#sidebar")?.classList.remove("open");$("#navBackdrop")?.classList.remove("show");$("#menu")?.setAttribute("aria-expanded","false");
  const panel=$("#mobileMorePanel"),backdrop=$("#mobileMoreBackdrop");if(panel)panel.hidden=true;if(backdrop)backdrop.hidden=true;$("#mobileMore")?.setAttribute("aria-expanded","false");
 }
-function setView(html){$("#view").innerHTML=html;$("#pageTitle").textContent=state.page;renderNav()}
+function setView(html){$("#view").innerHTML=html;$("#view").setAttribute("aria-busy","false");$("#pageTitle").textContent=state.page;renderNav()}
 function walletCards(wallets){return `<div class="wallet-grid">${wallets.map(w=>`<div class="wallet"><small>${w.currency} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong><span class="currency">${w.currency==="USD"?"🇺🇸":w.currency==="EUR"?"🇪🇺":"🇬🇧"} · Available ledger balance</span></div>`).join("")}</div>`}
 function txTable(rows){if(!rows.length)return `<div class="empty">No transactions recorded yet.</div>`;return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Type</th><th>Details</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${esc(t.reference)}</td><td>${esc(t.type.replaceAll("_"," "))}</td><td>${esc(t.description||t.from_name||t.to_name||"—")}</td><td>${fmt(t.amount,t.currency)}</td><td><span class="status">${esc(t.status)}</span></td><td>${esc(t.created_at)}</td></tr>`).join("")}</tbody></table></div>`}
 async function loadPage(page,fromBack=false){
@@ -67,7 +67,7 @@ async function loadPage(page,fromBack=false){
  if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}
  state.page=page;try{sessionStorage.setItem("dutstar.lastPage",page)}catch{}
  $("#pageTitle").textContent=page;renderNav();
- $("#view").innerHTML=`<div class="page-loading" role="status" aria-live="polite"><span></span><b>Preparing your workspace</b><small>Loading ${esc(page)}…</small></div>`;
+ $("#view").setAttribute("aria-busy","true");$("#view").innerHTML=`<section class="page-loading" role="status" aria-live="polite" aria-label="Loading ${esc(page)}"><div class="loading-heading"><span class="loading-mark">D</span><div><b>Loading ${esc(page)}</b><small>Securing and preparing your workspace</small></div></div><div class="loading-skeleton-grid" aria-hidden="true"><i></i><i></i><i></i></div><div class="loading-skeleton-panel" aria-hidden="true"><span></span><span></span><span></span></div><div class="loading-progress"><i></i></div><small class="loading-footnote">DUTSTAR BANK <span>•</span> Please wait</small></section>`;
  try{
   if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
   if(loadId!==state.pageLoadId)return;
