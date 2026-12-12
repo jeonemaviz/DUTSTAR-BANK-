@@ -669,3 +669,5 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .admin-workspace .content{padding-left:9px;padding-right:9px}
 }
 @media(prefers-reduced-motion:reduce){.admin-workspace .sidebar,.admin-workspace .mobile-tools button{transition:none}}
+
+.admin-shell:not(.admin-workspace) .topbar:after{display:none}
