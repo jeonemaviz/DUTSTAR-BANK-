@@ -623,7 +623,7 @@ module.exports = function createDutstarBackend(deps) {
     const value=toCents(amount);
     if(type==="debit_review"&&Number(wallet.balance_cents)<value)return fail(res,409,"The selected wallet does not have enough available balance for this debit request.");
     let fx=null,ngnEquivalentKobo=null;
-    if(type==="credit_review"){
+    if(type==="credit_review"&&Number(mode.mode)<4){
       try{fx=await frankfurterToNgn(currency)}catch(error){console.error("Frankfurter funding limit check failed:",error.message);return fail(res,503,"Frankfurter exchange rates are unavailable. Your funding request was not submitted; please try again later.");}
       ngnEquivalentKobo=Math.round(value*fx.rate);
     }
@@ -634,8 +634,8 @@ module.exports = function createDutstarBackend(deps) {
       const freshMode=(await client.query("SELECT mode,starts_at,expires_at,status FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY mode DESC,expires_at DESC LIMIT 1 FOR SHARE",[req.user.id])).rows[0];
       if(!freshMode){await client.query("ROLLBACK");return fail(res,403,"An active Vault Mode is required to submit wallet funding requests.");}
       const ref=reference(),requestDescription="Activity date: "+activityAt.toISOString()+" · "+description;
-      if(type==="credit_review"){
-        const maxCurrencies=Number(freshMode.mode)>=4?Number.MAX_SAFE_INTEGER:Number(freshMode.mode)>=3?2:1;
+      if(type==="credit_review"&&Number(freshMode.mode)<4){
+        const maxCurrencies=Number(freshMode.mode)>=3?2:1;
         const existing=(await client.query("SELECT id,currency,amount_cents,ngn_equivalent_kobo FROM public.ledger_requests WHERE user_id=$1 AND request_type='credit_review' AND status IN ('pending','approved') AND created_at >= $2 ORDER BY id FOR UPDATE",[req.user.id,freshMode.starts_at])).rows;
         const eligible=new Set(existing.map(x=>x.currency));eligible.add(currency);
         if(eligible.size>maxCurrencies){await client.query("ROLLBACK");return fail(res,403,"Your active Mode "+freshMode.mode+" allows funding in up to "+maxCurrencies+" wallet currency"+(maxCurrencies===1?"":"ies")+" per subscription period.");}
