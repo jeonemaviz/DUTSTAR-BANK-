@@ -283,13 +283,13 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.post("/admin/users/:id/funding", current, admin, wrap(async (req,res) => {
-    const userId=Number(req.params.id), walletId=Number(req.body.walletId), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
-    if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
+    const userId=Number(req.params.id), walletId=Number(req.body.walletId), accountNo=clean(req.body.accountNo,24).toUpperCase(), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
+    if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!/^DS[0-9]{10}$/.test(accountNo)||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
     const value=toCents(req.body.amount), ref=reference();
     if(value<1)return fail(res,400,"Amount must be at least 0.01.");
     await tx(async db=>{
-      const target=(await db.query("SELECT id,role,status,account_no FROM public.users WHERE id=$1 FOR UPDATE",[userId])).rows[0];
-      if(!target||target.role!=="customer")throw new Error("CUSTOMER_NOT_FOUND");
+      const target=(await db.query("SELECT id,role,status,account_no FROM public.users WHERE id=$1 AND upper(btrim(account_no))=$2 FOR UPDATE",[userId,accountNo])).rows[0];
+      if(!target||(target.role!=="customer"&&Number(target.id)!==Number(req.user.id)))throw new Error("CUSTOMER_NOT_FOUND");
       if(target.status!=="active")throw new Error("CUSTOMER_INACTIVE");
       const wallet=(await db.query("SELECT * FROM public.wallets WHERE id=$1 AND user_id=$2 FOR UPDATE",[walletId,userId])).rows[0];
       if(!wallet)throw new Error("WALLET_NOT_FOUND");
