@@ -276,6 +276,7 @@ module.exports = function createDutstarBackend(deps) {
     const userId=Number(req.params.id), walletId=Number(req.body.walletId), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
     if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
     const value=toCents(req.body.amount), ref=reference();
+    if(value<1)return fail(res,400,"Amount must be at least 0.01.");
     await tx(async db=>{
       const target=(await db.query("SELECT id,role,status,account_no FROM public.users WHERE id=$1 FOR UPDATE",[userId])).rows[0];
       if(!target||target.role!=="customer")throw new Error("CUSTOMER_NOT_FOUND");
