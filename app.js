@@ -81,7 +81,7 @@ async function loadPage(page,fromBack=false){
   if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
   if(loadId!==state.pageLoadId)return;
   const render=async()=>{
-   if(page==="Overview")return overview();
+   if(page==="Overview"){const modeInfo=await api("/vault/modes");state.user.accountTierLabel=modeInfo.accountTier?.label||"STANDARD · NO ACTIVE MODE";state.user.account_tier=modeInfo.accountTier?.name||"STANDARD";return overview()}
    if(page==="Profile")return profile();
    if(page==="Wallets")return wallets();
    if(page==="Transactions")return transactions();
