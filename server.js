@@ -130,20 +130,17 @@ async function ensureLocalUser(authUser) {
 
 app.disable("x-powered-by");
 app.disable("etag");
-// Never allow stale HTML, JavaScript, or CSS to strand the SPA on its boot screen.
-// Strip conditional request headers because sendFile can otherwise answer 304.
+// Disable browser and intermediary caching for all application responses.
 app.use((req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.setHeader("Surrogate-Control", "no-store");
+  delete req.headers["if-none-match"];
+  delete req.headers["if-modified-since"];
   const parts = String(req.path || "/").split("/").filter(Boolean);
   const blocked = parts.some(part => /^\.(?:env|git|svn|hg|ht|ds_store|idea|vscode)/i.test(part));
   if (blocked) return res.status(404).type("text").send("Not found");
-  const frontendAsset = req.path === "/" || req.path === "/app.js" || req.path === "/style.css";
-  if (req.path.startsWith("/api/") || frontendAsset) {
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-    res.setHeader("Pragma", "no-cache");
-    res.setHeader("Expires", "0");
-    delete req.headers["if-none-match"];
-    delete req.headers["if-modified-since"];
-  }
   next();
 });
 app.set("trust proxy", 1);
