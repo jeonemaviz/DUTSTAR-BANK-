@@ -3,7 +3,7 @@ const $$=s=>Array.from(document.querySelectorAll(s));
 const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null,pageLoadId:0};
 const currencies=["USD","EUR","GBP"];
 let dutstarInstallPrompt=null;
-window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();dutstarInstallPrompt=event;document.querySelectorAll("[data-install-app]").forEach(b=>{b.hidden=false;b.disabled=false});});
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();dutstarInstallPrompt=event;document.querySelectorAll("[data-install-app]").forEach(b=>{b.hidden=false;b.disabled=false});showPwaInstallPrompt();});
 window.addEventListener("appinstalled",()=>{dutstarInstallPrompt=null;document.querySelectorAll("[data-install-app]").forEach(b=>{b.hidden=true});toast("DUTSTAR BANK installed successfully.");});
 function isDutstarInstalled(){return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}
 async function installDutstarApp(){
@@ -476,7 +476,7 @@ async function boot(){
 }
 boot();
 
-let dutstarInstallPrompt=null;
+
 function showPwaInstallPrompt(){
  if(!dutstarInstallPrompt||window.matchMedia("(display-mode: standalone)").matches||navigator.standalone)return;
  const last=Number(localStorage.getItem("dutstar.pwaPromptAt")||0);
@@ -488,7 +488,7 @@ function showPwaInstallPrompt(){
  $("#dutstarInstallNow").onclick=async()=>{if(!dutstarInstallPrompt)return;dutstarInstallPrompt.prompt();const choice=await dutstarInstallPrompt.userChoice;dutstarInstallPrompt=null;localStorage.setItem("dutstar.pwaPromptAt",String(Date.now()));box.remove()};
  $("#dutstarInstallLater").onclick=()=>{localStorage.setItem("dutstar.pwaPromptAt",String(Date.now()));box.remove()};
 }
-window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();dutstarInstallPrompt=event;showPwaInstallPrompt()});
+
 window.addEventListener("appinstalled",()=>{dutstarInstallPrompt=null;document.getElementById("dutstarInstallPrompt")?.remove()});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(e=>console.warn("PWA worker unavailable",e)));
 async function watchDeploymentVersion(){
