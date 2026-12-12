@@ -29,7 +29,7 @@ const isAdmin=()=>["super_admin","staff_admin"].includes(state.user.role);
 const navItems=()=>isAdmin()?[["Admin Dashboard","⌂","ADMIN"],["Users","♙","MANAGEMENT"],["Ledger Adjustments","＋","OPERATIONS"],["All Transactions","▤","OPERATIONS"],["International Operations","◎","OPERATIONS"],["Ledger Requests","⇅","OPERATIONS"],["Restrictions","⛨","SECURITY"],["Audit Logs","◉","SECURITY"],["Support","✉","SERVICE"]]:[["Overview","▦"],["Profile","♙"],["Wallets","◈"],["Transfer","⇄"],["Transactions","≡"],["Settings","⚙"],["Ledger Requests","⇅"],["Support","✉"]];
 function shell(){
  $("#app").innerHTML=`<div class="shell ${isAdmin()?"admin-shell":"customer-shell"}"><button class="nav-backdrop" id="navBackdrop" aria-label="Close navigation"></button><aside class="sidebar" id="sidebar">${brand()}<nav class="nav" id="nav" aria-label="Main navigation"></nav><div class="side-foot">DUTSTAR BANK<br>Secure internal ledger</div></aside><main class="main"><header class="topbar"><div class="topbar-left"><button class="mobile-menu" id="menu" aria-label="Open navigation" aria-expanded="false">☰</button><h2 id="pageTitle">Overview</h2></div><div class="user-chip"><span class="user-name">${esc(state.user.name)}</span><button class="btn light" id="logout">Sign out</button></div></header><div class="content" id="view"></div></main><nav class="mobile-tools" id="mobileTools" aria-label="${isAdmin()?"Administrator":"Customer"} quick navigation"></nav><div class="mobile-more-backdrop" id="mobileMoreBackdrop" hidden></div><div class="mobile-more-panel" id="mobileMorePanel" hidden></div></div>`;
- const closeNav=()=>{$("#sidebar").classList.remove("open");$("#navBackdrop").classList.remove("show");$("#menu").setAttribute("aria-expanded","false")};$("#menu").onclick=()=>{const open=$("#sidebar").classList.toggle("open");$("#navBackdrop").classList.toggle("show",open);$("#menu").setAttribute("aria-expanded",String(open))};$("#navBackdrop").onclick=closeNav;$("#mobileMoreBackdrop").onclick=closeMobileMore;document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeNav();closeMobileMore()}});
+ const closeNav=()=>{$("#sidebar").classList.remove("open");$("#navBackdrop").classList.remove("show");$("#menu").setAttribute("aria-expanded","false");window.__dutstarOverlay=null};$("#menu").onclick=()=>{const open=$("#sidebar").classList.toggle("open");$("#navBackdrop").classList.toggle("show",open);$("#menu").setAttribute("aria-expanded",String(open));window.__dutstarOverlay=open?"sidebar":null};$("#navBackdrop").onclick=closeNav;$("#mobileMoreBackdrop").onclick=closeMobileMore;document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(!$("#mobileMorePanel")?.hidden)closeMobileMore();else if($("#sidebar")?.classList.contains("open"))closeNav()}});
  $("#logout").onclick=async()=>{await api("/logout",{method:"POST"});state.user=null;try{sessionStorage.removeItem("dutstar.lastPage")}catch{}auth()};
  renderNav();renderMobileTools();const savedPage=sessionStorage.getItem("dutstar.lastPage");const allowed=navItems().map(x=>x[0]);loadPage(savedPage&&allowed.includes(savedPage)?savedPage:(isAdmin()?"Admin Dashboard":"Overview"));preloadWorkspacePages();
 }
@@ -39,7 +39,7 @@ async function navigateFromButton(page,button){
  if(button){button.dataset.navigating="true";button.setAttribute("aria-busy","true");button.classList.add("is-navigating")}
  try{await loadPage(page)}finally{if(button){button.dataset.navigating="false";button.removeAttribute("aria-busy");button.classList.remove("is-navigating")}}
 }
-function closeMobileMore(){const panel=$("#mobileMorePanel"),backdrop=$("#mobileMoreBackdrop"),button=$("#mobileMore");if(panel)panel.hidden=true;if(backdrop)backdrop.hidden=true;if(button){button.setAttribute("aria-expanded","false");button.classList.remove("menu-open")}}
+function closeMobileMore(){const panel=$("#mobileMorePanel"),backdrop=$("#mobileMoreBackdrop"),button=$("#mobileMore");if(panel)panel.hidden=true;if(backdrop)backdrop.hidden=true;if(button){button.setAttribute("aria-expanded","false");button.classList.remove("menu-open")}if(window.__dutstarOverlay==="more")window.__dutstarOverlay=null}
 function renderMobileTools(){
  const primary=isAdmin()?["Admin Dashboard","Users","All Transactions","Support"]:["Overview","Wallets","Transfer","Transactions"],panel=$("#mobileMorePanel");
  const mobile=$("#mobileTools");if(mobile){const quick=isAdmin()?[["Admin Dashboard","⌂","Home"],["Users","♙","Users"],["All Transactions","▤","Activity"],["Support","✉","Support"]]:[["Overview","⌂","Home"],["Wallets","◈","Wallets"],["Transfer","⇄","Transfer"],["Transactions","≡","Activity"]];mobile.innerHTML=quick.map(([page,icon,label])=>'<button type="button" data-mobile-page="'+page+'" aria-current="'+(state.page===page?"page":"false")+'"><span>'+icon+'</span><small>'+label+'</small></button>').join("")+'<button id="mobileMore" aria-expanded="false"><span>•••</span><small>More</small></button>'}
@@ -48,7 +48,7 @@ function renderMobileTools(){
  panel?.querySelectorAll("[data-more-page]").forEach(b=>b.onclick=()=>{closeMobileMore();navigateFromButton(b.dataset.morePage,b)});
  $("#mobileMore")?.classList.toggle("active",!primary.includes(state.page));
  $("#mobileMore")?.setAttribute("aria-expanded",String(!panel?.hidden));
- if($("#mobileMore"))$("#mobileMore").onclick=()=>{if(!panel)return;const opening=panel.hidden;panel.hidden=!opening;const backdrop=$("#mobileMoreBackdrop");if(backdrop)backdrop.hidden=!opening;$("#mobileMore").setAttribute("aria-expanded",String(opening));$("#mobileMore").classList.toggle("menu-open",opening);if(opening)panel.querySelector("button")?.focus()};
+ if($("#mobileMore"))$("#mobileMore").onclick=()=>{if(!panel)return;const opening=panel.hidden;panel.hidden=!opening;const backdrop=$("#mobileMoreBackdrop");if(backdrop)backdrop.hidden=!opening;$("#mobileMore").setAttribute("aria-expanded",String(opening));$("#mobileMore").classList.toggle("menu-open",opening);window.__dutstarOverlay=opening?"more":null;if(opening)panel.querySelector("button")?.focus()};
 }
 function renderNav(){
  const items=navItems();let group="";
@@ -466,6 +466,8 @@ boot();
     window.history.pushState({dutstarPage:currentPage()},"",url());
   }catch{}
   window.addEventListener("popstate",event=>{
+     if(window.__dutstarOverlay==="more"){$("#mobileMorePanel")?.setAttribute("hidden","");$("#mobileMoreBackdrop")?.setAttribute("hidden","");$("#mobileMore")?.setAttribute("aria-expanded","false");$("#mobileMore")?.classList.remove("menu-open");window.__dutstarOverlay=null;window.history.pushState({dutstarPage:currentPage()},"",url());return}
+     if(window.__dutstarOverlay==="sidebar"){$("#sidebar")?.classList.remove("open");$("#navBackdrop")?.classList.remove("show");$("#menu")?.setAttribute("aria-expanded","false");window.__dutstarOverlay=null;window.history.pushState({dutstarPage:currentPage()},"",url());return}
     if(event.state&&event.state.dutstarPage){
       const page=event.state.dutstarPage;
       if(state.user&&navItems().some(item=>item[0]===page))loadPage(page,true);
