@@ -507,6 +507,7 @@ const publicAsset = (url, file, type) => app.get(url, (req, res) => {
   res.sendFile(path.join(__dirname, file), { cacheControl: false, lastModified: false });
 });
 publicAsset("/dutstar-logo.svg", "dutstar-logo.svg", "image/svg+xml");
+publicAsset("/dutstar-mark.svg", "dutstar-mark.svg", "image/svg+xml");
 publicAsset("/dutstar-hero.svg", "dutstar-hero.svg", "image/svg+xml");
 publicAsset("/pwa-icon.svg", "pwa-icon.svg", "image/svg+xml");
 publicAsset("/manifest.json", "manifest.json", "application/manifest+json");
