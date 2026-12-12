@@ -605,7 +605,8 @@ module.exports = function createDutstarBackend(deps) {
   router.get("/vault/modes",current,wrap(async(req,res)=>{
     await retireAbandonedModeCheckouts();
     const currentMode=await activeVaultMode(req.user.id);
-    res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode});
+    const tier=currentMode?({1:"ESSENTIAL",2:"PLUS",3:"PROFESSIONAL",4:"PREMIUM"}[Number(currentMode.mode)]||"STANDARD"):"STANDARD";
+    res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode,accountTier:{level:currentMode?Number(currentMode.mode):0,name:tier,label:currentMode?"MODE "+Number(currentMode.mode)+" · "+tier:"STANDARD · NO ACTIVE MODE"}});
   }));
   router.patch("/vault/wallets/:id/controls",current,wrap(async(req,res)=>{
     if(!req.session.vaultUnlockedAt&&(Date.now()-req.session.vaultUnlockedAt<=10*60*1000||(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)))return fail(res,423,"Unlock your Private Vault before changing wallet controls.");
