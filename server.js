@@ -8,6 +8,7 @@ const { Pool, types } = require("pg");
 const PgSession = require("connect-pg-simple")(session);
 const WebSocket = require("ws");
 const path = require("path");
+const crypto = require("crypto");
 
 types.setTypeParser(20, value => Number(value));
 const app = express();
@@ -200,10 +201,41 @@ async function persistAuth(req, authSession) {
     req.session.save(error => error ? reject(error) : resolve());
   });
 }
+const authValidationCache = new Map();
+const AUTH_VALIDATION_CACHE_TTL_MS = 15000;
+function authCacheKey(req) {
+  return crypto.createHash("sha256")
+    .update(String(req.sessionID || "") + ":" + String(req.session.authAccessToken || ""))
+    .digest("hex");
+}
+function rememberValidatedUser(key, user) {
+  const now = Date.now();
+  if (authValidationCache.size > 2000) {
+    for (const [entryKey, entry] of authValidationCache) {
+      if (entry.expiresAt <= now || authValidationCache.size > 1800) authValidationCache.delete(entryKey);
+    }
+  }
+  authValidationCache.set(key, { user, expiresAt: now + AUTH_VALIDATION_CACHE_TTL_MS });
+}
+function attachUserContext(req, user) {
+  req.user = user;
+  req.supabaseUser = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { headers: { Authorization: "Bearer " + req.session.authAccessToken } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    realtime: { transport: WebSocket }
+  });
+}
 async function current(req, res, next) {
   try {
     if (!supabase) return res.status(503).json({ error: "Authentication is not configured." });
     if (!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(401).json({ error: "Please sign in." });
+    const initialCacheKey = authCacheKey(req);
+    const cached = authValidationCache.get(initialCacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      attachUserContext(req, cached.user);
+      return next();
+    }
+    if (cached) authValidationCache.delete(initialCacheKey);
     let result = await supabase.auth.getUser(req.session.authAccessToken);
     if (result.error && req.session.authRefreshToken) {
       const refreshed = await supabase.auth.refreshSession({ refresh_token: req.session.authRefreshToken });
@@ -218,12 +250,10 @@ async function current(req, res, next) {
       req.session.destroy(() => {});
       return res.status(401).json({ error: "Please sign in again." });
     }
-    req.user = await ensureLocalUser(result.data.user);
-    req.supabaseUser = createClient(SUPABASE_URL, SUPABASE_KEY, {
-      global: { headers: { Authorization: "Bearer " + req.session.authAccessToken } },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      realtime: { transport: WebSocket }
-    });
+    const localUser = await ensureLocalUser(result.data.user);
+    const validatedCacheKey = authCacheKey(req);
+    rememberValidatedUser(validatedCacheKey, localUser);
+    attachUserContext(req, localUser);
     next();
   } catch (error) { next(error); }
 }
