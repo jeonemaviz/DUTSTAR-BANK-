@@ -581,6 +581,26 @@ module.exports = function createDutstarBackend(deps) {
     const r=await pool.query("SELECT mode,starts_at,expires_at,status FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY mode DESC,expires_at DESC LIMIT 1",[uid]);
     return r.rows[0]||null;
   }
+
+  router.post("/vault/funding-requests",current,wrap(async(req,res)=>{
+    const currency=clean(req.body.currency,3).toUpperCase(),type=clean(req.body.type,20),description=clean(req.body.description,240),activityAt=new Date(req.body.activityAt);
+    if(!currencies.includes(currency)||!validAmount(req.body.amount)||!["credit_review","debit_review"].includes(type)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet currency, credit/debit action, amount, description and activity date.");
+    if(!req.session.vaultUnlockedAt||(Date.now()-req.session.vaultUnlockedAt>10*60*1000&&!(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)))return fail(res,423,"Unlock your Private Vault before submitting a funding request.");
+    if(await activeRestriction(pool,req.user.id,"vault_access")||await activeRestriction(pool,req.user.id,"wallet_access"))return fail(res,403,"Wallet funding is restricted. Contact support.");
+    const mode=await activeVaultMode(req.user.id);
+    if(!mode)return fail(res,403,"An active Vault Mode is required to submit wallet funding requests.");
+    const wallet=(await pool.query("SELECT id,balance_cents FROM public.wallets WHERE user_id=$1 AND currency=$2 AND status='active' LIMIT 1",[req.user.id,currency])).rows[0];
+    if(!wallet)return fail(res,404,"No active wallet was found for the selected currency.");
+    if(type==="debit_review"&&Number(wallet.balance_cents)<toCents(req.body.amount))return fail(res,409,"The selected wallet does not have enough available balance for this debit request.");
+    const maxCurrencies=Number(mode.mode)>=4?Number.MAX_SAFE_INTEGER:Number(mode.mode)>=3?2:1;
+    const used=await pool.query("SELECT DISTINCT currency FROM public.ledger_requests WHERE user_id=$1 AND request_type='credit_review' AND status IN ('pending','approved') AND created_at >= $2",[req.user.id,mode.starts_at]);
+    const eligible=new Set(used.rows.map(x=>x.currency));eligible.add(currency);
+    if(type==="credit_review"&&eligible.size>maxCurrencies)return fail(res,403,"Your active Mode "+mode.mode+" allows funding in up to "+maxCurrencies+" wallet currency"+(maxCurrencies===1?"":"ies")+" per subscription period.");
+    const ref=reference(),value=toCents(req.body.amount),requestDescription="Activity date: "+activityAt.toISOString()+" · "+description;
+    const row=(await pool.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at",[ref,req.user.id,currency,value,type,requestDescription])).rows[0];
+    await audit(pool,req.user.id,"VAULT_FUNDING_REQUESTED",type+" "+currency+" "+money(value)+" submitted for review under Mode "+mode.mode+". Reference "+ref);
+    res.status(201).json(Object.assign({},row,{amount:money(row.amount_cents)}));
+  }));
   async function retireAbandonedModeCheckouts(db=pool){
     const result=await db.query("UPDATE public.vault_mode_subscriptions SET status='expired',updated_at=now() WHERE status='pending' AND created_at<=now()-interval '5 minutes' RETURNING id");
     return result.rowCount||0;
