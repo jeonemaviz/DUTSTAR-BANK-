@@ -590,14 +590,21 @@ module.exports = function createDutstarBackend(deps) {
   }));
   router.patch("/vault/wallets/:id/controls",current,wrap(async(req,res)=>{
     if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before changing wallet controls.");
-    const mode=await activeVaultMode(req.user.id);if(!mode||Number(mode.mode)<2)return fail(res,403,"Mode 2 or higher is required for customer wallet controls.");
+    const mode=await activeVaultMode(req.user.id),level=mode?Number(mode.mode):0;if(!mode||level<1)return fail(res,403,"An active Vault Mode is required for customer wallet controls.");
     const walletId=Number(req.params.id),status=clean(req.body.status,20),transferEnabled=req.body.transferEnabled;
     if(!Number.isSafeInteger(walletId)||!["active","frozen"].includes(status)||typeof transferEnabled!=="boolean")return fail(res,400,"Provide valid wallet status and transfer control values.");
-    const result=await pool.query("UPDATE public.wallets SET status=$1,updated_at=now() WHERE id=$2 AND user_id=$3 RETURNING id,status",[status,walletId,req.user.id]);
-    if(!result.rowCount)return fail(res,404,"Wallet not found.");
-    await pool.query("INSERT INTO public.wallet_controls(wallet_id,transfer_enabled) VALUES($1,$2) ON CONFLICT(wallet_id) DO UPDATE SET transfer_enabled=EXCLUDED.transfer_enabled,updated_at=now()",[walletId,transferEnabled]);
-    await audit(pool,req.user.id,"CUSTOMER_VAULT_WALLET_CONTROL","Wallet "+walletId+" status "+status+", transfers "+(transferEnabled?"enabled":"disabled")+".");
-    res.json({ok:true,wallet:result.rows[0],transferEnabled});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const owned=(await client.query("SELECT id,status FROM public.wallets WHERE id=$1 AND user_id=$2 FOR UPDATE",[walletId,req.user.id])).rows[0];
+      if(!owned){await client.query("ROLLBACK");return fail(res,404,"Wallet not found.");}
+      if(level===1&&status!==owned.status){await client.query("ROLLBACK");return fail(res,403,"Mode 1 can manage outgoing transfers only. Wallet freeze controls require Mode 2 or higher.");}
+      if(level>=2)await client.query("UPDATE public.wallets SET status=$1,updated_at=now() WHERE id=$2 AND user_id=$3",[status,walletId,req.user.id]);
+      await client.query("INSERT INTO public.wallet_controls(wallet_id,transfer_enabled) VALUES($1,$2) ON CONFLICT(wallet_id) DO UPDATE SET transfer_enabled=EXCLUDED.transfer_enabled,updated_at=now()",[walletId,transferEnabled]);
+      await audit(client,req.user.id,"CUSTOMER_VAULT_WALLET_CONTROL","Wallet "+walletId+" status "+status+", transfers "+(transferEnabled?"enabled":"disabled")+".");
+      await client.query("COMMIT");
+      res.json({ok:true,wallet:{id:walletId,status:level>=2?status:owned.status},transferEnabled});
+    }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
   }));
   router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
     if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before starting a subscription.");
