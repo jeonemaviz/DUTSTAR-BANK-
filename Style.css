@@ -482,3 +482,32 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 @media(hover:hover){.nav button:hover,.mobile-tools button:hover,.mobile-more-panel button:hover,.dash-action-tile:hover{filter:brightness(.98)}}
 @media(max-width:700px){.nav button{min-height:48px;padding:12px}.mobile-tools button:active,.mobile-more-panel button:active,.dash-action-tile:active{transform:scale(.97)}}
 @media(prefers-reduced-motion:reduce){.nav button,.mobile-tools button,.mobile-more-panel button,.dash-action-tile,.mobile-menu{transition:none}}
+
+
+/* Premium DUTSTAR first-load screen */
+.startup-screen{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#1b456b 0%,#102b50 43%,#091b32 100%);color:#fff;opacity:1;visibility:visible;transition:opacity .48s ease,visibility .48s ease}
+.startup-screen.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.startup-content{position:relative;z-index:2;width:min(340px,84vw);display:flex;flex-direction:column;align-items:center;text-align:center}
+.startup-glow{position:absolute;border:1px solid #d6b66e18;border-radius:50%;pointer-events:none}
+.startup-glow-one{width:min(78vw,560px);aspect-ratio:1;box-shadow:0 0 0 42px #ffffff04,0 0 0 90px #ffffff03;animation:startup-orbit 18s linear infinite}
+.startup-glow-two{width:min(54vw,380px);aspect-ratio:1;border-color:#55c4c322;box-shadow:0 0 80px #11a7a522}
+.startup-emblem{width:82px;height:82px;position:relative;display:grid;place-items:center;margin-bottom:23px}
+.startup-emblem-ring{position:absolute;inset:2px;border:1px solid #d6b66e;border-radius:25px;transform:rotate(45deg);box-shadow:0 0 28px #d6b66e24}
+.startup-emblem-core{width:57px;height:57px;display:grid;place-items:center;border-radius:18px;background:linear-gradient(145deg,#f0d99e,#b58b43);color:#102b50;font:800 34px Manrope, sans-serif;box-shadow:0 8px 28px #0004}
+.startup-emblem>i{position:absolute;right:-4px;top:0;color:#f0d99e;font-size:17px;font-style:normal}
+.startup-brand{font:800 27px Manrope,sans-serif;letter-spacing:1.1px}
+.startup-brand span{color:#d6b66e}
+.startup-tagline{margin-top:8px;color:#9eb6ca;font-size:9px;font-weight:800;letter-spacing:3px}
+.startup-progress{width:174px;height:3px;margin-top:43px;overflow:hidden;border-radius:10px;background:#ffffff20}
+.startup-progress span{display:block;width:38%;height:100%;border-radius:10px;background:linear-gradient(90deg,#d6b66e,#f5e3b5);animation:startup-progress 1.45s ease-in-out infinite}
+.startup-status{display:flex;align-items:center;gap:9px;margin-top:15px;color:#c4d3df;font-size:11px;letter-spacing:.15px}
+.startup-status i{width:6px;height:6px;border-radius:50%;background:#69d3b3;box-shadow:0 0 0 4px #69d3b31c;animation:startup-pulse 1.3s ease-in-out infinite}
+.startup-foot{display:flex;align-items:center;gap:10px;margin-top:42px;color:#8199ad;font-size:8px;font-weight:800;letter-spacing:1.5px}
+.startup-foot b{width:3px;height:3px;border-radius:50%;background:#d6b66e}
+.startup-version{position:absolute;bottom:26px;left:0;right:0;text-align:center;color:#7890a6;font-size:8px;font-weight:700;letter-spacing:1.6px}
+.startup-version span{color:#d6b66e;padding:0 5px}
+@keyframes startup-progress{0%{transform:translateX(-115%)}100%{transform:translateX(370%)}}
+@keyframes startup-pulse{50%{opacity:.45;transform:scale(.8)}}
+@keyframes startup-orbit{to{transform:rotate(360deg)}}
+@media(max-width:480px){.startup-emblem{width:74px;height:74px}.startup-emblem-core{width:52px;height:52px;font-size:30px}.startup-brand{font-size:24px}.startup-progress{margin-top:36px}.startup-foot{margin-top:34px}}
+@media(prefers-reduced-motion:reduce){.startup-glow-one,.startup-progress span,.startup-status i{animation:none}.startup-progress span{width:70%;transform:none}}
