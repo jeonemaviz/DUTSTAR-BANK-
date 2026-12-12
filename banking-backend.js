@@ -272,6 +272,30 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true});
   }));
 
+  router.post("/admin/users/:id/funding", current, admin, wrap(async (req,res) => {
+    const userId=Number(req.params.id), walletId=Number(req.body.walletId), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
+    if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
+    const value=toCents(req.body.amount), ref=reference();
+    await tx(async db=>{
+      const target=(await db.query("SELECT id,role,status,account_no FROM public.users WHERE id=$1 FOR UPDATE",[userId])).rows[0];
+      if(!target||target.role!=="customer")throw new Error("CUSTOMER_NOT_FOUND");
+      if(target.status!=="active")throw new Error("CUSTOMER_INACTIVE");
+      const wallet=(await db.query("SELECT * FROM public.wallets WHERE id=$1 AND user_id=$2 FOR UPDATE",[walletId,userId])).rows[0];
+      if(!wallet)throw new Error("WALLET_NOT_FOUND");
+      const system=(await db.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[wallet.currency])).rows[0];
+      if(!system)throw new Error("WALLET_NOT_FOUND");
+      if(direction==="debit"&&Number(wallet.balance_cents)<value)throw new Error("INSUFFICIENT_BALANCE");
+      const delta=direction==="credit"?value:-value;
+      await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[delta,wallet.id]);
+      await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents-$1 WHERE id=$2",[delta,system.id]);
+      const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata,created_at) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9,$10) RETURNING id",[ref,direction==="debit"?userId:null,direction==="credit"?userId:null,wallet.currency,value,"admin_"+direction,description,req.user.id,JSON.stringify({channel:"admin_user_funding",external_settlement:false,activity_date:activityAt.toISOString(),posted_at:new Date().toISOString()}),activityAt.toISOString()])).rows[0];
+      if(direction==="credit"){await addPosting(db,tr.id,null,system.id,"debit",value);await addPosting(db,tr.id,wallet.id,null,"credit",value)}else{await addPosting(db,tr.id,wallet.id,null,"debit",value);await addPosting(db,tr.id,null,system.id,"credit",value)}
+      await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,"Admin "+direction+" posted. Activity date: "+activityAt.toISOString()+". "+description]);
+      await audit(db,req.user.id,"ADMIN_USER_FUNDING",direction+" "+wallet.currency+" "+money(value)+" for customer "+target.account_no+" wallet "+wallet.id+"; activity date "+activityAt.toISOString()+"; "+description);
+    });
+    res.json({ok:true,message:"Wallet "+direction+" posted successfully.",reference:ref});
+  }));
+
   router.patch("/admin/users/:id/profile", current, admin, wrap(async (req,res) => {
     const id=Number(req.params.id), name=clean(req.body.name,80);
     if (name.length<2) return fail(res,400,"Enter a valid customer name.");
