@@ -1,0 +1,19 @@
+{
+  "name": "DUTSTAR BANK",
+  "short_name": "DUTSTAR",
+  "description": "DUTSTAR secure multi-currency account workspace",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#102b50",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
