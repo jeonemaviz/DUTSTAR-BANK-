@@ -826,3 +826,26 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 
 /* Landing wordmark refinement: keep DUTSTAR BANK on one baseline */
 .public-wordmark{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;white-space:nowrap;line-height:1}.public-wordmark-main{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;font:900 20px/1 Manrope,sans-serif;letter-spacing:-.7px;color:#102b50}.public-wordmark-main b{display:inline;color:#b48d45;font:inherit;letter-spacing:-.55px}.public-wordmark small{display:flex;align-items:center;gap:5px;margin:0;font:800 7px/1.2 Manrope,sans-serif;letter-spacing:1.55px;color:#7d8a9b;white-space:nowrap}.public-wordmark small i{font-style:normal;color:#c69a45;font-size:9px}@media(max-width:800px){.public-brand{gap:8px}.public-brand img{width:43px;height:43px}.public-wordmark-main{font-size:17px;gap:4px}.public-wordmark small{font-size:6px;letter-spacing:1.2px}}@media(max-width:390px){.public-brand{gap:6px}.public-brand img{width:38px;height:38px}.public-wordmark-main{font-size:15px;letter-spacing:-.5px}.public-wordmark small{font-size:5.5px;letter-spacing:1px}}
+
+/* Wallet management controls moved from Settings to My Wallets */
+.wallet-manage-section{margin:18px 0 14px;min-width:0}
+.wallet-manage-section>header{margin:0 0 12px}
+.wallet-manage-section h2{font-size:18px;margin:3px 0}
+.wallet-manage-section p{font-size:12px;line-height:1.5;color:var(--muted,#718096);margin:5px 0}
+.wallet-manage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;min-width:0}
+.wallet-manage-card{min-width:0;padding:14px;border:1px solid var(--line,#e4e9f0);border-radius:15px;background:var(--card,#fff);overflow:hidden}
+.wallet-manage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.wallet-manage-head>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.wallet-manage-head b{font-size:14px}.wallet-manage-head small{font-size:10px;color:var(--muted,#718096)}
+.wallet-manage-toggle{display:flex;align-items:center;gap:7px;min-height:44px;font-size:12px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.wallet-manage-toggle input{width:20px;height:20px;accent-color:#168b78}
+.wallet-limit-editor{margin:12px 0 9px}
+.wallet-limit-editor>label{display:block;font-size:11px;font-weight:800;margin-bottom:6px}
+.wallet-limit-input-wrap{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line,#dce3eb);border-radius:10px;padding:0 10px;background:var(--input,#fff)}
+.wallet-limit-input-wrap>span{font-size:11px;font-weight:800;color:var(--muted,#718096)}
+.wallet-limit-input-wrap input{width:100%;min-width:0;height:44px;border:0;outline:0;background:transparent;color:inherit;font:700 14px inherit}
+.wallet-limit-editor>small,.wallet-manage-note{display:block;font-size:10px;color:var(--muted,#718096);margin-top:6px;line-height:1.45}
+.wallet-limit-actions{display:flex;gap:8px}.wallet-limit-actions .btn{flex:1;min-height:44px;padding:9px 10px;font-size:11px;touch-action:manipulation}
+.wallet-limit-feedback{display:block;min-height:17px;margin-top:7px;font-size:11px;color:var(--muted,#718096);overflow-wrap:anywhere}
+.wallet-manage-card [data-save-wallet].is-pending{box-shadow:0 0 0 2px #d5a54c inset}
+@media(max-width:700px){.wallet-manage-grid{grid-template-columns:minmax(0,1fr);gap:8px}.wallet-manage-card{padding:12px}.wallet-manage-section{margin-top:14px}.wallet-limit-actions .btn{font-size:12px}}
