@@ -410,7 +410,8 @@ function landing(){
  ["landingLogin","heroLogin"].forEach(id=>$("#"+id).onclick=()=>open("login"));
  ["landingSignup","heroSignup"].forEach(id=>$("#"+id).onclick=()=>open("signup"));
 }
-async function boot(){try{const d=await api("/me");state.user=d.user;shell();preloadWorkspacePages()}catch{landing()}}
+function dismissStartupScreen(){const screen=$("#startup-screen");if(!screen)return;screen.classList.add("is-leaving");$("#app")?.removeAttribute("aria-busy");setTimeout(()=>screen.remove(),520)}
+async function boot(){try{const d=await api("/me");state.user=d.user;shell();preloadWorkspacePages()}catch{landing()}finally{dismissStartupScreen()}}
 boot();
   
 
