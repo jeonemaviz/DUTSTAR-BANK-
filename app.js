@@ -454,10 +454,32 @@ async function boot(){
  // Never let homepage rendering or session restoration hold the startup overlay open.
  try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error);const app=$("#app");if(app)app.innerHTML='<main class="boot-recovery" role="alert"><h2>DUTSTAR BANK</h2><p>The home screen could not be prepared. Please reload the app.</p><button type="button" onclick="location.reload()">Reload app</button></main>'}
  finally{window.__dutstarBooted=true;dismissStartupScreen()}
- try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;shell()}}
- catch{/* A signed-out visitor keeps the already-rendered public homepage. */}
+ try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;let saved="Overview";try{saved=sessionStorage.getItem("dutstar.lastPage")||"Overview"}catch{}shell();const allowed=navItems().map(x=>x[0]);if(allowed.includes(saved)&&saved!=="Overview")loadPage(saved)}}
+ catch{/* Keep the public homepage when no valid session exists. */}
 }
 boot();
+
+let dutstarInstallPrompt=null;
+function showPwaInstallPrompt(){
+ if(!dutstarInstallPrompt||window.matchMedia("(display-mode: standalone)").matches||navigator.standalone)return;
+ const last=Number(localStorage.getItem("dutstar.pwaPromptAt")||0);
+ if(Date.now()-last<5*60*60*1000)return;
+ let box=document.getElementById("dutstarInstallPrompt");if(box)return;
+ box=document.createElement("section");box.id="dutstarInstallPrompt";box.className="pwa-install-card";box.setAttribute("role","dialog");box.setAttribute("aria-label","Install DUTSTAR");
+ box.innerHTML='<div class="pwa-install-copy"><b>Install DUTSTAR</b><span>Add DUTSTAR to your home screen for a faster app-like experience.</span></div><button type="button" class="btn gold" id="dutstarInstallNow">Install</button><button type="button" class="pwa-install-close" id="dutstarInstallLater" aria-label="Not now">×</button>';
+ document.body.appendChild(box);
+ $("#dutstarInstallNow").onclick=async()=>{if(!dutstarInstallPrompt)return;dutstarInstallPrompt.prompt();const choice=await dutstarInstallPrompt.userChoice;dutstarInstallPrompt=null;localStorage.setItem("dutstar.pwaPromptAt",String(Date.now()));box.remove()};
+ $("#dutstarInstallLater").onclick=()=>{localStorage.setItem("dutstar.pwaPromptAt",String(Date.now()));box.remove()};
+}
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();dutstarInstallPrompt=event;showPwaInstallPrompt()});
+window.addEventListener("appinstalled",()=>{dutstarInstallPrompt=null;document.getElementById("dutstarInstallPrompt")?.remove()});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(e=>console.warn("PWA worker unavailable",e)));
+async function watchDeploymentVersion(){
+ let current=null;const check=async()=>{try{const r=await fetch("/app-version",{cache:"no-store",credentials:"same-origin"});if(!r.ok)return;const d=await r.json();if(current===null){current=d.version;return}if(d.version&&d.version!==current){try{sessionStorage.setItem("dutstar.lastPage",state.page||"Overview")}catch{}location.reload()}}catch{}};
+ await check();setInterval(check,45000);
+}
+watchDeploymentVersion();
+
   
 
 // Profile and Vault customer controls integrated with the DUTSTAR API.
