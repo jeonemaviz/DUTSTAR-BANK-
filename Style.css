@@ -903,3 +903,44 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 @keyframes startup-emblem-breathe{0%,100%{box-shadow:0 0 22px #d6b66e18;opacity:.85}50%{box-shadow:0 0 34px #d6b66e38;opacity:1}}
 @media(max-width:480px){.startup-emblem{width:84px;height:84px;margin-bottom:20px}.startup-emblem-core{width:70px;height:70px;font-size:54px}}
 @media(prefers-reduced-motion:reduce){.startup-emblem-ring,.startup-emblem-core{animation:none}}
+
+
+/* Hero artwork alignment: center the complete artwork within the hero column */
+.hero-visual.hero-artwork{
+  width:100%;
+  max-width:760px;
+  min-width:0;
+  min-height:0;
+  margin:0 auto;
+  padding:0;
+  justify-self:center;
+  align-self:center;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  box-sizing:border-box;
+}
+.hero-visual.hero-artwork img{
+  display:block;
+  width:100%;
+  max-width:100%;
+  height:auto;
+  aspect-ratio:16/9;
+  object-fit:contain;
+  object-position:50% 50%;
+  margin:0 auto;
+}
+@media(max-width:760px){
+  .hero-visual.hero-artwork{
+    width:100%;
+    max-width:100%;
+    margin:18px auto 0;
+    padding:0;
+    justify-self:center;
+  }
+  .hero-visual.hero-artwork img{
+    width:100%;
+    max-width:100%;
+    border-radius:16px;
+  }
+}
