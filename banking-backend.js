@@ -12,7 +12,7 @@ module.exports = function createDutstarBackend(deps) {
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
 
-  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
   const toCents = value => Math.round(Number(value) * 100);
   const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
@@ -102,11 +102,10 @@ module.exports = function createDutstarBackend(deps) {
         const vaultPrefs = (await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
         if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000)) throw new Error("VAULT_LOCKED");
         const credentials = (await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
-        if (credentials && credentials.transaction_pin_hash) {
-          const pin = String(req.body.transactionPin || "");
-          if (!/^[0-9]{4}$/.test(pin)) throw new Error("PIN_REQUIRED");
-          if (!(await bcrypt.compare(pin,credentials.transaction_pin_hash))) throw new Error("PIN_INVALID");
-        }
+        if (!credentials || !credentials.transaction_pin_hash) throw new Error("PIN_NOT_CONFIGURED");
+        const pin = String(req.body.transactionPin || "");
+        if (!/^[0-9]{4}$/.test(pin)) throw new Error("PIN_REQUIRED");
+        if (!(await bcrypt.compare(pin,credentials.transaction_pin_hash))) throw new Error("PIN_INVALID");
         if (source.balance_cents < value) throw new Error("INSUFFICIENT_BALANCE");
         const daily = (await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type='internal_transfer' AND created_at >= date_trunc('day',now())", [req.user.id,currency])).rows[0].total;
         if (source.daily_limit_cents != null && Number(daily) + value > Number(source.daily_limit_cents)) throw new Error("DAILY_LIMIT");
@@ -682,7 +681,7 @@ module.exports = function createDutstarBackend(deps) {
       const prefs=(await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
       if(prefs&&prefs.require_vault_for_transfer&&(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>600000))throw new Error("VAULT_LOCKED");
       const creds=(await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
-      if(creds&&creds.transaction_pin_hash){const pin=String(req.body.transactionPin||"");if(!/^[0-9]{4}$/.test(pin))throw new Error("PIN_REQUIRED");if(!(await bcrypt.compare(pin,creds.transaction_pin_hash)))throw new Error("PIN_INVALID");}
+      if(!creds||!creds.transaction_pin_hash)throw new Error("PIN_NOT_CONFIGURED");const pin=String(req.body.transactionPin||"");if(!/^[0-9]{4}$/.test(pin))throw new Error("PIN_REQUIRED");if(!(await bcrypt.compare(pin,creds.transaction_pin_hash)))throw new Error("PIN_INVALID");
       await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending_review')",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose]);
       await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_REQUESTED","Request "+ref+" submitted; no wallet debit or external settlement.");
     });
