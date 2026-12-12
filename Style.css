@@ -770,3 +770,56 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 
 /* Public header: transparent emblem with adjacent brand wordmark */
 .public-brand{display:inline-flex;align-items:center;gap:10px;flex-shrink:0;min-width:0}.public-brand img{display:block;width:54px;height:54px;object-fit:contain;background:transparent;border:0;box-shadow:none}.public-wordmark{display:flex;flex-direction:column;justify-content:center;font:900 20px/1.05 Manrope,sans-serif;letter-spacing:-.65px;color:#102b50;white-space:nowrap}.public-wordmark b{display:inline;color:#b48d45;font:inherit}.public-wordmark small{font:800 7px/1.4 Manrope,sans-serif;letter-spacing:1.5px;color:#7d8a9b;margin-top:4px}.public-nav{gap:14px}@media(max-width:560px){.public-brand{gap:7px}.public-brand img{width:43px;height:43px}.public-wordmark{font-size:16px}.public-wordmark small{font-size:6px;letter-spacing:1.1px}.public-nav{gap:8px}}
+
+
+/* Settings: compact mobile-first layout, safe wrapping and generous touch targets */
+.content:has(.settings-grid){min-width:0;max-width:100%;overflow-x:clip}
+.content:has(.settings-grid)>.welcome{margin:0 0 12px;gap:8px}
+.content:has(.settings-grid)>.welcome h1{font-size:clamp(20px,5vw,26px);margin:0 0 3px}
+.settings-grid{width:100%;max-width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.settings-card{min-width:0;max-width:100%;padding:13px;border-radius:14px;overflow-wrap:anywhere}
+.settings-card h3{font-size:13px;line-height:1.3;margin:0 0 9px}
+.settings-card p{font-size:11px;line-height:1.45;margin:5px 0 9px}
+.settings-card .field{min-width:0;margin:8px 0}
+.settings-card .field input,.settings-card .field select,.settings-card .field textarea{width:100%;max-width:100%;min-width:0;min-height:44px;box-sizing:border-box}
+.settings-card .btn,.wallet-setting-row .btn{min-height:44px;touch-action:manipulation}
+.wallet-settings-card{margin-top:10px}
+.wallet-settings-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.wallet-setting-row{min-width:0;padding:11px;border-radius:12px;overflow-wrap:anywhere}
+.wallet-setting-head{align-items:center;flex-wrap:wrap;font-size:12px}
+.wallet-setting-head span{font-size:9px;white-space:normal;overflow-wrap:anywhere}
+.wallet-setting-toggle{min-height:44px;margin:7px 0;gap:10px;touch-action:manipulation}
+.wallet-setting-toggle input,.night-mode-switch input{width:22px;height:22px;flex:0 0 22px;cursor:pointer;touch-action:manipulation}
+.wallet-setting-row .field{margin:7px 0}
+.wallet-setting-row .field input{min-height:44px;width:100%;min-width:0;box-sizing:border-box}
+.wallet-setting-row .btn{width:100%;white-space:normal;line-height:1.25;padding:10px}
+.wallet-setting-row small{display:block;min-height:16px;overflow-wrap:anywhere}
+.night-mode-switch{min-height:58px;padding:10px;align-items:center}
+.night-mode-switch span{min-width:0;overflow-wrap:anywhere}
+.night-mode-switch b{font-size:12px}
+.night-mode-switch small{font-size:10px;line-height:1.4}
+.settings-note,.install-help{display:block;overflow-wrap:anywhere;line-height:1.5}
+.settings-saved{font-size:11px;margin:9px 2px}
+.settings-card button,.settings-card input,.settings-card select{touch-action:manipulation}
+@media(max-width:700px){
+ .content:has(.settings-grid){padding:11px 10px calc(94px + env(safe-area-inset-bottom))}
+ .settings-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .settings-card{padding:11px}
+ .settings-grid .settings-card{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+ .wallet-settings-card{margin-top:8px}
+ .wallet-settings-list{grid-template-columns:minmax(0,1fr);gap:8px}
+ .wallet-setting-row{padding:10px}
+ .wallet-setting-head{gap:6px}
+ .settings-card .btn{width:100%;justify-content:center}
+ .night-mode-switch{padding:10px;gap:10px}
+ .settings-note{font-size:10px}
+}
+@media(max-width:360px){
+ .content:has(.settings-grid){padding-left:8px;padding-right:8px}
+ .settings-card{padding:10px}
+ .wallet-setting-row{padding:9px}
+}
+@media(hover:none){
+ .settings-card button,.wallet-setting-row button,.night-mode-switch input,.wallet-setting-toggle input{min-height:44px}
+ .settings-card button:active,.wallet-setting-row button:active{filter:brightness(.96)}
+}
