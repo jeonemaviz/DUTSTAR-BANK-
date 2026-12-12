@@ -676,24 +676,30 @@ module.exports = function createDutstarBackend(deps) {
   }));
   router.post("/admin/users/:id/vault-mode",current,admin,wrap(async(req,res)=>{
     const id=Number(req.params.id),mode=Number(req.body.mode),days=Number(req.body.durationDays),reason=clean(req.body.reason,300);
-    if(!Number.isSafeInteger(id)||id<=0||!Number.isInteger(mode)||!vaultModes[mode])return fail(res,400,"Choose a valid customer and Vault Mode.");
+    if(!Number.isSafeInteger(id)||id<=0||!Number.isInteger(mode)||!vaultModes[mode])return fail(res,400,"Choose a valid account and Vault Mode.");
     if(!Number.isInteger(days)||days<1||days>3650)return fail(res,400,"Grant duration must be a whole number from 1 to 3650 days.");
     if(reason.length<5)return fail(res,400,"Enter an access grant reason (at least 5 characters).");
-    const target=(await pool.query("SELECT id,role,status FROM public.users WHERE id=$1",[id])).rows[0];
-    if(!target||target.role!=="customer")return fail(res,404,"Customer account not found.");
-    if(target.status!=="active")return fail(res,409,"Activate the customer account before granting Vault Mode access.");
+    const selfGrant=id===Number(req.user.id);
     const start=new Date(),end=new Date(start.getTime()+days*24*60*60*1000);
     const c=await pool.connect();
     try{
       await c.query("BEGIN");
-      await c.query("SELECT id FROM public.users WHERE id=$1 AND role='customer' AND status='active' FOR UPDATE",[id]);
+      const target=(await c.query("SELECT id,role,status FROM public.users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+      if(!target){await c.query("ROLLBACK");return fail(res,404,"Account not found.");}
+      const isAdminAccount=["super_admin","staff_admin"].includes(target.role);
+      if(selfGrant){
+        if(!isAdminAccount){await c.query("ROLLBACK");return fail(res,403,"Self-service administrative grants are available only to your own admin account.");}
+      }else if(target.role!=="customer"){
+        await c.query("ROLLBACK");return fail(res,404,"Customer account not found.");
+      }
+      if(target.status!=="active"){await c.query("ROLLBACK");return fail(res,409,"Activate the account before granting Vault Mode access.");}
       await c.query("UPDATE public.vault_mode_subscriptions SET status='expired',updated_at=now() WHERE user_id=$1 AND status='pending' AND created_at<=now()-interval '5 minutes'",[id]);
       await c.query("UPDATE public.vault_mode_subscriptions SET status='revoked',updated_at=now() WHERE user_id=$1 AND status='active' AND expires_at>now()",[id]);
       await c.query("INSERT INTO public.vault_mode_subscriptions(user_id,mode,amount_kobo,status,starts_at,expires_at,granted_by,grant_reason) VALUES($1,$2,$3,'active',$4,$5,$6,$7)",[id,mode,vaultModes[mode].amount,start,end,req.user.id,reason]);
-      await c.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'VAULT_MODE_GRANTED',$2)",[req.user.id,"Granted Mode "+mode+" to customer "+id+" for "+days+" days. Validated active customer, mode, duration and reason. Reason: "+reason]);
+      await c.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'VAULT_MODE_GRANTED',$2)",[req.user.id,(selfGrant?"Admin self-granted":"Granted")+" Mode "+mode+" to account "+id+" for "+days+" days. Validated account role, active status, mode, duration and reason. Reason: "+reason]);
       await c.query("COMMIT");
     }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}
-    res.json({ok:true,mode,name:vaultModes[mode].name,expiresAt:end});
+    res.json({ok:true,mode,name:vaultModes[mode].name,expiresAt:end,selfGrant});
   }));
   router.delete("/admin/users/:id/vault-mode",current,admin,wrap(async(req,res)=>{
     const id=Number(req.params.id),reason=clean(req.body&&req.body.reason,300);
