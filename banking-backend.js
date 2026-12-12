@@ -601,9 +601,26 @@ module.exports = function createDutstarBackend(deps) {
     }finally{clearTimeout(timer)}
   }
   const internationalFxCache=new Map();
+  let internationalCurrenciesCache=null;
+  async function getInternationalCurrencies(){
+    if(internationalCurrenciesCache&&internationalCurrenciesCache.expires>Date.now())return internationalCurrenciesCache.value;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch("https://api.frankfurter.dev/v2/currencies",{headers:{Accept:"application/json"},signal:controller.signal});
+      if(!response.ok)throw new Error("FRANKFURTER_CURRENCIES_HTTP_"+response.status);
+      const data=await response.json();
+      if(!Array.isArray(data)||!data.length)throw new Error("FRANKFURTER_CURRENCIES_INVALID");
+      const value=data.map(item=>({code:String(item.currency||item.code||"").toUpperCase(),name:String(item.name||item.currency||item.code||"")})).filter(item=>/^[A-Z]{3}$/.test(item.code));
+      if(!value.length)throw new Error("FRANKFURTER_CURRENCIES_EMPTY");
+      internationalCurrenciesCache={value,expires:Date.now()+6*60*60*1000};
+      return value;
+    }finally{clearTimeout(timer)}
+  }
   async function internationalFxRate(from,to){
     const base=clean(from,3).toUpperCase(),quote=clean(to,3).toUpperCase();
-    if(!currencies.includes(base)||!currencies.includes(quote))throw new Error("Choose supported origin and destination currencies.");
+    if(!currencies.includes(base))throw new Error("Choose a supported origin wallet currency.");
+    const supported=await getInternationalCurrencies();
+    if(!supported.some(item=>item.code===quote))throw new Error("Choose a destination currency supported by Frankfurter.");
     if(base===quote)return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
     const key=base+":"+quote,cached=internationalFxCache.get(key);
     if(cached&&cached.expires>Date.now())return cached.value;
@@ -833,9 +850,15 @@ module.exports = function createDutstarBackend(deps) {
     const rows=await pool.query("SELECT reference,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,fee_cents,recipient_amount_cents,admin_note,created_at,updated_at FROM public.international_transfer_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[req.user.id]);
     res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
   }));
+  router.get("/international-transfers/currencies",current,wrap(async(req,res)=>{
+    try{res.json(await getInternationalCurrencies())}
+    catch(error){console.error("International currency list unavailable:",error.message);return fail(res,503,"The destination currency list is temporarily unavailable. Try again shortly.");}
+  }));
   router.get("/international-transfers/quote",current,wrap(async(req,res)=>{
     const from=clean(req.query.from,3).toUpperCase(),to=clean(req.query.to,3).toUpperCase(),amount=Number(req.query.amount);
-    if(!currencies.includes(from)||!currencies.includes(to)||!validAmount(amount))return fail(res,400,"Choose supported currencies and enter a valid transfer amount.");
+    if(!currencies.includes(from)||!validAmount(amount))return fail(res,400,"Choose a supported origin wallet currency and enter a valid transfer amount.");
+    try{const supported=await getInternationalCurrencies();if(!supported.some(item=>item.code===to))return fail(res,400,"Choose a destination currency supported by Frankfurter.");}
+    catch(error){console.error("International currency list unavailable:",error.message);return fail(res,503,"The destination currency list is temporarily unavailable.");}
     let fx;try{fx=await internationalFxRate(from,to)}catch(error){console.error("International FX quote unavailable:",error.message);return fail(res,503,"The exchange-rate service is temporarily unavailable. Try again shortly.");}
     const recipientAmount=Number((amount*fx.rate).toFixed(2));
     res.json({fromCurrency:from,toCurrency:to,sourceAmount:Number(amount.toFixed(2)),recipientAmount,rate:fx.rate,rateDate:fx.date,source:fx.source});
@@ -848,7 +871,9 @@ module.exports = function createDutstarBackend(deps) {
     const name=clean(req.body.beneficiaryName,120),country=clean(req.body.country,80),bank=clean(req.body.bankName,120);
     const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
     const iban=clean(req.body.iban,34).replace(/\\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
-    if(!currencies.includes(sc)||!currencies.includes(dc)||!validAmount(amount))return fail(res,400,"Choose valid origin and destination currencies and enter a valid transfer amount.");
+    if(!currencies.includes(sc)||!validAmount(amount))return fail(res,400,"Choose a valid origin wallet currency and enter a valid transfer amount.");
+    try{const supported=await getInternationalCurrencies();if(!supported.some(item=>item.code===dc))return fail(res,400,"Choose a destination currency supported by Frankfurter.");}
+    catch(error){console.error("International currency list unavailable:",error.message);return fail(res,503,"The destination currency list is temporarily unavailable.");}
     // Calculate the selected origin-to-destination currency conversion on the server.
     let fx;try{fx=await internationalFxRate(sc,dc)}catch(error){console.error("International transfer FX calculation failed:",error.message);return fail(res,503,"The exchange-rate service is unavailable. The transfer record was not created.");}
     const value=toCents(amount),recipientAmountCents=toCents(Number((Number(amount)*fx.rate).toFixed(2))),ref=reference();
