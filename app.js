@@ -251,7 +251,7 @@ async function internationalTransfer(){
   for(const [id,key] of [["ixCountry","country"],["ixBank","bank"],["ixName","name"],["ixAccount","account"],["ixSwift","swift"],["ixRemark","remark"]])$("#"+id).value=draft[key];
   $("#ixNext").onclick=()=>{
    draft.source=$("#ixSource").value;draft.country=$("#ixCountry").value;draft.bank=$("#ixBank").value.trim();draft.name=$("#ixName").value.trim();draft.account=$("#ixAccount").value.trim().replace(/\s/g,"");draft.swift=$("#ixSwift").value.trim().toUpperCase();draft.remark=$("#ixRemark").value.trim();
-   if(!wallets.some(w=>w.currency===draft.source)||!draft.country||!draft.bank||!draft.name||draft.account.length<5||draft.account.length>34||!/^([A-Z0-9]{8}|[A-Z0-9]{11})$/.test(draft.swift)||draft.remark.length<3){$("#ixError").textContent="Complete all beneficiary details with a valid account number/IBAN, BIC/SWIFT and remark.";return}
+   if(!wallets.some(w=>w.currency===draft.source)){ $("#ixError").textContent="Select a valid origin wallet.";return; }
    showAmount();
   };
  }
