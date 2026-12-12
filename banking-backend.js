@@ -652,10 +652,25 @@ module.exports = function createDutstarBackend(deps) {
         const cap=modeFundingCapsCents[Number(freshMode.mode)];
         if(cap!==undefined&&usedCents+usdEquivalentCents>cap){await client.query("ROLLBACK");return fail(res,403,"This credit exceeds your Mode "+freshMode.mode+" aggregate funding allowance. Used: $"+(usedCents/100).toFixed(2)+"; requested: $"+(usdEquivalentCents/100).toFixed(2)+"; limit: $"+(cap/100).toFixed(2)+".");}
       }
-      const row=(await client.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date",[ref,req.user.id,currency,value,type,requestDescription,usdEquivalentCents,fx&&fx.rate||null,fx&&fx.date||null])).rows[0];
-      await audit(client,req.user.id,"VAULT_FUNDING_REQUESTED",type+" "+currency+" "+money(value)+(fx?" = USD "+money(usdEquivalentCents):"")+" submitted for review under Mode "+freshMode.mode+". Reference "+ref+(fx?" · Frankfurter "+fx.date+" rate "+fx.rate:""));
+      const credit=type==="credit_review";
+      let transactionId=null,transactionRef=null,row;
+      if(credit){
+        const walletLocked=(await client.query("SELECT id,balance_cents FROM public.wallets WHERE user_id=$1 AND currency=$2 AND status='active' FOR UPDATE",[req.user.id,currency])).rows[0];
+        const system=(await client.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
+        if(!walletLocked||!system){await client.query("ROLLBACK");return fail(res,404,"The selected sandbox ledger or active wallet is unavailable.");}
+        const txRef=reference();
+        const tr=(await client.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata,created_at) VALUES($1,NULL,$2,$3,$4,'sandbox_credit','completed',$5,$6,$7,$8) RETURNING id",[txRef,req.user.id,currency,value,"Sandbox wallet credit: "+description,req.user.id,JSON.stringify({channel:"dutstar_internal_sandbox_ledger",sandbox:true,external_settlement:false,activity_date:activityAt.toISOString(),posted_at:new Date().toISOString(),fx_base_currency:fx?"USD":null,fx_rate:fx?String(fx.rate):null,fx_rate_date:fx?fx.date:null,usd_equivalent_cents:usdEquivalentCents==null?null:String(usdEquivalentCents)}),activityAt.toISOString()])).rows[0];
+        transactionId=tr.id;transactionRef=txRef;
+        await client.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[value,walletLocked.id]);
+        await client.query("UPDATE public.system_wallets SET balance_cents=balance_cents-$1 WHERE id=$2",[value,system.id]);
+        await addPosting(client,tr.id,null,system.id,"debit",value);
+        await addPosting(client,tr.id,walletLocked.id,null,"credit",value);
+        await client.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,"Internal sandbox ledger credit. "+description]);
+      }
+      row=(await client.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description,status,reviewed_by,review_note,reviewed_at,transaction_id,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $7='approved' THEN now() ELSE NULL END,$10,$11,$12,$13) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date",[ref,req.user.id,currency,value,type,requestDescription,credit?"approved":"pending",credit?req.user.id:null,credit?"Automatically posted from DUTSTAR internal sandbox ledger.":null,transactionId,usdEquivalentCents,fx&&fx.rate||null,fx&&fx.date||null])).rows[0];
+      await audit(client,req.user.id,credit?"VAULT_SANDBOX_CREDIT_POSTED":"VAULT_FUNDING_REQUESTED",type+" "+currency+" "+money(value)+(fx?" = USD "+money(usdEquivalentCents):"")+(credit?" directly credited from DUTSTAR internal sandbox ledger. Transaction "+transactionRef:" submitted for administrator review.")+" Mode "+freshMode.mode+". Reference "+ref);
       await client.query("COMMIT");
-      res.status(201).json(Object.assign({},row,{amount:money(row.amount_cents),usdEquivalent:row.usd_equivalent_cents==null?null:money(row.usd_equivalent_cents),fxRate:row.usd_fx_rate,fxRateDate:row.usd_fx_rate_date}));
+      res.status(201).json(Object.assign({},row,{amount:money(row.amount_cents),usdEquivalent:row.usd_equivalent_cents==null?null:money(row.usd_equivalent_cents),fxRate:row.usd_fx_rate,fxRateDate:row.usd_fx_rate_date,transactionReference:transactionRef,sandbox:credit}));
     }catch(error){await client.query("ROLLBACK");throw error}finally{client.release()}
   }));
   async function retireAbandonedModeCheckouts(db=pool){
