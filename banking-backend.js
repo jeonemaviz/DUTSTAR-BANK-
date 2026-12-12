@@ -436,7 +436,7 @@ module.exports = function createDutstarBackend(deps) {
         await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[delta,wallet.id]);
         await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents-$1 WHERE id=$2",[delta,system.id]);
         const ref=reference();
-        const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9) RETURNING id",[ref,credit?null:request.user_id,credit?request.user_id:null,request.currency,request.amount_cents,"admin_"+(credit?"credit":"debit"),"Approved ledger review: "+(request.description||""),req.user.id,JSON.stringify({channel:"reviewed_internal_ledger",external_settlement:false,fx_base_currency:request.fx_rate==null?null:"NGN",fx_rate:request.fx_rate==null?null:String(request.fx_rate),fx_rate_date:request.fx_rate_date||null,ngn_equivalent_kobo:request.ngn_equivalent_kobo==null?null:String(request.ngn_equivalent_kobo)})])).rows[0];
+        const tr=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9) RETURNING id",[ref,credit?null:request.user_id,credit?request.user_id:null,request.currency,request.amount_cents,"admin_"+(credit?"credit":"debit"),"Approved ledger review: "+(request.description||""),req.user.id,JSON.stringify({channel:"reviewed_internal_ledger",external_settlement:false,fx_base_currency:request.usd_fx_rate==null?null:"USD",fx_rate:request.usd_fx_rate==null?null:String(request.usd_fx_rate),fx_rate_date:request.usd_fx_rate_date||null,usd_equivalent_cents:request.usd_equivalent_cents==null?null:String(request.usd_equivalent_cents)})])).rows[0];
         if (credit) { await addPosting(db,tr.id,null,system.id,"debit",request.amount_cents); await addPosting(db,tr.id,wallet.id,null,"credit",request.amount_cents); }
         else { await addPosting(db,tr.id,wallet.id,null,"debit",request.amount_cents); await addPosting(db,tr.id,null,system.id,"credit",request.amount_cents); }
         await db.query("UPDATE public.ledger_requests SET status=$1,reviewed_by=$2,review_note=$3,reviewed_at=now(),transaction_id=$4 WHERE id=$5",[decision,req.user.id,note,tr.id,id]);
@@ -582,33 +582,33 @@ module.exports = function createDutstarBackend(deps) {
     return r.rows[0]||null;
   }
 
-  const fundingFxSchemaReady=pool.query("ALTER TABLE public.ledger_requests ADD COLUMN IF NOT EXISTS ngn_equivalent_kobo bigint, ADD COLUMN IF NOT EXISTS fx_rate numeric(24,12), ADD COLUMN IF NOT EXISTS fx_rate_date date").catch(error=>{console.error("Vault funding FX schema update failed:",error.message);throw error;});
+  const fundingFxSchemaReady=pool.query("ALTER TABLE public.ledger_requests ADD COLUMN IF NOT EXISTS usd_equivalent_cents bigint, ADD COLUMN IF NOT EXISTS usd_fx_rate numeric(24,12), ADD COLUMN IF NOT EXISTS usd_fx_rate_date date").catch(error=>{console.error("Vault funding FX schema update failed:",error.message);throw error;});
   const frankfurterCache=new Map();
-  async function frankfurterToNgn(currency){
+  async function frankfurterToUsd(currency){
     const code=clean(currency,3).toUpperCase();
-    if(code==="NGN")return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
+    if(code==="USD")return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
     const cached=frankfurterCache.get(code);
     if(cached&&cached.expires>Date.now())return cached.value;
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
     try{
-      const response=await fetch("https://api.frankfurter.dev/v2/rate/"+encodeURIComponent(code.toLowerCase())+"/ngn",{headers:{Accept:"application/json"},signal:controller.signal});
+      const response=await fetch("https://api.frankfurter.dev/v2/rate/"+encodeURIComponent(code.toLowerCase())+"/usd",{headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
       const data=await response.json(),rate=Number(data.rate);
-      if(data.base!==code||data.quote!=="NGN"||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
+      if(data.base!==code||data.quote!=="USD"||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
       const value={rate,date:data.date,source:"Frankfurter"};
       frankfurterCache.set(code,{value,expires:Date.now()+30*60*1000});
       return value;
     }finally{clearTimeout(timer)}
   }
-  const modeFundingCapsKobo={1:15000000,2:35000000,3:150000000};
+  const modeFundingCapsCents={1:15000000,2:35000000,3:150000000};
   router.get("/vault/funding-quote",current,wrap(async(req,res)=>{
     const currency=clean(req.query.currency,3).toUpperCase(),amount=Number(req.query.amount||0);
     if(!currencies.includes(currency)||!Number.isFinite(amount)||amount<=0||amount>1000000000)return fail(res,400,"Choose a supported wallet currency and valid amount.");
     await fundingFxSchemaReady;
     let fx;
-    try{fx=await frankfurterToNgn(currency)}catch(error){console.error("Frankfurter funding quote unavailable:",error.message);return fail(res,503,"The exchange-rate service is temporarily unavailable. Funding limit checks cannot be completed right now.");}
-    const ngnEquivalentKobo=Math.round(toCents(amount)*fx.rate);
-    res.json({currency,amount:Number(amount.toFixed(2)),baseCurrency:"NGN",ngnEquivalent:Number((ngnEquivalentKobo/100).toFixed(2)),rate:fx.rate,rateDate:fx.date,source:fx.source});
+    try{fx=await frankfurterToUsd(currency)}catch(error){console.error("Frankfurter funding quote unavailable:",error.message);return fail(res,503,"The exchange-rate service is temporarily unavailable. Funding limit checks cannot be completed right now.");}
+    const usdEquivalentCents=Math.round(toCents(amount)*fx.rate);
+    res.json({currency,amount:Number(amount.toFixed(2)),baseCurrency:"USD",usdEquivalent:Number((usdEquivalentCents/100).toFixed(2)),rate:fx.rate,rateDate:fx.date,source:fx.source});
   }));
   router.post("/vault/funding-requests",current,wrap(async(req,res)=>{
     const currency=clean(req.body.currency,3).toUpperCase(),type=clean(req.body.type,20),description=clean(req.body.description,240),activityAt=new Date(req.body.activityAt),amount=Number(req.body.amount);
@@ -622,10 +622,10 @@ module.exports = function createDutstarBackend(deps) {
     if(!wallet)return fail(res,404,"No active wallet was found for the selected currency.");
     const value=toCents(amount);
     if(type==="debit_review"&&Number(wallet.balance_cents)<value)return fail(res,409,"The selected wallet does not have enough available balance for this debit request.");
-    let fx=null,ngnEquivalentKobo=null;
+    let fx=null,usdEquivalentCents=null;
     if(type==="credit_review"&&Number(mode.mode)<4){
-      try{fx=await frankfurterToNgn(currency)}catch(error){console.error("Frankfurter funding limit check failed:",error.message);return fail(res,503,"Frankfurter exchange rates are unavailable. Your funding request was not submitted; please try again later.");}
-      ngnEquivalentKobo=Math.round(value*fx.rate);
+      try{fx=await frankfurterToUsd(currency)}catch(error){console.error("Frankfurter funding limit check failed:",error.message);return fail(res,503,"Frankfurter exchange rates are unavailable. Your funding request was not submitted; please try again later.");}
+      usdEquivalentCents=Math.round(value*fx.rate);
     }
     const client=await pool.connect();
     try{
@@ -636,26 +636,26 @@ module.exports = function createDutstarBackend(deps) {
       const ref=reference(),requestDescription="Activity date: "+activityAt.toISOString()+" · "+description;
       if(type==="credit_review"&&Number(freshMode.mode)<4){
         const maxCurrencies=Number(freshMode.mode)>=3?2:1;
-        const existing=(await client.query("SELECT id,currency,amount_cents,ngn_equivalent_kobo FROM public.ledger_requests WHERE user_id=$1 AND request_type='credit_review' AND status IN ('pending','approved') AND created_at >= $2 ORDER BY id FOR UPDATE",[req.user.id,freshMode.starts_at])).rows;
+        const existing=(await client.query("SELECT id,currency,amount_cents,usd_equivalent_cents FROM public.ledger_requests WHERE user_id=$1 AND request_type='credit_review' AND status IN ('pending','approved') AND created_at >= $2 ORDER BY id FOR UPDATE",[req.user.id,freshMode.starts_at])).rows;
         const eligible=new Set(existing.map(x=>x.currency));eligible.add(currency);
         if(eligible.size>maxCurrencies){await client.query("ROLLBACK");return fail(res,403,"Your active Mode "+freshMode.mode+" allows funding in up to "+maxCurrencies+" wallet currency"+(maxCurrencies===1?"":"ies")+" per subscription period.");}
-        let usedKobo=0;
+        let usedCents=0;
         for(const item of existing){
-          let stored=Number(item.ngn_equivalent_kobo||0);
+          let stored=Number(item.usd_equivalent_cents||0);
           if(!stored){
-            const historicalFx=await frankfurterToNgn(item.currency);
+            const historicalFx=await frankfurterToUsd(item.currency);
             stored=Math.round(Number(item.amount_cents)*historicalFx.rate);
-            await client.query("UPDATE public.ledger_requests SET ngn_equivalent_kobo=$1,fx_rate=$2,fx_rate_date=$3 WHERE id=$4",[stored,historicalFx.rate,historicalFx.date,item.id]);
+            await client.query("UPDATE public.ledger_requests SET usd_equivalent_cents=$1,usd_fx_rate=$2,usd_fx_rate_date=$3 WHERE id=$4",[stored,historicalFx.rate,historicalFx.date,item.id]);
           }
-          usedKobo+=stored;
+          usedCents+=stored;
         }
-        const cap=modeFundingCapsKobo[Number(freshMode.mode)];
-        if(cap!==undefined&&usedKobo+ngnEquivalentKobo>cap){await client.query("ROLLBACK");return fail(res,403,"This credit exceeds your Mode "+freshMode.mode+" aggregate funding allowance. Used: ₦"+(usedKobo/100).toFixed(2)+"; requested: ₦"+(ngnEquivalentKobo/100).toFixed(2)+"; limit: ₦"+(cap/100).toFixed(2)+".");}
+        const cap=modeFundingCapsCents[Number(freshMode.mode)];
+        if(cap!==undefined&&usedCents+usdEquivalentCents>cap){await client.query("ROLLBACK");return fail(res,403,"This credit exceeds your Mode "+freshMode.mode+" aggregate funding allowance. Used: $"+(usedCents/100).toFixed(2)+"; requested: $"+(usdEquivalentCents/100).toFixed(2)+"; limit: $"+(cap/100).toFixed(2)+".");}
       }
-      const row=(await client.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description,ngn_equivalent_kobo,fx_rate,fx_rate_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at,ngn_equivalent_kobo,fx_rate,fx_rate_date",[ref,req.user.id,currency,value,type,requestDescription,ngnEquivalentKobo,fx&&fx.rate||null,fx&&fx.date||null])).rows[0];
-      await audit(client,req.user.id,"VAULT_FUNDING_REQUESTED",type+" "+currency+" "+money(value)+(fx?" = NGN "+money(ngnEquivalentKobo):"")+" submitted for review under Mode "+freshMode.mode+". Reference "+ref+(fx?" · Frankfurter "+fx.date+" rate "+fx.rate:""));
+      const row=(await client.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,reference,currency,amount_cents,request_type,status,description,created_at,usd_equivalent_cents,usd_fx_rate,usd_fx_rate_date",[ref,req.user.id,currency,value,type,requestDescription,usdEquivalentCents,fx&&fx.rate||null,fx&&fx.date||null])).rows[0];
+      await audit(client,req.user.id,"VAULT_FUNDING_REQUESTED",type+" "+currency+" "+money(value)+(fx?" = USD "+money(usdEquivalentCents):"")+" submitted for review under Mode "+freshMode.mode+". Reference "+ref+(fx?" · Frankfurter "+fx.date+" rate "+fx.rate:""));
       await client.query("COMMIT");
-      res.status(201).json(Object.assign({},row,{amount:money(row.amount_cents),ngnEquivalent:row.ngn_equivalent_kobo==null?null:money(row.ngn_equivalent_kobo),fxRate:row.fx_rate,fxRateDate:row.fx_rate_date}));
+      res.status(201).json(Object.assign({},row,{amount:money(row.amount_cents),usdEquivalent:row.usd_equivalent_cents==null?null:money(row.usd_equivalent_cents),fxRate:row.usd_fx_rate,fxRateDate:row.usd_fx_rate_date}));
     }catch(error){await client.query("ROLLBACK");throw error}finally{client.release()}
   }));
   async function retireAbandonedModeCheckouts(db=pool){
