@@ -403,6 +403,7 @@ async function auditLogs(){
  $("#auditSearch").oninput=filter;$("#auditAction").onchange=filter;
  $("#exportAudit").onclick=()=>{const cols=["created_at","actor_name","actor_email","action","details"];const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const csv=[cols.join(","),...rows.map(a=>cols.map(k=>quote(a[k])).join(","))].join("\r\n");const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="dutstar-audit-logs.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)};
 }
+let landingAuthOpened=false;
 function landing(){
  $("#app").innerHTML=`<div class="public-site">
  <header class="public-nav"><a class="public-brand" href="/">DUTSTAR <span>BANK</span><b>✦</b></a><nav><a href="#features">Features</a><a href="#how">How it works</a><a href="#security">Security</a></nav><div class="nav-actions"><button class="btn public-login" id="landingLogin">Log in</button><button class="btn gold" id="landingSignup">Get started <span>↗</span></button></div></header>
@@ -413,12 +414,17 @@ function landing(){
  <section class="security-section" id="security"><div><div class="section-kicker">BUILT AROUND ACCOUNT CONTROL</div><h2>Your account stays yours.</h2><p>Sign-in protected by email verification and password authentication, with private account sessions and role-based administration.</p></div><div class="security-points"><p>✓ Email verification for new accounts</p><p>✓ Secure sign-in and session handling</p><p>✓ Private customer and admin workspaces</p></div></section>
  </main><footer class="public-footer"><a class="public-brand" href="/">DUTSTAR <span>BANK</span><b>✦</b></a><p>© ${new Date().getFullYear()} DUTSTAR BANK. All rights reserved.</p></footer>
  <div class="public-disclaimer">Important: DUTSTAR BANK is an internal ledger platform for account and transaction management. Wallet balances and transfers are records within this application only; they are not deposits, do not represent funds held by a regulated bank, and cannot be used to send or receive external bank payments.</div></div>`;
- const open=(mode)=>{auth();if(mode==="signup")$("#showReg").click()};
+ const open=(mode)=>{landingAuthOpened=true;auth();if(mode==="signup")$("#showReg").click()};
  ["landingLogin","heroLogin"].forEach(id=>$("#"+id).onclick=()=>open("login"));
  ["landingSignup","heroSignup"].forEach(id=>$("#"+id).onclick=()=>open("signup"));
 }
 function dismissStartupScreen(){const screen=$("#startup-screen");if(!screen)return;screen.classList.add("is-leaving");$("#app")?.removeAttribute("aria-busy");setTimeout(()=>screen.remove(),520)}
-async function boot(){try{const d=await api("/me");state.user=d.user;shell()}catch{landing()}finally{dismissStartupScreen()}}
+async function boot(){
+ // Render the public homepage immediately; restore an existing session in the background.
+ landing();dismissStartupScreen();
+ try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;shell()}}
+ catch{/* A signed-out visitor keeps the already-rendered public homepage. */}
+}
 boot();
   
 
