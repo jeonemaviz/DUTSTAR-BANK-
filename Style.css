@@ -879,3 +879,16 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .public-wordmark small{margin-top:5px;font-size:7px;letter-spacing:2px;color:#75869a}
 @media(max-width:760px){.page-loading{min-height:260px;margin:16px auto;padding:20px 14px;border-radius:18px}.loading-skeleton-grid i{height:54px}.public-brand{gap:7px}.public-brand img{width:42px;height:42px}.public-wordmark{font-size:16px}.public-wordmark small{font-size:6px;letter-spacing:1.2px}}
 @media(prefers-reduced-motion:reduce){.loading-mark,.loading-skeleton-grid i,.loading-skeleton-panel span,.loading-progress i{animation:none}.loading-progress i{width:100%}}
+
+/* Compact motion-focused loading indicator */
+.page-loading{width:min(100% - 28px,340px);min-height:154px;margin:clamp(22px,7vh,64px) auto;padding:20px 18px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:1px solid #e6ebf1;border-radius:17px;background:var(--card,#fff);box-shadow:0 10px 30px #102b500b;color:#183653}
+.loading-mark{width:48px!important;height:48px!important;flex:0 0 48px;display:grid;place-items:center;border:1px solid #e7d8b5!important;border-radius:15px!important;background:linear-gradient(145deg,#fffaf0,#f3e8d0)!important;color:inherit;font:normal 25px/1 system-ui,sans-serif;box-shadow:0 5px 15px #a17a3918;animation:bank-symbol-breathe 1.65s ease-in-out infinite}
+.loading-title{display:block;font:750 12px/1.3 Manrope,sans-serif;color:var(--text,#183653);text-align:center;letter-spacing:.1px}
+.loading-progress{position:relative;width:min(100%,210px);height:4px;overflow:hidden;border-radius:20px;background:#e8edf2}
+.loading-progress i{position:absolute;inset:0 auto 0 0;width:38%;height:100%;border-radius:20px;background:linear-gradient(90deg,#b18a47,#e8c979,#b18a47);animation:bank-progress-sweep 1.25s cubic-bezier(.45,0,.55,1) infinite}
+.loading-footnote{font:800 8px/1.2 Manrope,sans-serif;letter-spacing:1.5px;color:#8997a6;text-align:center}
+.loading-footnote span{display:inline;color:#bd984f;margin:0 3px}
+@keyframes bank-progress-sweep{0%{transform:translateX(-115%)}100%{transform:translateX(275%)}}
+@keyframes bank-symbol-breathe{0%,100%{transform:translateY(0) scale(1);box-shadow:0 5px 15px #a17a3918}50%{transform:translateY(-2px) scale(1.035);box-shadow:0 0 0 5px #c5a15b17,0 7px 18px #a17a3922}}
+@media(max-width:380px){.page-loading{min-height:142px;padding:17px 14px;gap:10px}.loading-mark{width:43px!important;height:43px!important;flex-basis:43px;font-size:23px}}
+@media(prefers-reduced-motion:reduce){.loading-mark,.loading-progress i{animation:none}.loading-progress i{width:100%;transform:none}}
