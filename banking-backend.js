@@ -111,7 +111,7 @@ module.exports = function createDutstarBackend(deps) {
         const target = await getWallet(db, recipient.id, currency, true);
         if (!source || !target || source.status !== "active" || !source.transfer_enabled) throw new Error("SOURCE_WALLET_DISABLED");
         const vaultPrefs = (await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
-        if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000)) throw new Error("VAULT_LOCKED");
+        if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt && (Date.now()-req.session.vaultUnlockedAt <= 10*60*1000 || (req.session.vaultRememberUntil && Date.now() <= req.session.vaultRememberUntil)))) throw new Error("VAULT_LOCKED");
         const credentials = (await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
         if (!credentials || !credentials.transaction_pin_hash) throw new Error("PIN_NOT_CONFIGURED");
         const pin = String(req.body.transactionPin || "");
@@ -161,11 +161,11 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/vault/status", current, wrap(async (req,res) => {
     const row=(await pool.query("SELECT (passcode_hash IS NOT NULL) AS passcode_configured,locked_until FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0]||{};
-    res.json({passcodeConfigured:!!row.passcode_configured,lockedUntil:row.locked_until||null,unlocked:!!req.session.vaultUnlockedAt&&Date.now()-req.session.vaultUnlockedAt<=10*60*1000});
+    res.json({passcodeConfigured:!!row.passcode_configured,lockedUntil:row.locked_until||null,unlocked:!!req.session.vaultUnlockedAt&&(Date.now()-req.session.vaultUnlockedAt<=10*60*1000||(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil))});
   }));
 
   router.get("/vault", current, wrap(async (req, res) => {
-    if (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000) { delete req.session.vaultUnlockedAt; return fail(res,423,"Unlock your Private Vault to continue."); }
+    if (!req.session.vaultUnlockedAt && (Date.now()-req.session.vaultUnlockedAt <= 10*60*1000 || (req.session.vaultRememberUntil && Date.now() <= req.session.vaultRememberUntil))) { delete req.session.vaultUnlockedAt; delete req.session.vaultRememberUntil; return fail(res,423,"Unlock your Private Vault to continue."); }
     const [wallets, credential, prefs, restrictions] = await Promise.all([
       pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]),
       pool.query("SELECT (passcode_hash IS NOT NULL) AS passcode_configured,(transaction_pin_hash IS NOT NULL) AS transaction_pin_configured,locked_until FROM public.vault_credentials WHERE user_id=$1",[req.user.id]),
@@ -201,12 +201,13 @@ module.exports = function createDutstarBackend(deps) {
     }
     await pool.query("UPDATE public.vault_credentials SET failed_attempts=0,locked_until=NULL,updated_at=now() WHERE user_id=$1",[req.user.id]);
     req.session.vaultUnlockedAt = Date.now();
+    req.session.vaultRememberUntil = req.body.rememberDevice === true ? Date.now() + 30*24*60*60*1000 : null;
     await audit(pool,req.user.id,"VAULT_UNLOCKED","Vault session opened.");
     res.json({ok:true,expiresInMinutes:10});
   }));
 
   router.post("/vault/lock", current, wrap(async (req,res) => {
-    delete req.session.vaultUnlockedAt;
+    delete req.session.vaultUnlockedAt; delete req.session.vaultRememberUntil;
     await audit(pool,req.user.id,"VAULT_LOCKED","Vault session closed.");
     res.json({ok:true});
   }));
@@ -219,7 +220,7 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.put("/vault/transaction-pin", current, wrap(async (req,res) => {
-    if (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt > 10*60*1000) return fail(res,423,"Unlock your Private Vault before changing the transaction PIN.");
+    if (!req.session.vaultUnlockedAt && (Date.now()-req.session.vaultUnlockedAt <= 10*60*1000 || (req.session.vaultRememberUntil && Date.now() <= req.session.vaultRememberUntil))) return fail(res,423,"Unlock your Private Vault before changing the transaction PIN.");
     const pin = String(req.body.pin || "");
     if (!/^[0-9]{4}$/.test(pin)) return fail(res,400,"Transaction PIN must contain exactly four digits.");
     const hash = await bcrypt.hash(pin,12);
@@ -607,7 +608,7 @@ module.exports = function createDutstarBackend(deps) {
     res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode});
   }));
   router.patch("/vault/wallets/:id/controls",current,wrap(async(req,res)=>{
-    if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before changing wallet controls.");
+    if(!req.session.vaultUnlockedAt&&(Date.now()-req.session.vaultUnlockedAt<=10*60*1000||(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)))return fail(res,423,"Unlock your Private Vault before changing wallet controls.");
     const mode=await activeVaultMode(req.user.id),level=mode?Number(mode.mode):0;if(!mode||level<1)return fail(res,403,"An active Vault Mode is required for customer wallet controls.");
     const walletId=Number(req.params.id),status=clean(req.body.status,20),transferEnabled=req.body.transferEnabled;
     if(!Number.isSafeInteger(walletId)||!["active","frozen"].includes(status)||typeof transferEnabled!=="boolean")return fail(res,400,"Provide valid wallet status and transfer control values.");
@@ -626,7 +627,7 @@ module.exports = function createDutstarBackend(deps) {
   }));
   router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
     await retireAbandonedModeCheckouts();
-    if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before starting a subscription.");
+    if(!req.session.vaultUnlockedAt&&(Date.now()-req.session.vaultUnlockedAt<=10*60*1000||(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)))return fail(res,423,"Unlock your Private Vault before starting a subscription.");
     const mode=Number(req.body.mode),config=vaultModes[mode];
     if(!config)return fail(res,400,"Choose a valid Vault Mode.");
     if(!process.env.PAYSTACK_SECRET_KEY)return fail(res,503,"Paystack checkout is not configured yet. Add PAYSTACK_SECRET_KEY to the DUTSTAR Railway service variables.");
