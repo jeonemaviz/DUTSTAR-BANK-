@@ -760,3 +760,7 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .hero-visual.hero-artwork{display:flex;align-items:center;justify-content:center;min-width:0;overflow:visible;background:transparent;box-shadow:none;border:0}
 .hero-visual.hero-artwork img{display:block;width:100%;max-width:760px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:24px;border:1px solid #d6b15d55;box-shadow:0 28px 70px #06142670}
 @media(max-width:760px){.hero-visual.hero-artwork{margin:18px -4px 0}.hero-visual.hero-artwork img{border-radius:16px}}
+
+/* DUTSTAR BANK updated brand logo */
+.brand{display:flex;align-items:center;min-width:0}.brand img{display:block;width:164px;max-width:100%;height:auto;object-fit:contain}.public-brand{display:inline-flex;align-items:center;flex:0 0 auto}.public-brand img{display:block;width:164px;height:82px;object-fit:contain}.auth-mobile-brand .brand img{width:148px}.auth-brand-top .brand img{width:180px}.startup-logo{display:block;width:min(310px,78vw);height:auto;max-height:310px;object-fit:contain;margin:0 auto 22px}.startup-content{display:flex;flex-direction:column;align-items:center;justify-content:center}
+@media(max-width:760px){.public-brand img{width:120px;height:60px}.brand img{width:138px}.startup-logo{width:min(260px,76vw);max-height:260px}}
