@@ -268,7 +268,7 @@ module.exports = function createDutstarBackend(deps) {
       pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,w.daily_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1",[id]),
       pool.query(txRow+" WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 50",[id]),
       pool.query("SELECT * FROM public.admin_restrictions WHERE user_id=$1 ORDER BY created_at DESC",[id]),
-      pool.query("SELECT mode,status,starts_at,expires_at,granted_by,grant_reason FROM public.vault_mode_subscriptions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 5",[id])
+      pool.query("SELECT mode,status,starts_at,expires_at,granted_by,grant_reason FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY created_at DESC LIMIT 5",[id])
     ]);
     res.json({user:user.rows[0],wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),transactions:transactions.rows.map(formatTx),restrictions:restrictions.rows,vaultModes:mode.rows});
   }));
