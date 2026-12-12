@@ -892,3 +892,14 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 @keyframes bank-symbol-breathe{0%,100%{transform:translateY(0) scale(1);box-shadow:0 5px 15px #a17a3918}50%{transform:translateY(-2px) scale(1.035);box-shadow:0 0 0 5px #c5a15b17,0 7px 18px #a17a3922}}
 @media(max-width:380px){.page-loading{min-height:142px;padding:17px 14px;gap:10px}.loading-mark{width:43px!important;height:43px!important;flex-basis:43px;font-size:23px}}
 @media(prefers-reduced-motion:reduce){.loading-mark,.loading-progress i{animation:none}.loading-progress i{width:100%;transform:none}}
+
+
+/* Startup identity: replace the letter badge with the persistent bank symbol */
+.startup-emblem{width:92px;height:92px;margin-bottom:22px}
+.startup-emblem-ring{inset:3px;border-radius:29px;transform:rotate(45deg);animation:startup-emblem-breathe 3.2s ease-in-out infinite}
+.startup-emblem-core{width:76px;height:76px;border-radius:22px;background:transparent;color:inherit;font-family:system-ui,sans-serif;font-size:59px;font-weight:400;line-height:1;box-shadow:none;animation:startup-bank-float 2.8s ease-in-out infinite}
+.startup-emblem>i{right:-1px;top:1px;font-size:16px}
+@keyframes startup-bank-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes startup-emblem-breathe{0%,100%{box-shadow:0 0 22px #d6b66e18;opacity:.85}50%{box-shadow:0 0 34px #d6b66e38;opacity:1}}
+@media(max-width:480px){.startup-emblem{width:84px;height:84px;margin-bottom:20px}.startup-emblem-core{width:70px;height:70px;font-size:54px}}
+@media(prefers-reduced-motion:reduce){.startup-emblem-ring,.startup-emblem-core{animation:none}}
