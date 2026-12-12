@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-labelledby="t d">
+<title id="t">DUTSTAR BANK — Safe Smart Global</title><desc id="d">Navy and gold banking emblem with three stars, classical bank building, dollar medallion, DUTSTAR BANK wordmark and tagline.</desc>
+<defs>
+ <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1760c7"/><stop offset=".48" stop-color="#062d70"/><stop offset="1" stop-color="#061b49"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff3a2"/><stop offset=".25" stop-color="#ffce28"/><stop offset=".58" stop-color="#e88a00"/><stop offset=".82" stop-color="#ffdf57"/><stop offset="1" stop-color="#a95b00"/></linearGradient>
+ <linearGradient id="silver" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8ea8c5"/><stop offset=".24" stop-color="#fff"/><stop offset=".72" stop-color="#d7e4f4"/><stop offset="1" stop-color="#829bb7"/></linearGradient>
+ <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1687f4"/><stop offset="1" stop-color="#003c9e"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="7"/><feOffset dy="8"/><feComponentTransfer><feFuncA type="linear" slope=".28"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <g id="star"><path d="M0-54 14-17 53-17 21 7 33 47 0 23-33 47-21 7-53-17-14-17Z" fill="url(#gold)" stroke="#bd6c00" stroke-width="2"/><path d="M0-54 0 23 21 7 14-17Z" fill="#fff1a3" opacity=".7"/><path d="M0-54-14-17-53-17 0 0Z" fill="#ffd94a" opacity=".8"/></g>
+</defs>
+<rect width="1000" height="1000" fill="#fff"/>
+<g transform="translate(500 115)"><use href="#star" x="-165" y="65"/><use href="#star" x="0" y="-25"/><use href="#star" x="165" y="65"/></g>
+<g filter="url(#shadow)">
+ <path d="M175 540C72 625 76 711 194 737c115 25 258-13 420-17-180 26-326 92-465 55C5 734 30 625 175 540Z" fill="url(#navy)" stroke="#092e70" stroke-width="5"/>
+ <path d="M192 581C87 680 136 721 244 733c140 15 283-26 437-30-167 31-324 70-454 40-114-26-122-91-35-162Z" fill="none" stroke="url(#gold)" stroke-width="12"/>
+ <path d="M720 350c159-120 271-103 250-17-15 62-93 118-200 179 125-84 170-140 139-171-32-31-103-15-189 9Z" fill="url(#navy)" stroke="url(#gold)" stroke-width="9"/>
+ <path d="M220 360 500 202 780 360 780 410 220 410Z" fill="url(#navy)" stroke="url(#silver)" stroke-width="7"/>
+ <path d="M220 360 500 202 780 360" fill="none" stroke="url(#gold)" stroke-width="10"/>
+ <path d="M220 390H780" stroke="url(#gold)" stroke-width="12"/>
+ <path d="M250 410H750V610H250Z" fill="url(#navy)" stroke="#0c3474" stroke-width="6"/>
+ <g fill="url(#silver)" stroke="#a9bbd0" stroke-width="4">
+  <path d="M275 425h48v170h-48zM390 425h48v170h-48zM562 425h48v170h-48zM677 425h48v170h-48z"/>
+  <path d="M260 410h78v18h-78zM375 410h78v18h-78zM547 410h78v18h-78zM662 410h78v18h-78z"/>
+  <path d="M260 590h78v18h-78zM375 590h78v18h-78zM547 590h78v18h-78zM662 590h78v18h-78z"/>
+ </g>
+ <path d="M455 470h90v138h-90z" fill="#042c70" stroke="url(#gold)" stroke-width="7"/><path d="M465 486h34v122h-34zM502 486h33v122h-33z" fill="url(#blue)" stroke="#63c7ff" stroke-width="3"/>
+ <path d="M220 610H780v24H220zM200 634H800v20H200z" fill="url(#silver)" stroke="#8199b5" stroke-width="4"/>
+ <path d="M185 654H815v18H185z" fill="url(#navy)" stroke="url(#gold)" stroke-width="5"/>
+ <circle cx="500" cy="365" r="94" fill="url(#gold)" stroke="#9d5b00" stroke-width="5"/>
+ <circle cx="500" cy="365" r="81" fill="url(#navy)" stroke="#fff0a6" stroke-width="5"/>
+ <text x="500" y="402" text-anchor="middle" font-family="Georgia,serif" font-size="112" font-weight="bold" fill="url(#silver)">$</text>
+</g>
+<text x="500" y="815" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="105" font-style="italic" font-weight="900" letter-spacing="-5"><tspan fill="#073b91">DUTSTAR</tspan><tspan fill="#ed9900"> BANK</tspan></text>
+<text x="500" y="873" text-anchor="middle" font-family="Arial,sans-serif" font-size="34" font-weight="700" letter-spacing="10" fill="#092c68">SAFE <tspan fill="#e99a00">•</tspan> SMART <tspan fill="#e99a00">•</tspan> GLOBAL</text>
+<path d="M245 916Q500 865 755 916" fill="none" stroke="url(#gold)" stroke-width="9"/>
+</svg>
