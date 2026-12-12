@@ -45,13 +45,13 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/dashboard", current, wrap(async (req, res) => {
     const [wallets, transactions, profile] = await Promise.all([
-      pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
+      pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,w.daily_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
       pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
       pool.query("SELECT phone,city,state,country,occupation FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
     ]);
     res.json({
       user: { id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,status:req.user.status,accountNo:req.user.account_no },
-      wallets: wallets.rows.map(w => Object.assign({}, w, { balance:money(w.balance_cents) })),
+      wallets: wallets.rows.map(w => Object.assign({}, w, { balance:money(w.balance_cents), dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents) })),
       transactions: transactions.rows.map(formatTx),
       profile: profile.rows[0] || {}
     });
@@ -109,7 +109,7 @@ module.exports = function createDutstarBackend(deps) {
         await db.query("SELECT id FROM public.users WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE", [ids]);
         const source = await getWallet(db, req.user.id, currency, true);
         const target = await getWallet(db, recipient.id, currency, true);
-        if (!source || !target || source.status !== "active" || !source.transfer_enabled) throw new Error("SOURCE_WALLET_DISABLED");
+        if (!source || !target || source.status !== "active" || target.status !== "active" || !source.transfer_enabled) throw new Error("SOURCE_WALLET_DISABLED");
         const vaultPrefs = (await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
         if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt && (Date.now()-req.session.vaultUnlockedAt <= 10*60*1000 || (req.session.vaultRememberUntil && Date.now() <= req.session.vaultRememberUntil)))) throw new Error("VAULT_LOCKED");
         const credentials = (await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
@@ -234,6 +234,16 @@ module.exports = function createDutstarBackend(deps) {
     res.json(r.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents),dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents)})));
   }));
 
+  router.patch("/wallets/:id/settings", current, wrap(async (req,res) => {
+    const id=Number(req.params.id), active=req.body.active, raw=req.body.dailyLimit;
+    if(!Number.isSafeInteger(id)||id<=0||typeof active!=="boolean")return fail(res,400,"Choose a valid wallet status.");
+    let limit=null;if(raw!==null&&raw!==undefined&&raw!==""){if(!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>1000000000)return fail(res,400,"Enter a valid daily transaction limit.");limit=toCents(raw);}
+    const wallet=(await pool.query("SELECT id,currency,status FROM public.wallets WHERE id=$1 AND user_id=$2 FOR UPDATE",[id,req.user.id])).rows[0];
+    if(!wallet)return fail(res,404,"Wallet not found.");if(wallet.status==="frozen"&&active)return fail(res,409,"This wallet is frozen by an administrator. Contact support to reactivate it.");
+    const nextStatus=active?"active":"inactive";await pool.query("UPDATE public.wallets SET status=$1,daily_limit_cents=$2,updated_at=now() WHERE id=$3 AND user_id=$4",[nextStatus,limit,id,req.user.id]);
+    await audit(pool,req.user.id,"CUSTOMER_WALLET_SETTINGS_UPDATED",wallet.currency+" wallet set to "+nextStatus+"; daily limit "+(limit===null?"unlimited":money(limit)));
+    res.json({ok:true,message:"Wallet settings updated.",status:nextStatus,dailyLimit:limit===null?null:money(limit)});
+  }));
   router.get("/admin/overview", current, admin, wrap(async (req,res) => {
     const [users,transactions,wallets,recent,requests] = await Promise.all([
       pool.query("SELECT COUNT(*)::int AS n FROM public.users WHERE role='customer'"),
