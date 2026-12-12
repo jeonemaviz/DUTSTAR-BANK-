@@ -600,6 +600,22 @@ module.exports = function createDutstarBackend(deps) {
       return value;
     }finally{clearTimeout(timer)}
   }
+  const internationalFxCache=new Map();
+  async function internationalFxRate(from,to){
+    const base=clean(from,3).toUpperCase(),quote=clean(to,3).toUpperCase();
+    if(!currencies.includes(base)||!currencies.includes(quote))throw new Error("Choose supported origin and destination currencies.");
+    if(base===quote)return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
+    const key=base+":"+quote,cached=internationalFxCache.get(key);
+    if(cached&&cached.expires>Date.now())return cached.value;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch("https://api.frankfurter.dev/v2/rate/"+encodeURIComponent(base.toLowerCase())+"/"+encodeURIComponent(quote.toLowerCase()),{headers:{Accept:"application/json"},signal:controller.signal});
+      if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
+      const data=await response.json(),rate=Number(data.rate);
+      if(data.base!==base||data.quote!==quote||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
+      const value={rate,date:data.date,source:"Frankfurter"};internationalFxCache.set(key,{value,expires:Date.now()+30*60*1000});return value;
+    }finally{clearTimeout(timer)}
+  }
   const modeFundingCapsCents={1:15000000,2:35000000,3:150000000};
   router.get("/vault/funding-quote",current,wrap(async(req,res)=>{
     const currency=clean(req.query.currency,3).toUpperCase(),amount=Number(req.query.amount||0);
@@ -817,6 +833,13 @@ module.exports = function createDutstarBackend(deps) {
     const rows=await pool.query("SELECT reference,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,fee_cents,recipient_amount_cents,admin_note,created_at,updated_at FROM public.international_transfer_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[req.user.id]);
     res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
   }));
+  router.get("/international-transfers/quote",current,wrap(async(req,res)=>{
+    const from=clean(req.query.from,3).toUpperCase(),to=clean(req.query.to,3).toUpperCase(),amount=Number(req.query.amount);
+    if(!currencies.includes(from)||!currencies.includes(to)||!validAmount(amount))return fail(res,400,"Choose supported currencies and enter a valid transfer amount.");
+    let fx;try{fx=await internationalFxRate(from,to)}catch(error){console.error("International FX quote unavailable:",error.message);return fail(res,503,"The exchange-rate service is temporarily unavailable. Try again shortly.");}
+    const recipientAmount=Number((amount*fx.rate).toFixed(2));
+    res.json({fromCurrency:from,toCurrency:to,sourceAmount:Number(amount.toFixed(2)),recipientAmount,rate:fx.rate,rateDate:fx.date,source:fx.source});
+  }));
   router.post("/international-transfers", current, wrap(async(req,res)=>{
     await internationalStatusSchemaReady;
     const activeMode=await activeVaultMode(req.user.id);
@@ -826,8 +849,9 @@ module.exports = function createDutstarBackend(deps) {
     const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
     const iban=clean(req.body.iban,34).replace(/\\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
     if(!currencies.includes(sc)||!currencies.includes(dc)||!validAmount(amount))return fail(res,400,"Choose valid origin and destination currencies and enter a valid transfer amount.");
-    // Beneficiary details are optional at request-entry time; operations can complete/review them later.
-    const value=toCents(amount),ref=reference();
+    // Calculate the selected origin-to-destination currency conversion on the server.
+    let fx;try{fx=await internationalFxRate(sc,dc)}catch(error){console.error("International transfer FX calculation failed:",error.message);return fail(res,503,"The exchange-rate service is unavailable. The transfer record was not created.");}
+    const value=toCents(amount),recipientAmountCents=toCents(Number((Number(amount)*fx.rate).toFixed(2))),ref=reference();
     await tx(async db=>{
       if(await activeRestriction(db,req.user.id,"transfers"))throw new Error("TRANSFER_RESTRICTED");
       const wallet=await getWallet(db,req.user.id,sc,true);
@@ -837,10 +861,10 @@ module.exports = function createDutstarBackend(deps) {
       if(prefs&&prefs.require_vault_for_transfer&&(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>600000))throw new Error("VAULT_LOCKED");
       const creds=(await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
       if(!creds||!creds.transaction_pin_hash)throw new Error("PIN_NOT_CONFIGURED");const pin=String(req.body.transactionPin||"");if(!/^[0-9]{4}$/.test(pin))throw new Error("PIN_REQUIRED");if(!(await bcrypt.compare(pin,creds.transaction_pin_hash)))throw new Error("PIN_INVALID");
-      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,admin_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'completed','Completed in DUTSTAR; internal record only, no external settlement.')",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose]);
-      await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_COMPLETED_IN_DUTSTAR","Request "+ref+" recorded as completed in DUTSTAR. No external payment, FX conversion or bank settlement occurred.");
+      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,recipient_amount_cents,admin_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'completed',$13,$14,$15)",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose,fx.rate,recipientAmountCents,"FX reference conversion recorded in DUTSTAR sandbox; rate date "+fx.date+". No external settlement or wallet debit."]);
+      await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_FX_RECORDED","Request "+ref+": "+money(value)+" "+sc+" converted at "+fx.rate+" to "+money(recipientAmountCents)+" "+dc+" using "+fx.source+" rate dated "+fx.date+". Internal sandbox record only; no external settlement or wallet debit.");
     });
-    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_record",message:"Recorded as completed in DUTSTAR. This is an internal application record only; no external bank payment or settlement occurred and your wallet has not been debited."});
+    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_sandbox",sourceCurrency:sc,sourceAmount:Number(amount),destinationCurrency:dc,recipientAmount:Number((recipientAmountCents/100).toFixed(2)),quotedRate:fx.rate,rateDate:fx.date,rateSource:fx.source,message:"FX conversion calculated and recorded in the DUTSTAR internal sandbox. No external bank payment or settlement occurred and your wallet has not been debited."});
   }));
   router.get("/admin/international-transfers",current,admin,wrap(async(req,res)=>{
     const rows=await pool.query("SELECT r.*,u.name AS customer_name,u.email AS customer_email FROM public.international_transfer_requests r JOIN public.users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 300");
