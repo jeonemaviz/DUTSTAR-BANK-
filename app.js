@@ -436,8 +436,9 @@ function landing(){
 }
 function dismissStartupScreen(){const screen=$("#startup-screen");if(!screen)return;screen.classList.add("is-leaving");$("#app")?.removeAttribute("aria-busy");setTimeout(()=>screen.remove(),520)}
 async function boot(){
- // Render the public homepage immediately; restore an existing session in the background.
- landing();dismissStartupScreen();
+ // Never let homepage rendering or session restoration hold the startup overlay open.
+ try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error);const app=$("#app");if(app)app.innerHTML='<main class="boot-recovery" role="alert"><h2>DUTSTAR BANK</h2><p>The home screen could not be prepared. Please reload the app.</p><button type="button" onclick="location.reload()">Reload app</button></main>'}
+ finally{window.__dutstarBooted=true;dismissStartupScreen()}
  try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;shell()}}
  catch{/* A signed-out visitor keeps the already-rendered public homepage. */}
 }
