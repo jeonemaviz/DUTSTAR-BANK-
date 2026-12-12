@@ -58,8 +58,18 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.get("/profile", current, wrap(async (req, res) => {
-    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
+    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.profile_photo_data FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
     res.json(r.rows[0]);
+  }));
+
+  router.put("/profile/photo", current, wrap(async (req,res) => {
+    const photo=typeof req.body.photo==="string"?req.body.photo:"";
+    if(photo.length>1400000||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo))return fail(res,400,"Choose a valid JPG, PNG or WebP image under 1 MB.");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
+    await pool.query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=EXCLUDED.profile_photo_data,updated_at=now()",[req.user.id,photo]);
+    await audit(pool,req.user.id,"CUSTOMER_PROFILE_PHOTO_UPDATED","Customer updated own profile photo.");
+    res.json({ok:true,message:"Profile photo updated."});
   }));
 
   router.put("/profile", current, wrap(async (req, res) => {
@@ -364,7 +374,7 @@ module.exports = function createDutstarBackend(deps) {
     const value=toCents(req.body.amount), ref=reference();
     await tx(async db => {
       const target=(await db.query("SELECT id,role,status FROM public.users WHERE upper(btrim(account_no))=$1 FOR UPDATE",[account])).rows[0];
-      if (!target || target.role!=="customer") throw new Error("CUSTOMER_NOT_FOUND");
+      if (!target || (target.role!=="customer" && Number(target.id)!==Number(req.user.id))) throw new Error("CUSTOMER_NOT_FOUND");
       if (target.status!=="active") throw new Error("CUSTOMER_INACTIVE");
       const wallet=await getWallet(db,target.id,currency,true);
       const system=(await db.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
