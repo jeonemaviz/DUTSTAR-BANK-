@@ -722,8 +722,8 @@ module.exports = function createDutstarBackend(deps) {
     const name=clean(req.body.beneficiaryName,120),country=clean(req.body.country,80),bank=clean(req.body.bankName,120);
     const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
     const iban=clean(req.body.iban,34).replace(/\\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
-    if(!currencies.includes(sc)||!currencies.includes(dc)||!validAmount(amount)||!name||!country||!bank||account.length<5||account.length>34||!/^([A-Z0-9]{8}|[A-Z0-9]{11})$/.test(swift)||purpose.length<3)return fail(res,400,"Complete all beneficiary details with valid currencies, amount, account number, SWIFT/BIC and transfer purpose.");
-    if(iban&&!/^[A-Z]{2}[A-Z0-9]{13,32}$/.test(iban))return fail(res,400,"Enter a valid IBAN or leave it blank.");
+    if(!currencies.includes(sc)||!currencies.includes(dc)||!validAmount(amount))return fail(res,400,"Choose valid origin and destination currencies and enter a valid transfer amount.");
+    // Beneficiary details are optional at request-entry time; operations can complete/review them later.
     const value=toCents(amount),ref=reference();
     await tx(async db=>{
       if(await activeRestriction(db,req.user.id,"transfers"))throw new Error("TRANSFER_RESTRICTED");
