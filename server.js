@@ -9,6 +9,7 @@ const PgSession = require("connect-pg-simple")(session);
 const WebSocket = require("ws");
 const path = require("path");
 const crypto = require("crypto");
+const fs = require("fs");
 
 types.setTypeParser(20, value => Number(value));
 const app = express();
@@ -500,6 +501,7 @@ app.get("/api/admin/transactions", current, admin, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get("/app-version", (req,res) => { try { const file=fs.readFileSync(path.join(__dirname,"app.js")); const version=crypto.createHash("sha256").update(file).digest("hex").slice(0,16); res.setHeader("Cache-Control","no-store, no-cache, must-revalidate"); res.json({version}); } catch { res.status(503).json({error:"Version unavailable"}); } });
 app.get("/style.css", (req, res) => res.sendFile(path.join(__dirname, "Style.css"), { cacheControl: false, lastModified: false }));
 app.get("/app.js", (req, res) => res.type("application/javascript").sendFile(path.join(__dirname, "app.js"), { cacheControl: false, lastModified: false }));
 app.get("*", (req, res) => {
