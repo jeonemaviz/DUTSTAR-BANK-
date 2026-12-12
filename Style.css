@@ -605,3 +605,67 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .mobile-tools button>small{font-size:8px}
 }
 @media(prefers-reduced-motion:reduce){.mobile-more-panel,.mobile-tools button{scroll-behavior:auto;transition:none}}
+
+
+/* Dedicated admin console: desktop sidebar + compact mobile-first controls */
+.admin-workspace{background:#f3f6fa}
+.admin-workspace .sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(180deg,#091c34 0%,#12365a 100%);border-right:1px solid #274968;padding:24px 15px;gap:22px}
+.admin-workspace .sidebar .brand{font-size:22px}
+.admin-workspace .side-foot{margin-top:auto;color:#aebed0;font-size:10px;letter-spacing:.5px}
+.admin-workspace .nav{gap:5px}
+.admin-workspace .nav button{min-height:44px;border-radius:10px;padding:10px 12px;font-size:12px;font-weight:700}
+.admin-workspace .nav button.active{background:#ffffff18;border-color:#d4b36a66;box-shadow:inset 3px 0 #e2c47f;color:#fff}
+.admin-workspace .nav-group-label{padding:15px 10px 5px;color:#d7bd83;font-size:9px}
+.admin-workspace .topbar{position:sticky;top:0;z-index:12;min-height:76px;padding:12px 24px;background:#fff;border-bottom:1px solid #dce4ed;box-shadow:0 4px 18px #102b5008}
+.admin-workspace .topbar-left h2{font-size:19px;font-weight:800;letter-spacing:-.3px}
+.admin-workspace .topbar:after{content:"ADMIN CONTROL CENTER";font-size:9px;letter-spacing:1.25px;font-weight:900;color:#92713b;background:#f8f2e6;border:1px solid #eadcbd;border-radius:30px;padding:8px 12px;margin-left:auto;margin-right:14px;white-space:nowrap}
+.admin-workspace .admin-return-link{border:1px solid #dce4ed;background:#f8fafc;color:#193956;font-size:11px;font-weight:800;white-space:nowrap}
+.admin-workspace .content{max-width:1480px;padding:26px clamp(14px,2.5vw,34px) 42px}
+.admin-workspace .welcome h1,.admin-workspace .admin-page-heading h1{font-size:clamp(21px,2vw,28px);letter-spacing:-.6px}
+.admin-workspace .card{border:1px solid #e0e7ef;border-radius:15px;box-shadow:0 5px 22px #102b5009}
+.admin-workspace .mobile-tools{background:#0b203b;border-top:1px solid #294967}
+.admin-workspace .mobile-tools button{color:#c5d3e2}
+.admin-workspace .mobile-tools button.active{color:#f0d18e;background:#ffffff18}
+.admin-workspace .mobile-tools button>span{color:#e0c17d}
+.admin-workspace .mobile-more-panel{border:1px solid #dce4ed;box-shadow:0 16px 45px #102b5030}
+.admin-workspace .mobile-more-panel button{min-height:48px}
+.admin-workspace .admin-user-card{border-radius:14px}
+.admin-workspace .admin-user-actions button,.admin-workspace .card button{min-height:38px;touch-action:manipulation}
+.admin-workspace .table-wrap{max-width:100%;overscroll-behavior-x:contain}
+@media(max-width:1050px){.admin-workspace .sidebar{padding:20px 11px}.admin-workspace .content{padding:22px 17px 36px}}
+@media(max-width:700px){
+ .admin-workspace{display:block;min-height:100dvh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .admin-workspace .sidebar{position:fixed;left:-285px;top:0;bottom:0;height:100dvh;width:276px;max-width:86vw;z-index:40;padding:22px 15px;transition:left .22s ease}
+ .admin-workspace .sidebar.open{left:0}
+ .admin-workspace .topbar{height:64px;min-height:64px;padding:0 10px;gap:6px}
+ .admin-workspace .topbar-left{gap:8px;min-width:0}
+ .admin-workspace .topbar-left h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .admin-workspace .topbar:after{font-size:7px;letter-spacing:.7px;padding:6px 7px;margin:0 2px}
+ .admin-workspace .user-chip{gap:5px}
+ .admin-workspace .user-chip .user-name{display:none}
+ .admin-workspace .admin-return-link,.admin-workspace .user-chip #logout{padding:8px 8px;font-size:9px;min-height:34px}
+ .admin-workspace .content{padding:16px 11px calc(22px + env(safe-area-inset-bottom))}
+ .admin-workspace .mobile-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 7px calc(6px + env(safe-area-inset-bottom));min-height:calc(68px + env(safe-area-inset-bottom))}
+ .admin-workspace .mobile-tools button{min-height:55px;min-width:0;gap:4px;padding:4px 2px;border-radius:12px}
+ .admin-workspace .mobile-tools button>span{font-size:19px}
+ .admin-workspace .mobile-tools button>small{font-size:9px;line-height:1.1}
+ .admin-workspace .mobile-more-panel:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom));right:9px;width:min(350px,calc(100vw - 18px));max-height:60vh;overflow:auto;grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}
+ .admin-workspace .mobile-more-backdrop:not([hidden]){z-index:30;inset:0 0 calc(70px + env(safe-area-inset-bottom))}
+ .admin-workspace .grid.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .admin-workspace .grid.cards .card{padding:13px}
+ .admin-workspace .form-grid,.admin-workspace .section-grid{grid-template-columns:1fr}
+ .admin-workspace .admin-user-main{flex-wrap:wrap;gap:9px}
+ .admin-workspace .admin-user-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .admin-workspace .admin-user-actions button{width:100%;min-width:0;padding:9px 7px;font-size:11px}
+ .admin-workspace .admin-user-toolbar{position:relative}
+ .admin-workspace .admin-filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .admin-workspace .table-wrap table{min-width:720px}
+}
+@media(max-width:390px){
+ .admin-workspace .topbar:after{display:none}
+ .admin-workspace .topbar{padding:0 8px}
+ .admin-workspace .admin-return-link,.admin-workspace .user-chip #logout{font-size:8px;padding:7px 6px}
+ .admin-workspace .mobile-more-panel:not([hidden]){grid-template-columns:1fr}
+ .admin-workspace .content{padding-left:9px;padding-right:9px}
+}
+@media(prefers-reduced-motion:reduce){.admin-workspace .sidebar,.admin-workspace .mobile-tools button{transition:none}}
