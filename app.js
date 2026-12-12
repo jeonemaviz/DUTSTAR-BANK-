@@ -454,7 +454,7 @@ async function boot(){
  // Never let homepage rendering or session restoration hold the startup overlay open.
  try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error);const app=$("#app");if(app)app.innerHTML='<main class="boot-recovery" role="alert"><h2>DUTSTAR BANK</h2><p>The home screen could not be prepared. Please reload the app.</p><button type="button" onclick="location.reload()">Reload app</button></main>'}
  finally{window.__dutstarBooted=true;dismissStartupScreen()}
- try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;let saved="Overview";try{saved=sessionStorage.getItem("dutstar.lastPage")||"Overview"}catch{}shell();const allowed=navItems().map(x=>x[0]);if(allowed.includes(saved)&&saved!=="Overview")loadPage(saved)}}
+ try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;shell()}}
  catch{/* Keep the public homepage when no valid session exists. */}
 }
 boot();
