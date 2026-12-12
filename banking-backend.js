@@ -554,11 +554,17 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
 
-  const vaultModes={1:{name:"Essential",amount:500000,features:["Protected private vault","Account overview","Vault security settings"]},2:{name:"Plus",amount:950000,features:["All Essential features","Customer wallet freeze and unfreeze","Outgoing transfer controls"]},3:{name:"Professional",amount:1400000,features:["All Plus features","Paystack-verified wallet funding access","Transaction review and correction requests"]},4:{name:"Premium",amount:2900000,features:["All Professional features","Advanced wallet controls","Extended audit history","Priority support"]}};
+  const vaultModes={1:{name:"Essential",amount:500000,features:["Protected private vault","Account overview","Vault security settings","International transfer access"]},2:{name:"Plus",amount:950000,features:["All Essential features","Customer wallet freeze and unfreeze","Outgoing transfer controls","International transfer access"]},3:{name:"Professional",amount:1400000,features:["All Plus features","Paystack-verified wallet funding access","Transaction review and correction requests","International transfer access"]},4:{name:"Premium",amount:2900000,features:["All Professional features","Advanced wallet controls","Extended audit history","Priority support","International transfer access"]}};
   async function activeVaultMode(uid){
     const r=await pool.query("SELECT mode,starts_at,expires_at,status FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY mode DESC,expires_at DESC LIMIT 1",[uid]);
     return r.rows[0]||null;
   }
+  async function retireAbandonedModeCheckouts(db=pool){
+    const result=await db.query("UPDATE public.vault_mode_subscriptions SET status='expired',updated_at=now() WHERE status='pending' AND created_at<=now()-interval '5 minutes' RETURNING id");
+    return result.rowCount||0;
+  }
+  const modeCheckoutExpiryTimer=setInterval(()=>retireAbandonedModeCheckouts().catch(()=>{}),30000);
+  if(modeCheckoutExpiryTimer.unref)modeCheckoutExpiryTimer.unref();
   async function verifyPaystack(referenceValue){
     if(!process.env.PAYSTACK_SECRET_KEY)throw new Error("PAYSTACK_NOT_CONFIGURED");
     const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(referenceValue),{headers:{Authorization:"Bearer "+process.env.PAYSTACK_SECRET_KEY}});
@@ -585,6 +591,7 @@ module.exports = function createDutstarBackend(deps) {
     }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
   }
   router.get("/vault/modes",current,wrap(async(req,res)=>{
+    await retireAbandonedModeCheckouts();
     const currentMode=await activeVaultMode(req.user.id);
     res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode});
   }));
@@ -607,6 +614,7 @@ module.exports = function createDutstarBackend(deps) {
     }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
   }));
   router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
+    await retireAbandonedModeCheckouts();
     if(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>10*60*1000)return fail(res,423,"Unlock your Private Vault before starting a subscription.");
     const mode=Number(req.body.mode),config=vaultModes[mode];
     if(!config)return fail(res,400,"Choose a valid Vault Mode.");
@@ -622,6 +630,7 @@ module.exports = function createDutstarBackend(deps) {
     }catch(e){await pool.query("UPDATE public.vault_mode_subscriptions SET status='failed',updated_at=now() WHERE paystack_reference=$1",[ref]);throw e}
   }));
   router.post("/vault/modes/verify",current,wrap(async(req,res)=>{
+    await retireAbandonedModeCheckouts();
     const ref=clean(req.body.reference,120);
     const row=(await pool.query("SELECT * FROM public.vault_mode_subscriptions WHERE paystack_reference=$1 AND user_id=$2",[ref,req.user.id])).rows[0];
     if(!row)return fail(res,404,"Checkout reference not found.");
@@ -643,18 +652,22 @@ module.exports = function createDutstarBackend(deps) {
     res.json({received:true});
   }));
   router.post("/admin/users/:id/vault-mode",current,admin,wrap(async(req,res)=>{
-    const id=Number(req.params.id),mode=Number(req.body.mode),days=Math.min(3650,Math.max(1,Number(req.body.durationDays)||30)),reason=clean(req.body.reason,300);
-    if(!Number.isSafeInteger(id)||id<=0||!vaultModes[mode])return fail(res,400,"Choose a valid customer and Vault Mode.");
+    const id=Number(req.params.id),mode=Number(req.body.mode),days=Number(req.body.durationDays),reason=clean(req.body.reason,300);
+    if(!Number.isSafeInteger(id)||id<=0||!Number.isInteger(mode)||!vaultModes[mode])return fail(res,400,"Choose a valid customer and Vault Mode.");
+    if(!Number.isInteger(days)||days<1||days>3650)return fail(res,400,"Grant duration must be a whole number from 1 to 3650 days.");
     if(reason.length<5)return fail(res,400,"Enter an access grant reason (at least 5 characters).");
-    const target=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[id])).rows[0];
+    const target=(await pool.query("SELECT id,role,status FROM public.users WHERE id=$1",[id])).rows[0];
     if(!target||target.role!=="customer")return fail(res,404,"Customer account not found.");
+    if(target.status!=="active")return fail(res,409,"Activate the customer account before granting Vault Mode access.");
     const start=new Date(),end=new Date(start.getTime()+days*24*60*60*1000);
     const c=await pool.connect();
     try{
       await c.query("BEGIN");
+      await c.query("SELECT id FROM public.users WHERE id=$1 AND role='customer' AND status='active' FOR UPDATE",[id]);
+      await c.query("UPDATE public.vault_mode_subscriptions SET status='expired',updated_at=now() WHERE user_id=$1 AND status='pending' AND created_at<=now()-interval '5 minutes'",[id]);
       await c.query("UPDATE public.vault_mode_subscriptions SET status='revoked',updated_at=now() WHERE user_id=$1 AND status='active' AND expires_at>now()",[id]);
       await c.query("INSERT INTO public.vault_mode_subscriptions(user_id,mode,amount_kobo,status,starts_at,expires_at,granted_by,grant_reason) VALUES($1,$2,$3,'active',$4,$5,$6,$7)",[id,mode,vaultModes[mode].amount,start,end,req.user.id,reason]);
-      await c.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'VAULT_MODE_GRANTED',$2)",[req.user.id,"Granted Mode "+mode+" to customer "+id+" for "+days+" days. Reason: "+reason]);
+      await c.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'VAULT_MODE_GRANTED',$2)",[req.user.id,"Granted Mode "+mode+" to customer "+id+" for "+days+" days. Validated active customer, mode, duration and reason. Reason: "+reason]);
       await c.query("COMMIT");
     }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}
     res.json({ok:true,mode,name:vaultModes[mode].name,expiresAt:end});
@@ -673,6 +686,8 @@ module.exports = function createDutstarBackend(deps) {
     res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
   }));
   router.post("/international-transfers", current, wrap(async(req,res)=>{
+    const activeMode=await activeVaultMode(req.user.id);
+    if(!activeMode)return fail(res,403,"An active Vault Mode (Mode 1–4) is required for international transfers.");
     const sc=clean(req.body.sourceCurrency,3).toUpperCase(),dc=clean(req.body.destinationCurrency,3).toUpperCase(),amount=req.body.amount;
     const name=clean(req.body.beneficiaryName,120),country=clean(req.body.country,80),bank=clean(req.body.bankName,120);
     const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
