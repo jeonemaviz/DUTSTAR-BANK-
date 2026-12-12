@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s);
-const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null};
+const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null,pageLoadId:0};
 const currencies=["USD","EUR","GBP"];
 function loadPreferences(){try{return {...{font:"standard",theme:"teal",motion:"normal"},...JSON.parse(localStorage.getItem("dutstar.preferences")||"{}")}}catch{return {font:"standard",theme:"teal",motion:"normal"}}}
 function applyPreferences(){const root=document.documentElement;root.dataset.font=state.settings.font;root.dataset.theme=state.settings.theme;root.dataset.motion=state.settings.motion;}
@@ -61,26 +61,42 @@ function closeWorkspaceDrawers(){
 function setView(html){$("#view").innerHTML=html;$("#pageTitle").textContent=state.page;renderNav()}
 function walletCards(wallets){return `<div class="wallet-grid">${wallets.map(w=>`<div class="wallet"><small>${w.currency} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong><span class="currency">${w.currency==="USD"?"🇺🇸":w.currency==="EUR"?"🇪🇺":"🇬🇧"} · Available ledger balance</span></div>`).join("")}</div>`}
 function txTable(rows){if(!rows.length)return `<div class="empty">No transactions recorded yet.</div>`;return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Type</th><th>Details</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${esc(t.reference)}</td><td>${esc(t.type.replaceAll("_"," "))}</td><td>${esc(t.description||t.from_name||t.to_name||"—")}</td><td>${fmt(t.amount,t.currency)}</td><td><span class="status">${esc(t.status)}</span></td><td>${esc(t.created_at)}</td></tr>`).join("")}</tbody></table></div>`}
-async function loadPage(page,fromBack=false){if(!fromBack)window.history.pushState({dutstarPage:page},"",window.location.href);if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}state.page=page;try{sessionStorage.setItem("dutstar.lastPage",page)}catch{}$("#pageTitle").textContent=page;renderNav();$("#view").innerHTML=`<div class="page-loading" role="status"><span></span>Loading ${esc(page)}…</div>`;try{
- if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}if(state.page!==page)return;
- if(page==="Overview")return overview();
- if(page==="Profile")return profile();
- if(page==="Wallets")return wallets();
- if(page==="Transactions")return transactions();
- if(page==="Transfer")return transfer();
- if(page==="International Transfer")return transfer();
- if(page==="Private Vault")return vault();
- if(page==="Settings")return settings();
- if(page==="Admin Overview"||page==="Admin Dashboard")return adminOverview();
- if(page==="Customers"||page==="Users")return customers();
- if(page==="Ledger Adjustments")return adjustments();
- if(page==="All Transactions")return allTransactions();
- if(page==="International Operations")return adminInternationalTransfers();
- if(page==="Audit Logs")return auditLogs();
- if(page==="Ledger Requests")return isAdmin()?ledgerRequests():customerLedgerRequests();
- if(page==="Restrictions")return restrictions();
- if(page==="Support")return isAdmin()?adminSupport():customerSupport();
- }catch(e){if(state.page!==page)return;setView(`<div class="notice" role="alert">${esc(e.message)}<div style="margin-top:14px"><button class="btn" id="retryPage">Try again</button></div></div>`);$("#retryPage")?.addEventListener("click",()=>loadPage(page))}}
+async function loadPage(page,fromBack=false){
+ const loadId=++state.pageLoadId;
+ if(!fromBack)window.history.pushState({dutstarPage:page},"",window.location.href);
+ if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault")api("/vault/lock",{method:"POST"}).catch(()=>{});$("#app").classList.remove("vault-mode")}
+ state.page=page;try{sessionStorage.setItem("dutstar.lastPage",page)}catch{}
+ $("#pageTitle").textContent=page;renderNav();
+ $("#view").innerHTML=`<div class="page-loading" role="status" aria-live="polite"><span></span><b>Preparing your workspace</b><small>Loading ${esc(page)}…</small></div>`;
+ try{
+  if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
+  if(loadId!==state.pageLoadId)return;
+  const render=async()=>{
+   if(page==="Overview")return overview();
+   if(page==="Profile")return profile();
+   if(page==="Wallets")return wallets();
+   if(page==="Transactions")return transactions();
+   if(page==="Transfer"||page==="International Transfer")return transfer();
+   if(page==="Private Vault")return vault();
+   if(page==="Settings")return settings();
+   if(page==="Admin Overview"||page==="Admin Dashboard")return adminOverview();
+   if(page==="Customers"||page==="Users")return customers();
+   if(page==="Ledger Adjustments")return adjustments();
+   if(page==="All Transactions")return allTransactions();
+   if(page==="International Operations")return adminInternationalTransfers();
+   if(page==="Audit Logs")return auditLogs();
+   if(page==="Ledger Requests")return isAdmin()?ledgerRequests():customerLedgerRequests();
+   if(page==="Restrictions")return restrictions();
+   if(page==="Support")return isAdmin()?adminSupport():customerSupport();
+  };
+  await render();
+  if(loadId!==state.pageLoadId)loadPage(state.page,true);
+ }catch(e){
+  if(loadId!==state.pageLoadId)return;
+  setView(`<div class="notice" role="alert">${esc(e.message)}<div style="margin-top:14px"><button class="btn" id="retryPage">Try again</button></div></div>`);
+  $("#retryPage")?.addEventListener("click",()=>loadPage(page));
+ }
+}
 function overview(){
  const d=state.dashboard;const wallets=d.wallets||[];const chosen=wallets.find(w=>w.currency===state.selectedCurrency)||wallets.find(w=>w.currency==="USD")||wallets[0];if(chosen)state.selectedCurrency=chosen.currency;
  setView(`<section class="dash-balance-panel"><div class="dash-balance-orbit"></div><div class="dash-balance-top"><div><span class="dash-balance-label" id="activeBalanceLabel">${chosen?chosen.currency+" · AVAILABLE LEDGER BALANCE":"WALLET OVERVIEW"}</span><div class="dash-balance-amount" id="activeBalanceAmount">${chosen?(state.showBalance?fmt(chosen.balance,chosen.currency):"••••••"):"No wallet yet"}</div><span class="dash-tier">DUTSTAR CUSTOMER ACCOUNT</span></div><span class="dash-live-status"><i></i> ACCOUNT ${esc(state.user.status||"ACTIVE")}</span></div><div class="dash-wallet-switch"><div class="wallet-switch-head"><span>SELECT WALLET</span><button class="balance-toggle" id="toggleDashboardBalance">${state.showBalance?"Hide":"Show"} balance</button></div><div class="dash-wallet-pills" id="walletSwitcher">${wallets.map(w=>`<button type="button" data-currency="${esc(w.currency)}" class="dash-wallet-pill ${chosen&&chosen.currency===w.currency?"selected":""}"><small>${esc(w.currency)} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong></button>`).join("")}</div></div></section>
