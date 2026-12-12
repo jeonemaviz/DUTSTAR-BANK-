@@ -146,7 +146,7 @@ app.use((req, res, next) => {
 });
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(express.json({ limit: "100kb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
+app.use(express.json({ limit: "2mb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false }));
 app.use(session({
   name: "dutstar.sid",
