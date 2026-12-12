@@ -167,7 +167,7 @@ module.exports = function createDutstarBackend(deps) {
   router.get("/vault", current, wrap(async (req, res) => {
     const vaultSessionValid=!!req.session.vaultUnlockedAt&&(Date.now()-req.session.vaultUnlockedAt<=10*60*1000||(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)); if(!vaultSessionValid){delete req.session.vaultUnlockedAt;delete req.session.vaultRememberUntil;return fail(res,423,"Unlock your Private Vault to continue.");}
     const [wallets, credential, prefs, restrictions] = await Promise.all([
-      pool.query("SELECT id,currency,balance_cents,status FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]),
+      pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency",[req.user.id]),
       pool.query("SELECT (passcode_hash IS NOT NULL) AS passcode_configured,(transaction_pin_hash IS NOT NULL) AS transaction_pin_configured,locked_until FROM public.vault_credentials WHERE user_id=$1",[req.user.id]),
       pool.query("SELECT email_alerts,receipt_emails,require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id]),
       pool.query("SELECT restriction_type,reason FROM public.admin_restrictions WHERE user_id=$1 AND active=true AND restriction_type IN ('vault_access','wallet_access')",[req.user.id])
