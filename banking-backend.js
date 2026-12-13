@@ -203,7 +203,8 @@ module.exports = function createDutstarBackend(deps) {
     req.session.vaultUnlockedAt = Date.now();
     req.session.vaultRememberUntil = req.body.rememberDevice === true ? Date.now() + 30*24*60*60*1000 : null;
     await audit(pool,req.user.id,"VAULT_UNLOCKED","Vault session opened.");
-    res.json({ok:true,expiresInMinutes:10});
+    await new Promise((resolve,reject)=>req.session.save(error=>error?reject(error):resolve()));
+    res.json({ok:true,remembered:req.body.rememberDevice===true,rememberUntil:req.session.vaultRememberUntil||null,expiresInMinutes:10});
   }));
 
   router.post("/vault/lock", current, wrap(async (req,res) => {
