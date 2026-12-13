@@ -2,6 +2,9 @@ const $=s=>document.querySelector(s);
 const $$=s=>Array.from(document.querySelectorAll(s));
 const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null,pageLoadId:0};
 const currencies=["USD","EUR","GBP"];
+let dutstarRefreshRestore=null;
+try{if(sessionStorage.getItem("dutstar.lastPage"))dutstarRefreshRestore={scrollY:Number(sessionStorage.getItem("dutstar.scrollY")||0),contentScroll:Number(sessionStorage.getItem("dutstar.contentScroll")||0)};}catch{}
+window.addEventListener("pagehide",()=>{try{sessionStorage.setItem("dutstar.scrollY",String(window.scrollY||0));sessionStorage.setItem("dutstar.contentScroll",String(document.querySelector(".content")?.scrollTop||0));}catch{}});
 let dutstarInstallPrompt=null;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();dutstarInstallPrompt=event;document.querySelectorAll("[data-install-app]").forEach(b=>{b.hidden=false;b.disabled=false});showPwaInstallPrompt();});
 window.addEventListener("appinstalled",()=>{dutstarInstallPrompt=null;document.querySelectorAll("[data-install-app]").forEach(b=>{b.hidden=true});toast("DUTSTAR BANK installed successfully.");});
@@ -115,6 +118,7 @@ async function loadPage(page,fromBack=false){
   };
   await render();
   if(loadId!==state.pageLoadId)loadPage(state.page,true);
+  if(dutstarRefreshRestore&&page===sessionStorage.getItem("dutstar.lastPage")){const saved=dutstarRefreshRestore;dutstarRefreshRestore=null;requestAnimationFrame(()=>{window.scrollTo(0,saved.scrollY);const content=document.querySelector(".content");if(content)content.scrollTop=saved.contentScroll;});}
  }catch(e){
   if(loadId!==state.pageLoadId)return;
   setView(`<div class="notice" role="alert">${esc(e.message)}<div style="margin-top:14px"><button class="btn" id="retryPage">Try again</button></div></div>`);
@@ -506,13 +510,16 @@ function landing(){
 }
 function dismissStartupScreen(){const screen=$("#startup-screen");if(!screen)return;screen.classList.add("is-leaving");$("#app")?.removeAttribute("aria-busy");setTimeout(()=>screen.remove(),520)}
 async function boot(){
- // Never let homepage rendering or session restoration hold the startup overlay open.
- try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error);const app=$("#app");if(app)app.innerHTML='<main class="boot-recovery" role="alert"><h2>DUTSTAR BANK</h2><p>The home screen could not be prepared. Please reload the app.</p><button type="button" onclick="location.reload()">Reload app</button></main>'}
- finally{window.__dutstarBooted=true;setTimeout(dismissStartupScreen,5000)}
- try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;shell()}}
- catch{/* Keep the public homepage when no valid session exists. */}
+ const hasSavedWorkspace=(()=>{try{return !!sessionStorage.getItem("dutstar.lastPage")}catch{return false}})();
+ if(!hasSavedWorkspace){try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error)}}
+ try{
+  const d=await api("/me");
+  if(!landingAuthOpened){state.user=d.user;shell()}
+ }catch{
+  if(!landingAuthOpened)landing();
+ }
+ finally{window.__dutstarBooted=true;dismissStartupScreen()}
 }
-boot();
 
 
 function showPwaInstallPrompt(){
