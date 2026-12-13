@@ -163,7 +163,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   proxy: true,
-  cookie: { domain: ".dutstar.online", path: "/", httpOnly: true, sameSite: "none", secure: true, maxAge: 8 * 60 * 60 * 1000 }
+  cookie: { domain: ".dutstar.online", path: "/", httpOnly: true, sameSite: "none", secure: true, maxAge: 30 * 24 * 60 * 60 * 1000 }
 }));
 app.use((req, res, next) => {
   if (req.path === "/api/login" || req.path === "/api/register" || req.path === "/api/verify-otp" || req.path === "/api/me") {
@@ -365,15 +365,27 @@ app.post("/api/login", async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
+  if (!/^.+@.+\\..+$/.test(email) || !password || password.length > 72) {
+    return res.status(400).json({ error: "Enter the email address and password supplied for your account." });
+  }
   try {
+    // Supabase Auth is the shared identity provider: credentials created by an
+    // administrator are valid on any device, with a separate session per device.
     const result = await supabase.auth.signInWithPassword({ email, password });
-    if (result.error || !result.data.session) return res.status(401).json({ error: "Invalid credentials, or verify your email before signing in." });
-    if (!result.data.user.email_confirmed_at) return res.status(403).json({ error: "Verify your email address before signing in." });
+    if (result.error || !result.data.session || !result.data.user) {
+      return res.status(401).json({ error: "Email or password is incorrect. Check the credentials supplied by your administrator." });
+    }
+    if (!result.data.user.email_confirmed_at) {
+      return res.status(403).json({ error: "This account still requires email verification. Contact your administrator if it was created for you." });
+    }
     const user = await ensureLocalUser(result.data.user);
     await persistAuth(req, result.data.session);
-    await audit(user.id, "LOGIN", "");
-    res.json({ user: publicUser(user) });
-  } catch (error) { res.status(401).json({ error: error.message || "Sign in failed." }); }
+    await audit(user.id, "LOGIN", "Authenticated with email and password.");
+    return res.json({ user: publicUser(user), session: { expiresIn: result.data.session.expires_in || 3600 } });
+  } catch (error) {
+    console.error("Customer sign-in failed:", error.message);
+    return res.status(401).json({ error: "Sign in could not be completed. Please check your credentials and try again." });
+  }
 });
 app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
 app.get("/api/me", current, (req, res) => res.json({ user: publicUser(req.user) }));
