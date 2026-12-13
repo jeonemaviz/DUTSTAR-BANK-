@@ -583,7 +583,7 @@ module.exports = function createDutstarBackend(deps) {
   }
 
   const fundingFxSchemaReady=pool.query("ALTER TABLE public.ledger_requests ADD COLUMN IF NOT EXISTS usd_equivalent_cents bigint, ADD COLUMN IF NOT EXISTS usd_fx_rate numeric(24,12), ADD COLUMN IF NOT EXISTS usd_fx_rate_date date").catch(error=>{console.error("Vault funding FX schema update failed:",error.message);throw error;});
-  const frankfurterBaseUrl=(process.env.FRANKFURTER_API_BASE_URL||"https://api.frankfurter.dev/v2").trim().replace(/\\/+$/,"");
+  const frankfurterBaseUrl=(process.env.FRANKFURTER_API_BASE_URL||"https://api.frankfurter.dev/v2").trim().replace(/\/+$/,"");
   const frankfurterTimeoutMs=Math.min(30000,Math.max(1000,Number(process.env.FRANKFURTER_REQUEST_TIMEOUT_MS)||8000));
   const frankfurterRateCacheTtlMs=Math.min(86400000,Math.max(0,Number(process.env.FRANKFURTER_RATE_CACHE_TTL_MS)||1800000));
   const frankfurterCurrencyCacheTtlMs=Math.min(604800000,Math.max(60000,Number(process.env.FRANKFURTER_CURRENCY_CACHE_TTL_MS)||21600000));
