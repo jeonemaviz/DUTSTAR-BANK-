@@ -175,7 +175,7 @@ app.use((req, res, next) => {
         method: req.method,
         status: res.statusCode,
         sessionTag,
-        sessionCookieReceived: /(?:^|;\\s*)connect\\.sid=/.test(req.headers.cookie || ""),
+        sessionCookieReceived: /(?:^|;\\s*)connect\.sid=/.test(req.headers.cookie || ""),
         accessTokenPresent: Boolean(req.session && req.session.authAccessToken),
         refreshTokenPresent: Boolean(req.session && req.session.authRefreshToken),
         setCookieIssued: Boolean(res.getHeader("Set-Cookie"))
@@ -273,9 +273,10 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  if (name.length < 2 || name.length > 80 || !/^.+@.+\\..+$/.test(email) || password.length < 8 || password.length > 72) {
+  if (name.length < 2 || name.length > 80 || !/^.+@.+\..+$/.test(email) || password.length < 8 || password.length > 72) {
     return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
   }
+  if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
   if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
   try {
     const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
