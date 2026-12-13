@@ -175,7 +175,7 @@ app.use((req, res, next) => {
         method: req.method,
         status: res.statusCode,
         sessionTag,
-        sessionCookieReceived: /(?:^|;\\s*)connect\.sid=/.test(req.headers.cookie || ""),
+        sessionCookieReceived: /(?:^|;\s*)dutstar\.sid=/.test(req.headers.cookie || ""),
         accessTokenPresent: Boolean(req.session && req.session.authAccessToken),
         refreshTokenPresent: Boolean(req.session && req.session.authRefreshToken),
         setCookieIssued: Boolean(res.getHeader("Set-Cookie"))
@@ -365,7 +365,7 @@ app.post("/api/login", async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  if (!/^.+@.+\\..+$/.test(email) || !password || password.length > 72) {
+  if (!/^.+@.+\..+$/.test(email) || !password || password.length > 72) {
     return res.status(400).json({ error: "Enter the email address and password supplied for your account." });
   }
   try {
