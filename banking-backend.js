@@ -602,9 +602,13 @@ module.exports = function createDutstarBackend(deps) {
   }
   const internationalFxCache=new Map();
   let internationalCurrenciesCache=null;
+  const fallbackInternationalCurrencies=[
+    ["AUD","Australian dollar"],["BGN","Bulgarian lev"],["BRL","Brazilian real"],["CAD","Canadian dollar"],["CHF","Swiss franc"],["CNY","Chinese yuan"],["CZK","Czech koruna"],["DKK","Danish krone"],["EUR","Euro"],["GBP","Pound sterling"],["HKD","Hong Kong dollar"],["HUF","Hungarian forint"],["IDR","Indonesian rupiah"],["ILS","Israeli new shekel"],["INR","Indian rupee"],["ISK","Icelandic krona"],["JPY","Japanese yen"],["KRW","South Korean won"],["MXN","Mexican peso"],["MYR","Malaysian ringgit"],["NOK","Norwegian krone"],["NZD","New Zealand dollar"],["PHP","Philippine peso"],["PLN","Polish złoty"],["RON","Romanian leu"],["SEK","Swedish krona"],["SGD","Singapore dollar"],["THB","Thai baht"],["TRY","Turkish lira"],["USD","US dollar"],["ZAR","South African rand"]
+  ].map(([code,name])=>({code,name}));
   async function getInternationalCurrencies(){
     if(internationalCurrenciesCache&&internationalCurrenciesCache.expires>Date.now())return internationalCurrenciesCache.value;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    const stale=internationalCurrenciesCache?.value||null;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
     try{
       const response=await fetch("https://api.frankfurter.dev/v2/currencies",{headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("FRANKFURTER_CURRENCIES_HTTP_"+response.status);
@@ -613,6 +617,11 @@ module.exports = function createDutstarBackend(deps) {
       const value=data.map(item=>({code:String(item.currency||item.code||"").toUpperCase(),name:String(item.name||item.currency||item.code||"")})).filter(item=>/^[A-Z]{3}$/.test(item.code));
       if(!value.length)throw new Error("FRANKFURTER_CURRENCIES_EMPTY");
       internationalCurrenciesCache={value,expires:Date.now()+6*60*60*1000};
+      return value;
+    }catch(error){
+      console.error("Frankfurter currency catalogue unavailable; using cached/fallback list:",error.message);
+      const value=stale||fallbackInternationalCurrencies;
+      internationalCurrenciesCache={value,expires:Date.now()+15*60*1000};
       return value;
     }finally{clearTimeout(timer)}
   }
