@@ -944,3 +944,20 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
     border-radius:16px;
   }
 }
+
+/* International destination country picker */
+.country-picker{position:relative;width:100%;z-index:12}
+.country-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--text,#203851);text-align:left;font:inherit;cursor:pointer}
+.country-picker-trigger:focus-visible,.country-picker-search:focus-visible{outline:3px solid #dce8f7;border-color:#6486b2}
+.country-picker-panel{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:1000;max-height:330px;padding:9px;border:1px solid #dbe4ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px #102b5026}
+.country-picker-panel[hidden]{display:none}
+.country-picker-panel input{display:block;width:100%;min-height:44px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;font:inherit;font-size:14px;outline:none}
+.country-picker-list{max-height:250px;overflow-y:auto;overscroll-behavior:contain;margin-top:7px}
+.country-picker-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:42px;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:#203851;text-align:left;font:inherit;cursor:pointer}
+.country-picker-option small{color:#718196;font-weight:800}
+.country-picker-option:hover,.country-picker-option.active{background:#edf3f8}
+.country-picker-option.selected{background:#e8f2f7;color:#153d5d;font-weight:800}
+.country-picker-empty{padding:16px 10px;color:#78889a;font-size:13px;text-align:center}
+.country-currency-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;border:1px solid var(--line);border-radius:10px;background:#f7fafc;color:#203851}
+.country-currency-summary span{font-weight:900;letter-spacing:.04em}
+@media(max-width:600px){.country-picker-panel{max-height:min(55vh,330px)}.country-picker-list{max-height:calc(min(55vh,330px) - 76px)}}
