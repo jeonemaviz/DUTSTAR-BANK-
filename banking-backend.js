@@ -711,7 +711,7 @@ module.exports = function createDutstarBackend(deps) {
       if(!credit&&Number(walletLocked.balance_cents)<value){await client.query("ROLLBACK");return fail(res,409,"The debit amount exceeds your available wallet balance.");}
       const txRef=reference();
       const transactionType=credit?"sandbox_credit":"sandbox_debit";
-      const transactionDescription=(credit?"Sandbox wallet credit: ":"Sandbox wallet debit: ")+description;
+      const transactionDescription=description;
       const metadata={channel:"dutstar_internal_sandbox_ledger",sandbox:true,external_settlement:false,activity_date:activityAt.toISOString(),posted_at:new Date().toISOString(),direction:credit?"credit":"debit",fx_base_currency:fx?"USD":null,fx_rate:fx?String(fx.rate):null,fx_rate_date:fx?fx.date:null,usd_equivalent_cents:usdEquivalentCents==null?null:String(usdEquivalentCents)};
       const tr=(await client.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata,created_at) VALUES($1,$2,$3,$4,$5,$6,'completed',$7,$8,$9,$10) RETURNING id",[txRef,credit?null:req.user.id,credit?req.user.id:null,currency,value,transactionType,transactionDescription,req.user.id,JSON.stringify(metadata),activityAt.toISOString()])).rows[0];
       transactionId=tr.id;transactionRef=txRef;
