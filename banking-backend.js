@@ -765,7 +765,7 @@ module.exports = function createDutstarBackend(deps) {
   router.get("/vault/modes",current,wrap(async(req,res)=>{
     await retireAbandonedModeCheckouts();
     const currentMode=await activeVaultMode(req.user.id);
-    const level=currentMode?Number(currentMode.mode):0,tier=({0:"Standard",1:"Silver",2:"Gold",3:"Platinum",4:"VIP"}[level]||"Standard"),tierLabel=({0:"Default — Standard 💳",1:"MODE 1 — Silver 🥈",2:"MODE 2 — Gold 🥇",3:"MODE 3 — Platinum 🏛️",4:"MODE 4 — VIP 🔰"}[level]||"Default — Standard 💳");
+    const level=currentMode?Number(currentMode.mode):0,tier=({0:"Standard",1:"Silver",2:"Gold",3:"Platinum",4:"VIP"}[level]||"Standard"),tierLabel=({0:"Standard 💳",1:"Silver 🥈",2:"Gold 🥇",3:"Platinum 🏛️",4:"VIP 🔰"}[level]||"Standard 💳");
     res.json({modes:Object.entries(vaultModes).map(([id,m])=>({id:Number(id),name:m.name,amount:m.amount/100,features:m.features})),subscription:currentMode,accountTier:{level,name:tier,label:tierLabel}});
   }));
   router.patch("/vault/wallets/:id/controls",current,wrap(async(req,res)=>{
