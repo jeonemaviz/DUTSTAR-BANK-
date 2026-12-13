@@ -986,3 +986,8 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .dash-action-tile{align-items:center;justify-content:center;text-align:center}
 .dash-action-tile>span{margin-inline:auto}
 .dash-action-tile>b,.dash-action-tile>small{width:100%;text-align:center}
+
+
+/* Authentication branding: standalone transparent emblem and clear wordmark */
+.auth-brand-lockup{display:inline-flex;align-items:center;gap:11px;min-width:0}.auth-brand-lockup>img{display:block;width:54px;height:54px;object-fit:contain;background:transparent;border:0;border-radius:0;box-shadow:none;filter:drop-shadow(0 3px 7px #0002)}.auth-wordmark{display:flex;flex-direction:column;justify-content:center;white-space:nowrap;color:#fff;font:900 20px/1 Manrope,sans-serif;letter-spacing:-.55px}.auth-wordmark b{color:#e0bf78;font:inherit}.auth-wordmark small{margin-top:6px;color:#c2d2df;font:800 7px/1 Manrope,sans-serif;letter-spacing:1.65px}.auth-mobile-brand .auth-brand-lockup{gap:8px}.auth-mobile-brand .auth-brand-lockup>img{width:43px;height:43px}.auth-mobile-brand .auth-wordmark{font-size:16px}.auth-mobile-brand .auth-wordmark small{font-size:6px;letter-spacing:1.2px}
+@media(max-width:380px){.auth-mobile-brand .auth-brand-lockup>img{width:38px;height:38px}.auth-mobile-brand .auth-wordmark{font-size:15px}}
