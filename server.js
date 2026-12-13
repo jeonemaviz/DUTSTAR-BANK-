@@ -33,6 +33,8 @@ const supabase = SUPABASE_URL && SUPABASE_KEY
       realtime: { transport: WebSocket }
     })
   : null;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const supabaseAdmin = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
 const adminEmail = (process.env.ADMIN_EMAIL || "offixiatoolz@gmail.com").trim().toLowerCase();
 const staffEmails = new Set((process.env.STAFF_EMAIL_ALLOWLIST || "bg.offixia@gmail.com").split(",").map(v => v.trim().toLowerCase()).filter(Boolean));
 const currencies = ["USD", "EUR", "GBP"];
@@ -266,6 +268,29 @@ function superAdmin(req, res, next) {
   if (req.user.role !== "super_admin") return res.status(403).json({ error: "Super Admin access required." });
   next();
 }
+
+app.post("/api/admin/users", current, admin, async (req, res) => {
+  const name = String(req.body.name || "").trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  if (name.length < 2 || name.length > 80 || !/^.+@.+\\..+$/.test(email) || password.length < 8 || password.length > 72) {
+    return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
+  try {
+    const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
+    if (created.error || !created.data.user) {
+      const message = created.error?.message || "Could not create the authentication account.";
+      return res.status(/already|registered|exists/i.test(message) ? 409 : 400).json({ error: message });
+    }
+    const user = await ensureLocalUser(created.data.user);
+    await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created customer account "+user.id+" ("+email+") without email verification.");
+    res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created. The user can now sign in with the supplied email and password." });
+  } catch (error) {
+    console.error("Admin customer creation failed:", error.message);
+    res.status(400).json({ error: error.message || "Customer account could not be created." });
+  }
+});
 
 // DUTSTAR-owned backend modules: independent implementation, no imported GLOBUS server code.
 app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies }));
