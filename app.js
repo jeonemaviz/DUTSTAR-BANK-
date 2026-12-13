@@ -557,3 +557,12 @@ watchDeploymentVersion();
  });
  window.addEventListener('pageshow',event=>{if(event.persisted&&!window.history.state)pushRootGuard()});
 })();
+
+// Run the initial session check and restore the last workspace after page load.
+boot().catch(error=>{
+ console.error("DUTSTAR startup failed:",error);
+ window.__dutstarBooted=true;
+ const app=$("#app");
+ if(app)app.innerHTML=`<main class="startup-error" role="alert"><h2>DUTSTAR BANK</h2><p>We couldn't restore your workspace. Your session and saved page have not been cleared.</p><button class="btn" type="button" onclick="location.reload()">Try again</button></main>`;
+ dismissStartupScreen();
+});
