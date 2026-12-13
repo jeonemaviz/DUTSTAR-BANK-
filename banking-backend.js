@@ -202,6 +202,7 @@ module.exports = function createDutstarBackend(deps) {
     await pool.query("UPDATE public.vault_credentials SET failed_attempts=0,locked_until=NULL,updated_at=now() WHERE user_id=$1",[req.user.id]);
     req.session.vaultUnlockedAt = Date.now();
     req.session.vaultRememberUntil = req.body.rememberDevice === true ? Date.now() + 30*24*60*60*1000 : null;
+    req.session.cookie.maxAge = req.body.rememberDevice === true ? 30*24*60*60*1000 : 8*60*60*1000;
     await audit(pool,req.user.id,"VAULT_UNLOCKED","Vault session opened.");
     await new Promise((resolve,reject)=>req.session.save(error=>error?reject(error):resolve()));
     res.json({ok:true,remembered:req.body.rememberDevice===true,rememberUntil:req.session.vaultRememberUntil||null,expiresInMinutes:10});
