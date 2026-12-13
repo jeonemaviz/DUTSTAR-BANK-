@@ -279,6 +279,7 @@ async function internationalTransfer(){
   $("#ixContinue").onclick=()=>{const n=Number(amount.value);draft.amount=amount.value;if(!Number.isFinite(n)||n<=0){$("#ixError").textContent="Enter an amount greater than zero.";return}if(n>Number(w?.balance||0)){$("#ixError").textContent="The amount exceeds the available wallet balance.";return}if(!draft.fxRate||!draft.recipientAmount){$("#ixError").textContent="Wait for the exchange-rate quote before continuing.";return}showPin()};
  }
  function showPin(){
+  setStep(3);
   const modal=document.createElement("div");modal.className="intl-pin-overlay";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-labelledby","ixPinTitle");
   modal.innerHTML='<div class="intl-pin-panel"><button type="button" class="intl-pin-close" id="ixCancelPin" aria-label="Close PIN verification">×</button><div class="pin-modal-mark">⌑</div><h3 id="ixPinTitle">Verify transfer PIN</h3><p class="muted">Enter your four-digit transaction PIN to authorize this transfer.</p><div class="pin-modal-amount">'+fmt(Number(draft.amount),draft.source)+'</div><div class="field"><label>Transaction PIN</label>'+pinKeypad("ixPin")+'</div><div class="error" id="ixPinError" role="alert"></div><button class="btn block" id="ixSubmit">Verify PIN & submit</button></div>';
   document.body.appendChild(modal);bindPinKeypad("ixPin");$("#ixCancelPin").onclick=()=>modal.remove();modal.addEventListener("click",e=>{if(e.target===modal)modal.remove()});
