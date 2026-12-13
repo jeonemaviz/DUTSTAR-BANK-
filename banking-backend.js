@@ -195,7 +195,7 @@ module.exports = function createDutstarBackend(deps) {
     const ok = await bcrypt.compare(String(req.body.passcode || ""),row.passcode_hash);
     if (!ok) {
       const attempts = Number(row.failed_attempts || 0) + 1;
-      const lock = attempts >= 5 ? new Date(Date.now()+15*60*1000) : null;
+      const lock = attempts >= 5 ? new Date(Date.now()+frankfurterFallbackCacheTtlMs) : null;
       await pool.query("UPDATE public.vault_credentials SET failed_attempts=$1,locked_until=$2,updated_at=now() WHERE user_id=$3",[attempts,lock,req.user.id]);
       return fail(res,401,lock ? "Too many failed attempts. Vault locked for 15 minutes." : "Incorrect Vault passcode.");
     }
@@ -583,20 +583,25 @@ module.exports = function createDutstarBackend(deps) {
   }
 
   const fundingFxSchemaReady=pool.query("ALTER TABLE public.ledger_requests ADD COLUMN IF NOT EXISTS usd_equivalent_cents bigint, ADD COLUMN IF NOT EXISTS usd_fx_rate numeric(24,12), ADD COLUMN IF NOT EXISTS usd_fx_rate_date date").catch(error=>{console.error("Vault funding FX schema update failed:",error.message);throw error;});
+  const frankfurterBaseUrl=(process.env.FRANKFURTER_API_BASE_URL||"https://api.frankfurter.dev/v2").trim().replace(/\\/+$/,"");
+  const frankfurterTimeoutMs=Math.min(30000,Math.max(1000,Number(process.env.FRANKFURTER_REQUEST_TIMEOUT_MS)||8000));
+  const frankfurterRateCacheTtlMs=Math.min(86400000,Math.max(0,Number(process.env.FRANKFURTER_RATE_CACHE_TTL_MS)||1800000));
+  const frankfurterCurrencyCacheTtlMs=Math.min(604800000,Math.max(60000,Number(process.env.FRANKFURTER_CURRENCY_CACHE_TTL_MS)||21600000));
+  const frankfurterFallbackCacheTtlMs=900000;
   const frankfurterCache=new Map();
   async function frankfurterToUsd(currency){
     const code=clean(currency,3).toUpperCase();
     if(code==="USD")return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
     const cached=frankfurterCache.get(code);
     if(cached&&cached.expires>Date.now())return cached.value;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
     try{
-      const response=await fetch("https://api.frankfurter.dev/v2/rate/"+encodeURIComponent(code.toLowerCase())+"/usd",{headers:{Accept:"application/json"},signal:controller.signal});
+      const response=await fetch(frankfurterBaseUrl+"/rate/"+encodeURIComponent(code.toLowerCase())+"/usd",{headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
       const data=await response.json(),rate=Number(data.rate);
       if(data.base!==code||data.quote!=="USD"||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
       const value={rate,date:data.date,source:"Frankfurter"};
-      frankfurterCache.set(code,{value,expires:Date.now()+30*60*1000});
+      frankfurterCache.set(code,{value,expires:Date.now()+frankfurterRateCacheTtlMs});
       return value;
     }finally{clearTimeout(timer)}
   }
@@ -608,20 +613,20 @@ module.exports = function createDutstarBackend(deps) {
   async function getInternationalCurrencies(){
     if(internationalCurrenciesCache&&internationalCurrenciesCache.expires>Date.now())return internationalCurrenciesCache.value;
     const stale=internationalCurrenciesCache?.value||null;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
     try{
-      const response=await fetch("https://api.frankfurter.dev/v2/currencies",{headers:{Accept:"application/json"},signal:controller.signal});
+      const response=await fetch(frankfurterBaseUrl+"/currencies",{headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("FRANKFURTER_CURRENCIES_HTTP_"+response.status);
       const data=await response.json();
       if(!Array.isArray(data)||!data.length)throw new Error("FRANKFURTER_CURRENCIES_INVALID");
       const value=data.map(item=>({code:String(item.currency||item.code||"").toUpperCase(),name:String(item.name||item.currency||item.code||"")})).filter(item=>/^[A-Z]{3}$/.test(item.code));
       if(!value.length)throw new Error("FRANKFURTER_CURRENCIES_EMPTY");
-      internationalCurrenciesCache={value,expires:Date.now()+6*60*60*1000};
+      internationalCurrenciesCache={value,expires:Date.now()+frankfurterCurrencyCacheTtlMs};
       return value;
     }catch(error){
       console.error("Frankfurter currency catalogue unavailable; using cached/fallback list:",error.message);
       const value=stale||fallbackInternationalCurrencies;
-      internationalCurrenciesCache={value,expires:Date.now()+15*60*1000};
+      internationalCurrenciesCache={value,expires:Date.now()+frankfurterFallbackCacheTtlMs};
       return value;
     }finally{clearTimeout(timer)}
   }
@@ -633,13 +638,13 @@ module.exports = function createDutstarBackend(deps) {
     if(base===quote)return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
     const key=base+":"+quote,cached=internationalFxCache.get(key);
     if(cached&&cached.expires>Date.now())return cached.value;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
     try{
-      const response=await fetch("https://api.frankfurter.dev/v2/rate/"+encodeURIComponent(base.toLowerCase())+"/"+encodeURIComponent(quote.toLowerCase()),{headers:{Accept:"application/json"},signal:controller.signal});
+      const response=await fetch(frankfurterBaseUrl+"/rate/"+encodeURIComponent(base.toLowerCase())+"/"+encodeURIComponent(quote.toLowerCase()),{headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
       const data=await response.json(),rate=Number(data.rate);
       if(data.base!==base||data.quote!==quote||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
-      const value={rate,date:data.date,source:"Frankfurter"};internationalFxCache.set(key,{value,expires:Date.now()+30*60*1000});return value;
+      const value={rate,date:data.date,source:"Frankfurter"};internationalFxCache.set(key,{value,expires:Date.now()+frankfurterRateCacheTtlMs});return value;
     }finally{clearTimeout(timer)}
   }
   const modeFundingCapsCents={1:15000000,2:35000000,3:150000000};
