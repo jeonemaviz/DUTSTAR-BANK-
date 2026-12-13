@@ -240,7 +240,7 @@ function transferDomestic(){
 }
 
 async function internationalTransfer(){
- const wallets=(state.dashboard?.wallets||[]).filter(w=>w.status==="active");
+ const wallets=primaryWalletOrder((state.dashboard?.wallets||[]).filter(w=>w.status==="active"));
  const history=await api("/international-transfers");
  const destinationCurrencies=await api("/international-transfers/currencies");
  const destinationCurrencyOptions=destinationCurrencies.map(item=>'<option value="'+esc(item.code)+'">'+esc(item.code)+' — '+esc(item.name)+'</option>').join("");
