@@ -21,6 +21,7 @@ function applyPreferences(){const root=document.documentElement;root.dataset.fon
 function savePreferences(){localStorage.setItem("dutstar.preferences",JSON.stringify(state.settings));applyPreferences()}
 applyPreferences();
 const fmt=(n,c)=>new Intl.NumberFormat("en-US",{style:"currency",currency:c||"USD"}).format(Number(n||0));
+ const modeTierLabel=level=>({0:"Default — Standard 💳",1:"MODE 1 — Silver 🥈",2:"MODE 2 — Gold 🥇",3:"MODE 3 — Platinum 🏛️",4:"MODE 4 — VIP 🔰"}[Number(level)]||"Default — Standard 💳");
 const apiGetCache=new Map(),apiGetInflight=new Map();
 async function apiRequest(url,opts={}){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);try{const r=await fetch("/api"+url,{credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json","Cache-Control":"no-cache",...(opts.headers||{})},...opts,signal:controller.signal});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"Request failed");if((opts.method||"GET").toUpperCase()!=="GET"&&!opts.silentToast)toast(d.message||"Changes saved successfully.");return d}catch(e){if(e.name==="AbortError")throw Error("The server is taking too long to respond. Please try again.");throw e}finally{clearTimeout(timer)}}
 async function api(url,opts={}){const method=(opts.method||"GET").toUpperCase();if(method!=="GET"){apiGetCache.clear();return apiRequest(url,opts)}const cached=apiGetCache.get(url);if(cached&&cached.expires>Date.now())return cached.data;if(apiGetInflight.has(url))return apiGetInflight.get(url);const request=apiRequest(url,opts).then(data=>{apiGetCache.set(url,{data,expires:Date.now()+12000});return data}).finally(()=>apiGetInflight.delete(url));apiGetInflight.set(url,request);return request}
@@ -96,7 +97,7 @@ async function loadPage(page,fromBack=false){
   if(["Overview","Wallets","Transactions","Transfer"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
   if(loadId!==state.pageLoadId)return;
   const render=async()=>{
-   if(page==="Overview"){const modeInfo=await api("/vault/modes");state.user.accountTierLabel=modeInfo.accountTier?.label||"STANDARD TIER";state.user.account_tier=modeInfo.accountTier?.name||"STANDARD";return overview()}
+   if(page==="Overview"){const modeInfo=await api("/vault/modes");state.user.accountTierLabel=modeTierLabel(modeInfo.accountTier?.level);state.user.account_tier=modeInfo.accountTier?.name||"STANDARD";return overview()}
    if(page==="Profile")return profile();
    if(page==="Wallets")return wallets();
    if(page==="Wallet Details")return walletDetails();
