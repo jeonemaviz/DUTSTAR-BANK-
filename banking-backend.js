@@ -161,7 +161,7 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/vault/status", current, wrap(async (req,res) => {
     const row=(await pool.query("SELECT (passcode_hash IS NOT NULL) AS passcode_configured,locked_until FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0]||{};
-    res.json({passcodeConfigured:!!row.passcode_configured,lockedUntil:row.locked_until||null,unlocked:!!req.session.vaultUnlockedAt&&(Date.now()-req.session.vaultUnlockedAt<=10*60*1000||(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil))});
+    const now=Date.now(),rememberUntil=Number(req.session.vaultRememberUntil||0),sessionExpiresAt=Number(req.session.vaultUnlockedAt||0)+10*60*1000,remembered=!!req.session.vaultUnlockedAt&&rememberUntil>now,unlocked=!!req.session.vaultUnlockedAt&&(now<=sessionExpiresAt||remembered);if(!unlocked){delete req.session.vaultUnlockedAt;delete req.session.vaultRememberUntil}res.json({passcodeConfigured:!!row.passcode_configured,lockedUntil:row.locked_until||null,unlocked,remembered,sessionExpiresAt:remembered?rememberUntil:sessionExpiresAt,rememberUntil:remembered?rememberUntil:null});
   }));
 
   router.get("/vault", current, wrap(async (req, res) => {
@@ -179,7 +179,7 @@ module.exports = function createDutstarBackend(deps) {
     const code = String(req.body.passcode || "");
     if (!/^[0-9]{6}$/.test(code)) return fail(res,400,"Vault passcode must contain exactly six digits.");
     const existing=(await pool.query("SELECT passcode_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
-    if (existing && existing.passcode_hash && (!req.session.vaultUnlockedAt || Date.now()-req.session.vaultUnlockedAt>10*60*1000)) return fail(res,423,"Unlock the Vault before changing its passcode.");
+    if (existing && existing.passcode_hash && (!req.session.vaultUnlockedAt || (Date.now()-req.session.vaultUnlockedAt>10*60*1000 && !(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)))) return fail(res,423,"Unlock the Vault before changing its passcode.");
     if (await activeRestriction(pool,req.user.id,"vault_access")) return fail(res,403,"Vault access is restricted. Contact support.");
     const hash = await bcrypt.hash(code,12);
     await pool.query("INSERT INTO public.vault_credentials(user_id,passcode_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET passcode_hash=EXCLUDED.passcode_hash,failed_attempts=0,locked_until=NULL,updated_at=now()",[req.user.id,hash]);
