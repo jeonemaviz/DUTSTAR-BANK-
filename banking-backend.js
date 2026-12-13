@@ -111,7 +111,7 @@ module.exports = function createDutstarBackend(deps) {
         const target = await getWallet(db, recipient.id, currency, true);
         if (!source || !target || source.status !== "active" || target.status !== "active" || !source.transfer_enabled) throw new Error("SOURCE_WALLET_DISABLED");
         const vaultPrefs = (await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
-        if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt && (Date.now()-req.session.vaultUnlockedAt <= 10*60*1000 || (req.session.vaultRememberUntil && Date.now() <= req.session.vaultRememberUntil)))) throw new Error("VAULT_LOCKED");
+        if (vaultPrefs && vaultPrefs.require_vault_for_transfer && (!req.session.vaultUnlockedAt || (Date.now()-req.session.vaultUnlockedAt > 10*60*1000 && !(req.session.vaultRememberUntil && Date.now() <= req.session.vaultRememberUntil)))) throw new Error("VAULT_LOCKED");
         const credentials = (await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
         if (!credentials || !credentials.transaction_pin_hash) throw new Error("PIN_NOT_CONFIGURED");
         const pin = String(req.body.transactionPin || "");
