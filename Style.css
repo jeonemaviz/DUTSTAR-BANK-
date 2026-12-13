@@ -961,3 +961,23 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .country-currency-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;border:1px solid var(--line);border-radius:10px;background:#f7fafc;color:#203851}
 .country-currency-summary span{font-weight:900;letter-spacing:.04em}
 @media(max-width:600px){.country-picker-panel{max-height:min(55vh,330px)}.country-picker-list{max-height:calc(min(55vh,330px) - 76px)}}
+
+/* Compact floating PIN verification overlay for international transfers */
+.intl-pin-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:16px;background:rgba(12,31,52,.22);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.intl-pin-panel{position:relative;width:min(100%,340px);max-height:min(88dvh,650px);overflow:auto;padding:20px 18px 18px;border:1px solid rgba(220,231,238,.82);border-radius:22px;background:rgba(255,255,255,.94);box-shadow:0 22px 70px rgba(7,28,49,.24);text-align:center}
+.intl-pin-close{position:absolute;top:9px;right:11px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(225,234,241,.62);color:#29445c;font-size:24px;line-height:1}
+.pin-modal-mark{display:grid;place-items:center;width:38px;height:38px;margin:0 auto 9px;border-radius:13px;background:rgba(15,128,133,.10);color:#14898a;font-size:23px}
+.intl-pin-panel h3{margin:0 0 5px;color:#173653;font:800 19px Manrope,sans-serif}
+.intl-pin-panel>.muted{margin:0 auto 12px;max-width:260px;font-size:12px;line-height:1.45}
+.pin-modal-amount{margin:0 auto 12px;color:#153653;font:800 20px Manrope,sans-serif}
+.intl-pin-panel .field{text-align:left;margin:0 auto 10px;max-width:270px}
+.intl-pin-panel .pin-entry{max-width:100%}
+.intl-pin-panel .pin-display{height:40px;background:rgba(244,248,250,.62);border-color:rgba(190,207,218,.72);letter-spacing:13px}
+.intl-pin-panel .pin-keypad{gap:6px;margin-top:7px}
+.intl-pin-panel .pin-key{min-height:39px;border-color:rgba(198,213,223,.65);background:rgba(255,255,255,.52);box-shadow:none}
+.intl-pin-panel .pin-key.pin-action{background:rgba(231,238,243,.52)}
+.intl-pin-panel .pin-entry .field-hint{font-size:10px}
+.intl-pin-panel .error{font-size:12px;margin:6px 0}
+.intl-pin-panel>#ixSubmit{margin-top:7px}
+@media(max-width:420px){.intl-pin-overlay{padding:12px}.intl-pin-panel{width:min(100%,320px);padding:17px 14px 14px;border-radius:19px}.intl-pin-panel .pin-key{min-height:37px}}
+@media(prefers-reduced-motion:no-preference){.intl-pin-panel{animation:pinFloatIn .16s ease-out}@keyframes pinFloatIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}}
