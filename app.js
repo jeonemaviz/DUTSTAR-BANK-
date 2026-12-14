@@ -144,6 +144,7 @@ async function loadPage(page,fromBack=false){
    if(page==="Notifications")return notificationsPage();
    if(page==="Wallet Details")return walletDetails();
    if(page==="Bill Payments")return billPayments();
+   if(page.startsWith("Bill Payment - "))return billPayments(page.slice("Bill Payment - ".length));
    if(page==="Finance")return finance();
    if(page==="Transactions")return transactions();
    if(page==="Transfer"||page==="International Transfer")return transfer();
@@ -197,31 +198,48 @@ function walletDetails(){
  $("#copyWalletAccount")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(accountNo);$("#copyWalletAccount").textContent="Copied"}catch(e){$("#copyWalletAccount").textContent=accountNo}});$("#walletBack").onclick=()=>loadPage("Wallets");$("#flipWalletCard").onclick=e=>e.currentTarget.classList.toggle("flipped");$("#walletTransfer").onclick=()=>loadPage("Transfer");$("#walletActivity").onclick=()=>loadPage("Transactions");
 }
 
-async function billPayments(){
- const categories=[["Electricity","⚡"],["Water","💧"],["Waste","♻"],["Internet","⌁"],["TV / Cable","▣"]];
+async function billPayments(activeCategory=null){
+ const categories=[
+  {name:"Electricity",icon:"⚡",subtitle:"Power and prepaid meter",provider:"Electricity provider",reference:"Meter number",placeholder:"Enter meter number",phone:"Meter holder phone"},
+  {name:"Water",icon:"💧",subtitle:"Water utility account",provider:"Water utility",reference:"Water account number",placeholder:"Enter water account number",phone:"Account holder phone"},
+  {name:"Waste",icon:"♻",subtitle:"Waste collection service",provider:"Waste management provider",reference:"Customer / service account number",placeholder:"Enter service account number",phone:"Customer phone"},
+  {name:"Internet",icon:"⌁",subtitle:"Internet and broadband",provider:"Internet service provider",reference:"Subscriber / account ID",placeholder:"Enter subscriber ID",phone:"Subscriber phone"},
+  {name:"TV / Cable",icon:"▣",subtitle:"Television and cable subscription",provider:"TV / cable provider",reference:"Smartcard / IUC / decoder number",placeholder:"Enter smartcard or IUC number",phone:"Subscriber phone"}
+ ];
+ if(activeCategory&&!categories.some(c=>c.name===activeCategory))activeCategory=null;
  const wallets=(await api("/wallets")).filter(w=>w.status==="active");
- if(!wallets.length){setView('<section class="wallets-page"><h1>Bill payments</h1><div class="notice">You need an active wallet before making an internal bill-payment entry.</div></section>');return}
+ const categoryTiles=categories.map(c=>'<button type="button" class="bill-category-card" data-bill-category="'+esc(c.name)+'"><span>'+c.icon+'</span><b>'+esc(c.name)+'</b><small>'+esc(c.subtitle)+'</small><i>Open payment →</i></button>').join("");
+ if(!activeCategory){
+  setView('<section class="wallets-page bill-payments-page"><header class="wallets-heading"><div><span class="wallet-eyebrow">DUTSTAR · BILL CENTRE</span><h1>Bill payments</h1><p>Choose a service to open its dedicated payment form.</p></div></header><div class="bill-centre-summary"><b>5 service categories</b><span>Each category has its own payment form and reference fields.</span></div><div class="bill-category-grid bill-category-grid-dedicated">'+categoryTiles+'</div><p class="bill-sandbox-note">Payments are recorded in the DUTSTAR internal sandbox ledger only. No external provider is contacted and no utility account is credited.</p></section>');
+  document.querySelectorAll("[data-bill-category]").forEach(btn=>btn.onclick=()=>loadPage("Bill Payment - "+btn.dataset.billCategory));
+  return;
+ }
+ const category=categories.find(c=>c.name===activeCategory);
  const selected=wallets.find(w=>w.currency===state.selectedCurrency)||wallets.find(w=>w.currency==="USD")||wallets[0];
- const categoryOptions=categories.map(c=>'<option value="'+esc(c[0])+'">'+c[1]+' '+esc(c[0])+'</option>').join("");
- const walletOptions=wallets.map(w=>'<option value="'+esc(w.currency)+'" '+(w.currency===selected.currency?'selected':'')+'>'+esc(w.currency)+' · '+fmt(w.balance,w.currency)+'</option>').join("");
- setView('<section class="wallets-page bill-payments-page"><header class="wallets-heading"><div><span class="wallet-eyebrow">DUTSTAR · INTERNAL LEDGER</span><h1>Bill payments</h1><p>Record a bill payment by debiting your selected DUTSTAR wallet.</p></div></header><div class="bill-category-grid">'+categories.map(c=>'<button type="button" class="bill-category-card" data-bill-category="'+esc(c[0])+'"><span>'+c[1]+'</span><b>'+esc(c[0])+'</b><small>Choose category</small></button>').join("")+'</div><div class="card bill-payment-form"><div class="dash-section-heading"><div><span class="dash-section-kicker">NEW PAYMENT ENTRY</span><h3>Payment details</h3></div><span class="pill">Sandbox</span></div><div class="form-grid"><div class="field"><label for="billCategory">Bill category</label><select id="billCategory">'+categoryOptions+'</select></div><div class="field"><label for="billWallet">Pay from wallet</label><select id="billWallet">'+walletOptions+'</select></div><div class="field"><label for="billProvider">Provider / biller name</label><input id="billProvider" maxlength="100" placeholder="Enter provider or biller"></div><div class="field"><label for="billCustomer">Customer / meter / account reference</label><input id="billCustomer" maxlength="100" placeholder="Enter your bill reference"></div><div class="field"><label for="billPhone">Phone number (optional)</label><input id="billPhone" maxlength="24" inputmode="tel" placeholder="Customer phone number"></div><div class="field"><label for="billAmount">Amount</label><input id="billAmount" type="number" min="0.01" step="0.01" placeholder="0.00"></div><div class="field"><label for="billPin">4-digit transaction PIN</label><input id="billPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Enter transaction PIN"></div></div><div class="error" id="billPaymentError" role="alert"></div><button class="btn" id="submitBillPayment" type="button">Confirm internal payment</button><p class="field-hint">This records a simulated payment in the DUTSTAR ledger only. No provider is contacted, and no utility, airtime, data or TV account is actually credited.</p></div><div id="billPaymentReceipt"></div></section>');
- document.querySelectorAll("[data-bill-category]").forEach(btn=>btn.onclick=()=>{$("#billCategory").value=btn.dataset.billCategory;document.querySelectorAll("[data-bill-category]").forEach(x=>x.classList.toggle("selected",x===btn))});
- $("#billWallet").onchange=()=>{const w=wallets.find(x=>x.currency===$("#billWallet").value);state.selectedCurrency=w?.currency||state.selectedCurrency};
+ const walletOptions=wallets.map(w=>'<option value="'+esc(w.currency)+'" '+(w.currency===selected?.currency?'selected':'')+'>'+esc(w.currency)+' · '+fmt(w.balance,w.currency)+'</option>').join("");
+ const walletBlock=wallets.length?'<div class="field"><label for="billWallet">Pay from wallet</label><select id="billWallet">'+walletOptions+'</select></div>':'<div class="notice">You need an active wallet before recording a bill-payment entry.</div>';
+ setView('<section class="wallets-page bill-payments-page bill-category-detail"><button class="btn light bill-back-button" id="billBackToCentre" type="button">← All bill categories</button><header class="wallets-heading bill-detail-heading"><div><span class="wallet-eyebrow">DUTSTAR · '+esc(category.name.toUpperCase())+'</span><h1>'+category.icon+' '+esc(category.name)+' payment</h1><p>'+esc(category.subtitle)+'. Complete the details below to record this entry.</p></div><span class="pill">Internal sandbox</span></header><div class="bill-detail-layout"><div class="bill-detail-intro"><span class="bill-detail-icon">'+category.icon+'</span><div><b>'+esc(category.name)+' bill payment</b><small>Dedicated '+esc(category.name.toLowerCase())+' payment workflow</small></div></div><div class="card bill-payment-form bill-payment-form-dedicated"><div class="dash-section-heading"><div><span class="dash-section-kicker">PAYMENT DETAILS</span><h3>'+esc(category.name)+' information</h3></div><span class="pill">Ledger entry</span></div><div class="form-grid"><div class="field"><label for="billProvider">'+esc(category.provider)+'</label><input id="billProvider" maxlength="100" placeholder="Enter '+esc(category.provider.toLowerCase())+'"></div><div class="field"><label for="billCustomer">'+esc(category.reference)+'</label><input id="billCustomer" maxlength="100" placeholder="'+esc(category.placeholder)+'"></div><div class="field"><label for="billPhone">'+esc(category.phone)+' (optional)</label><input id="billPhone" maxlength="24" inputmode="tel" placeholder="Enter phone number"></div>'+walletBlock+'<div class="field"><label for="billAmount">Amount</label><input id="billAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></div><div class="field"><label for="billPin">4-digit transaction PIN</label><input id="billPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Enter transaction PIN"></div></div><div class="bill-payment-review" id="billPaymentReview">Your selected wallet will be debited when this internal ledger entry is recorded.</div><div class="error" id="billPaymentError" role="alert"></div><button class="btn block" id="submitBillPayment" type="button" '+(!wallets.length?'disabled':'')+'>Review and record '+esc(category.name)+' payment</button><p class="field-hint">This is a simulated DUTSTAR ledger entry only. The '+esc(category.name.toLowerCase())+' provider is not contacted and the service is not credited.</p></div><div id="billPaymentReceipt"></div></div></section>');
+ $("#billBackToCentre").onclick=()=>loadPage("Bill Payments");
+ const updateReview=()=>{const currency=$("#billWallet")?.value||selected?.currency||"USD",amount=Number($("#billAmount").value||0);$("#billPaymentReview").textContent=amount>0&&Number.isFinite(amount)?"Payment entry: "+fmt(amount,currency)+" from your "+currency+" wallet.":"Your selected wallet will be debited when this internal ledger entry is recorded.";};
+ $("#billWallet")?.addEventListener("change",()=>{const w=wallets.find(x=>x.currency===$("#billWallet").value);state.selectedCurrency=w?.currency||state.selectedCurrency;updateReview()});
+ $("#billAmount").addEventListener("input",updateReview);
  $("#submitBillPayment").onclick=async()=>{
   const btn=$("#submitBillPayment"),feedback=$("#billPaymentError");
-  const payload={category:$("#billCategory").value,currency:$("#billWallet").value,provider:$("#billProvider").value.trim(),customerReference:$("#billCustomer").value.trim(),phone:$("#billPhone").value.trim(),amount:$("#billAmount").value,transactionPin:$("#billPin").value};
-  if(!payload.provider||!payload.customerReference||!payload.amount||!payload.transactionPin){feedback.textContent="Complete the provider, customer reference, amount and transaction PIN.";return}
+  const payload={category:category.name,currency:$("#billWallet").value,provider:$("#billProvider").value.trim(),customerReference:$("#billCustomer").value.trim(),phone:$("#billPhone").value.trim(),amount:$("#billAmount").value,transactionPin:$("#billPin").value};
+  if(!payload.provider||!payload.customerReference||!payload.amount||!payload.transactionPin){feedback.textContent="Complete the provider, service reference, amount and transaction PIN.";return}
   if(!/^\d{4}$/.test(payload.transactionPin)){feedback.textContent="Enter your four-digit transaction PIN.";return}
-  const amount=Number(payload.amount);if(!Number.isFinite(amount)||amount<=0){feedback.textContent="Enter a valid payment amount.";return}
-  const wallet=wallets.find(w=>w.currency===payload.currency);if(!wallet){feedback.textContent="Choose an active wallet.";return}
-  if(!confirm("Record "+fmt(amount,payload.currency)+" as an internal DUTSTAR bill-payment entry? No external biller will be paid."))return;
+  const amount=Number(payload.amount),wallet=wallets.find(w=>w.currency===payload.currency);
+  if(!Number.isFinite(amount)||amount<=0){feedback.textContent="Enter a valid payment amount.";return}
+  if(!wallet){feedback.textContent="Choose an active wallet.";return}
+  if(!confirm("Record "+fmt(amount,payload.currency)+" for "+category.name+" as an internal DUTSTAR ledger entry? No external provider will be paid."))return;
   btn.disabled=true;feedback.textContent="Posting to the internal ledger…";
   try{
    const result=await api("/bill-payments",{method:"POST",body:JSON.stringify(payload)});
    $("#billPin").value="";feedback.textContent="";
-   $("#billPaymentReceipt").innerHTML='<div class="card" style="margin-top:16px"><span class="wallet-eyebrow">DUTSTAR · PAYMENT RECORD</span><h3>Ledger entry recorded</h3><p><b>'+esc(fmt(amount,payload.currency))+'</b> · '+esc(payload.category)+' · '+esc(payload.provider)+'</p><p>Reference: <b>'+esc(result.reference)+'</b></p><p class="field-hint">Internal sandbox record only. The external biller has not been paid or notified.</p></div>';
-   toast("Internal bill-payment entry recorded.");await billPayments();
-   $("#billPaymentReceipt").scrollIntoView({behavior:"smooth",block:"nearest"});
+   $("#billPaymentReceipt").innerHTML='<div class="card bill-payment-success"><span class="wallet-eyebrow">DUTSTAR · PAYMENT RECORD</span><h3>Ledger entry recorded</h3><p><b>'+esc(fmt(amount,payload.currency))+'</b> · '+esc(category.name)+' · '+esc(payload.provider)+'</p><p>Reference: <b>'+esc(result.reference)+'</b></p><p class="field-hint">Internal sandbox record only. The external provider has not been paid or notified.</p><button class="btn light" id="billNewPayment" type="button">Make another '+esc(category.name)+' entry</button></div>';
+   toast("Internal bill-payment entry recorded.");
+   $("#billNewPayment").onclick=()=>billPayments(category.name);
+   await api("/wallets").then(rows=>{state.dashboard=null});
   }catch(e){feedback.textContent=e.message;btn.disabled=false}
  };
 }
