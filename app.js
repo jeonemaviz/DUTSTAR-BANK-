@@ -661,12 +661,12 @@ function landing(){
 }
 function dismissStartupScreen(){const screen=$("#startup-screen");if(!screen)return;screen.classList.add("is-leaving");$("#app")?.removeAttribute("aria-busy");setTimeout(()=>screen.remove(),520)}
 async function boot(){
- const savedPage=(()=>{try{return sessionStorage.getItem("dutstar.lastPage")}catch{return null}})();const hasSavedWorkspace=!!savedPage;
- if(hasSavedWorkspace){const app=$("#app");if(app){app.setAttribute("aria-busy","true");app.innerHTML=`<section class="page-loading" role="status" aria-live="polite"><span class="loading-mark" aria-hidden="true">🏦</span><b class="loading-title">Restoring ${esc(savedPage)}</b><div class="loading-progress" aria-hidden="true"><i></i></div><small class="loading-footnote">DUTSTAR BANK <span>•</span> RESTORING YOUR WORKSPACE</small></section>`}dismissStartupScreen()}
- else{try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error)}}
+ // Use the exact same branded startup screen in browser tabs and installed PWA.
+ // Keep it visible until the session check and first screen render are complete.
+ try{landing()}catch(error){console.error("DUTSTAR homepage render failed:",error)}
  try{const d=await api("/me");if(!landingAuthOpened){state.user=d.user;shell()}}
  catch{if(!landingAuthOpened)landing()}
- finally{window.__dutstarBooted=true;if(!hasSavedWorkspace)dismissStartupScreen()}
+ finally{window.__dutstarBooted=true;dismissStartupScreen()}
 }
 
 
@@ -685,7 +685,12 @@ function showPwaInstallPrompt(){
 window.addEventListener("appinstalled",()=>{dutstarInstallPrompt=null;document.getElementById("dutstarInstallPrompt")?.remove()});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(e=>console.warn("PWA worker unavailable",e)));
 async function watchDeploymentVersion(){
- let current=null;const check=async()=>{try{const r=await fetch("/app-version",{cache:"no-store",credentials:"same-origin"});if(!r.ok)return;const d=await r.json();if(current===null){current=d.version;return}if(d.version&&d.version!==current){try{sessionStorage.setItem("dutstar.lastPage",state.page||"Overview")}catch{}location.reload()}}catch{}};
+ let current=null,updateNoticeShown=false;const check=async()=>{try{const r=await fetch("/app-version",{cache:"no-store",credentials:"same-origin"});if(!r.ok)return;const d=await r.json();if(current===null){current=d.version;return}if(d.version&&d.version!==current){
+   // Never force-reload an authenticated workspace during a deployment.
+   // The PostgreSQL-backed session remains active; the new bundle loads on the next manual/fresh launch.
+   if(state.user){try{sessionStorage.setItem("dutstar.pendingVersion",String(d.version))}catch{}if(!updateNoticeShown){updateNoticeShown=true;toast("A DUTSTAR update is available. Your session is being kept active; refresh when convenient.")}return}
+   location.reload();
+  }}catch{}};
  await check();setInterval(check,45000);
 }
 watchDeploymentVersion();
