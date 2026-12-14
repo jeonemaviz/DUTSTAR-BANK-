@@ -316,58 +316,70 @@ async function adminInternationalTransfers(){
  document.querySelectorAll("[data-review-intl]").forEach(btn=>btn.onclick=async()=>{const r=rows.find(x=>x.reference===btn.dataset.reviewIntl);if(!r)return;const status=prompt("Set status: quoted, approved or rejected",r.status==="pending_review"?"quoted":r.status);if(!status)return;const note=prompt("Required operations note (minimum 5 characters):",r.admin_note||"Reviewed by operations");if(!note)return;const body={status:status.trim().toLowerCase(),note};if(body.status==="quoted"){body.rate=Number(prompt("Reviewed FX rate (destination units per source unit):","1"));body.fee=Number(prompt("Fee in source currency:","0"));body.recipientAmount=Number(prompt("Recipient amount in destination currency:","0"));}try{await api("/admin/international-transfers/"+encodeURIComponent(r.reference),{method:"PATCH",body:JSON.stringify(body)});await adminInternationalTransfers()}catch(e){alert(e.message)}});
 }
 
-async function settings(){
+async function settings(section="home"){
  const p=state.settings;
- setView(`<div class="welcome"><div><h1>Settings</h1><div class="muted">Personalise your DUTSTAR workspace and app experience.</div></div></div><div class="settings-grid"><section class="card settings-card"><h3>Display and text</h3><div class="field"><label for="fontPreference">Font size</label><select id="fontPreference"><option value="compact" ${p.font==="compact"?"selected":""}>Compact</option><option value="standard" ${p.font==="standard"?"selected":""}>Standard</option><option value="large" ${p.font==="large"?"selected":""}>Large</option></select></div></section><section class="card settings-card"><h3>Accent colour</h3><div class="field"><select id="themePreference"><option value="teal" ${p.theme==="teal"?"selected":""}>Teal and navy</option><option value="blue" ${p.theme==="blue"?"selected":""}>Blue</option><option value="violet" ${p.theme==="violet"?"selected":""}>Violet</option></select></div></section><section class="card settings-card"><h3>Night mode</h3><label class="night-mode-switch"><span><b>Dark / night mode</b><small>Saved on this device and applied across pages.</small></span><input id="darkModePreference" type="checkbox" ${p.darkMode?"checked":""}></label></section><section class="card settings-card"><h3>Motion</h3><div class="field"><select id="motionPreference"><option value="normal" ${p.motion==="normal"?"selected":""}>Standard</option><option value="reduced" ${p.motion==="reduced"?"selected":""}>Reduced motion</option></select></div></section></div>
- <section class="card settings-card settings-security-card"><div class="settings-title"><span>♢</span><div><h3>Transaction PIN</h3><p>Enter your current PIN, choose a new four-digit PIN and confirm it.</p></div></div>
- <div class="field"><label for="currentPin">Current transaction PIN</label><input id="currentPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Enter current four-digit PIN"></div>
- <div class="field"><label for="newPin">New transaction PIN</label><input id="newPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Enter new four-digit PIN"></div>
- <div class="field"><label for="confirmPin">Confirm new transaction PIN</label><input id="confirmPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Re-enter new PIN"></div>
- <div class="field hidden" id="pinOtpField"><label for="pinEmailCode">Email verification code</label><input id="pinEmailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Enter the 6-digit code emailed to you"></div>
- <button class="btn block" id="savePin" type="button">Save transaction PIN</button><p class="field-hint">${p.transaction_pin_configured?"A transaction PIN is configured.":"No transaction PIN configured yet. Leave the current PIN blank for first-time setup."}</p><div class="success" id="pinSaved" aria-live="polite"></div><div class="error" id="pinError" role="alert"></div></section>
- <section class="card settings-card settings-security-card"><div class="settings-title"><span>♧</span><div><h3>Account password</h3><p>Change the password used to sign in to DUTSTAR.</p></div></div>
- <div class="field"><label for="oldpass">Current account password</label><input id="oldpass" type="password" autocomplete="current-password" placeholder="Enter current password"></div>
- <div class="field"><label for="newpass">New password (8+ characters)</label><input id="newpass" type="password" autocomplete="new-password" placeholder="Enter new password"></div>
- <div class="field"><label for="confirmPass">Confirm new password</label><input id="confirmPass" type="password" autocomplete="new-password" placeholder="Re-enter new password"></div>
- <div class="field hidden" id="passOtpField"><label for="passEmailCode">Email verification code</label><input id="passEmailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Enter the 6-digit code emailed to you"></div>
- <button class="btn block" id="changePass" type="button">Save account password</button><div class="success" id="passSaved" aria-live="polite"></div><div class="error" id="passerr" role="alert"></div></section>
- <section class="card settings-card"><h3>Wallet settings</h3><p class="muted">Manage currency wallets, activate or disable wallets, and adjust daily transaction limits.</p><button class="btn" id="settingsWalletLink" type="button">Open wallet settings →</button></section><section class="card settings-card"><h3>Private Vault</h3><button class="btn light" id="settingsVaultLink">Open Private Vault</button><button class="btn light" id="resetPreferences">Reset appearance</button></section><p class="settings-saved" id="settingsSaved">Changes are saved automatically.</p>`);
- const update=()=>{state.settings={...state.settings,font:$("#fontPreference").value,theme:$("#themePreference").value,motion:$("#motionPreference").value,darkMode:$("#darkModePreference").checked};savePreferences();$("#settingsSaved").textContent="Preferences saved on this device."};
- ["fontPreference","themePreference","motionPreference","darkModePreference"].forEach(id=>$("#"+id).onchange=update);
- const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\D/g,"").slice(0,4)};
- ["currentPin","newPin","confirmPin"].forEach(id=>$("#"+id).addEventListener("input",()=>digits(id)));
- $("#pinEmailCode").addEventListener("input",()=>{$("#pinEmailCode").value=$("#pinEmailCode").value.replace(/\D/g,"").slice(0,6)});
- $("#passEmailCode").addEventListener("input",()=>{$("#passEmailCode").value=$("#passEmailCode").value.replace(/\D/g,"").slice(0,6)});
- const requestCode=async(type,payload)=>{const result=await api("/security/send-code",{method:"POST",body:JSON.stringify({type,...payload})});return result};
- const finish=async(type,token,payload)=>api("/security/change",{method:"POST",body:JSON.stringify({type,token,...payload})});
- let pinOtpPending=false,passOtpPending=false;
- $("#savePin").onclick=async()=>{
-  const b=$("#savePin"),currentPin=$("#currentPin").value,newPin=$("#newPin").value,confirmPin=$("#confirmPin").value;
-  $("#pinError").textContent="";$("#pinSaved").textContent="";
-  if(newPin.length!==4||!/^[0-9]{4}$/.test(newPin)){$("#pinError").textContent="New transaction PIN must contain exactly four digits.";return}
-  if(newPin!==confirmPin){$("#pinError").textContent="The new PIN and confirmation do not match.";$("#confirmPin").focus();return}
-  b.disabled=true;
-  try{
-   if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter the 6-digit code to save your new PIN.";$("#pinEmailCode").focus();b.textContent="Verify code and save PIN"}
-   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}
-  }catch(e){$("#pinError").textContent=e.message}finally{b.disabled=false}
- };
- $("#pinEmailCode").addEventListener("input",async()=>{if(pinOtpPending&&/^\d{6}$/.test($("#pinEmailCode").value))$("#savePin").click()});
- $("#changePass").onclick=async()=>{
-  const b=$("#changePass"),currentPassword=$("#oldpass").value,newPassword=$("#newpass").value,confirmPassword=$("#confirmPass").value;
-  $("#passerr").textContent="";$("#passSaved").textContent="";
-  if(!currentPassword){$("#passerr").textContent="Enter your current account password.";return}
-  if(newPassword.length<8||newPassword.length>72){$("#passerr").textContent="New password must contain 8–72 characters.";return}
-  if(newPassword!==confirmPassword){$("#passerr").textContent="The new password and confirmation do not match.";$("#confirmPass").focus();return}
-  b.disabled=true;
-  try{
-   if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter the 6-digit code to save your new password.";$("#passEmailCode").focus();b.textContent="Verify code and save password"}
-   else{const token=$("#passEmailCode").value.trim();if(!/^\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}
-  }catch(e){$("#passerr").textContent=e.message}finally{b.disabled=false}
- };
- $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{6}$/.test($("#passEmailCode").value))$("#changePass").click()});
- $("#settingsWalletLink").onclick=()=>loadPage("Wallets");$("#settingsVaultLink").onclick=()=>loadPage("Private Vault");$("#resetPreferences").onclick=()=>{state.settings={font:"standard",theme:"teal",motion:"normal",darkMode:false};savePreferences();settings()};
+ const row=(icon,title,desc,action,meta="")=>`<button type="button" class="settings-list-row" data-settings-action="${action}"><span class="settings-list-icon">${icon}</span><span class="settings-list-copy"><b>${title}</b><small>${desc}</small></span><span class="settings-list-meta">${meta}</span><span class="settings-list-arrow">›</span></button>`;
+ const header=(title,desc)=>`<div class="settings-subhead"><button type="button" class="btn light settings-back" id="settingsBack">← Settings</button><div><h2>${title}</h2><p class="muted">${desc}</p></div></div>`;
+ if(section==="home"){
+  setView(`<div class="welcome"><div><h1>Settings</h1><div class="muted">Manage your profile, account, wallets and preferences.</div></div></div>
+  <section class="card settings-list-card"><h3>Personal details</h3>${row("◉","Profile","Personal information, contact details and username","profile")}${row("♙","Account & security","Sign-in password and transaction PIN","account")}</section>
+  <section class="card settings-list-card"><h3>Preferences</h3>${row("▤","Display & appearance","Font size, accent colour, night mode and motion","appearance")}${row("◈","Wallet settings","Currency wallets and transaction limits","wallets")}</section>
+  <section class="card settings-list-card"><h3>Privacy & access</h3>${row("♢","Private Vault","Open your protected private workspace","vault")}</section>
+  <p class="settings-saved">Changes are saved automatically where supported.</p>`);
+  document.querySelectorAll("[data-settings-action]").forEach(b=>b.onclick=()=>{const a=b.dataset.settingsAction;if(a==="profile")loadPage("Profile");else if(a==="wallets")loadPage("Wallets");else if(a==="vault")loadPage("Private Vault");else settings(a)});
+  return;
+ }
+ const back=()=>settings("home");
+ if(section==="appearance"){
+  setView(`${header("Display & appearance","Choose how DUTSTAR looks and feels on this device.")}<div class="settings-grid">
+  <section class="card settings-card"><h3>Display and text</h3><div class="field"><label for="fontPreference">Font size</label><select id="fontPreference"><option value="compact" ${p.font==="compact"?"selected":""}>Compact</option><option value="standard" ${p.font==="standard"?"selected":""}>Standard</option><option value="large" ${p.font==="large"?"selected":""}>Large</option></select></div></section>
+  <section class="card settings-card"><h3>Accent colour</h3><div class="field"><label for="themePreference">Colour theme</label><select id="themePreference"><option value="teal" ${p.theme==="teal"?"selected":""}>Teal and navy</option><option value="blue" ${p.theme==="blue"?"selected":""}>Blue</option><option value="violet" ${p.theme==="violet"?"selected":""}>Violet</option></select></div></section>
+  <section class="card settings-card"><h3>Night mode</h3><label class="night-mode-switch"><span><b>Dark / night mode</b><small>Saved on this device and applied across pages.</small></span><input id="darkModePreference" type="checkbox" ${p.darkMode?"checked":""}></label></section>
+  <section class="card settings-card"><h3>Motion</h3><div class="field"><label for="motionPreference">Animation preference</label><select id="motionPreference"><option value="normal" ${p.motion==="normal"?"selected":""}>Standard</option><option value="reduced" ${p.motion==="reduced"?"selected":""}>Reduced motion</option></select></div></section></div>
+  <div class="actions"><button class="btn light" id="resetPreferences">Reset appearance</button></div><p class="settings-saved" id="settingsSaved">Changes are saved automatically.</p>`);
+  const update=()=>{state.settings={...state.settings,font:$("#fontPreference").value,theme:$("#themePreference").value,motion:$("#motionPreference").value,darkMode:$("#darkModePreference").checked};savePreferences();$("#settingsSaved").textContent="Preferences saved on this device."};
+  ["fontPreference","themePreference","motionPreference","darkModePreference"].forEach(id=>$("#"+id).onchange=update);
+  $("#resetPreferences").onclick=()=>{state.settings={font:"standard",theme:"teal",motion:"normal",darkMode:false};savePreferences();settings("appearance")};
+  $("#settingsBack").onclick=back;return;
+ }
+ if(section==="account"){
+  setView(`${header("Account & security","Update your transaction PIN and sign-in password.")}<section class="card settings-card settings-security-card"><div class="settings-title"><span>♢</span><div><h3>Transaction PIN</h3><p>Enter your current PIN, a new four-digit PIN and confirm the new PIN.</p></div></div>
+  <div class="field"><label for="currentPin">Current transaction PIN</label><input id="currentPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Enter current four-digit PIN"></div>
+  <div class="field"><label for="newPin">New transaction PIN</label><input id="newPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Enter new four-digit PIN"></div>
+  <div class="field"><label for="confirmPin">Confirm new PIN</label><input id="confirmPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Re-enter new PIN"></div>
+  <div class="field hidden" id="pinOtpField"><label for="pinEmailCode">Email verification code</label><input id="pinEmailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Enter the 6-digit code emailed to you"></div>
+  <button class="btn block" id="savePin" type="button">Save transaction PIN</button><p class="field-hint">${p.transaction_pin_configured?"A transaction PIN is configured.":"No transaction PIN configured yet. Leave the current PIN blank for first-time setup."}</p><div class="success" id="pinSaved" aria-live="polite"></div><div class="error" id="pinError" role="alert"></div></section>
+  <section class="card settings-card settings-security-card"><div class="settings-title"><span>♧</span><div><h3>Account password</h3><p>Change the password used to sign in to DUTSTAR.</p></div></div>
+  <div class="field"><label for="oldpass">Current account password</label><input id="oldpass" type="password" autocomplete="current-password" placeholder="Enter current password"></div>
+  <div class="field"><label for="newpass">New password (8+ characters)</label><input id="newpass" type="password" autocomplete="new-password" placeholder="Enter new password"></div>
+  <div class="field"><label for="confirmPass">Confirm new password</label><input id="confirmPass" type="password" autocomplete="new-password" placeholder="Re-enter new password"></div>
+  <div class="field hidden" id="passOtpField"><label for="passEmailCode">Email verification code</label><input id="passEmailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Enter the 6-digit code emailed to you"></div>
+  <button class="btn block" id="changePass" type="button">Save account password</button><div class="success" id="passSaved" aria-live="polite"></div><div class="error" id="passerr" role="alert"></div></section>`);
+  $("#settingsBack").onclick=back;
+  const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\\D/g,"").slice(0,4)};
+  ["currentPin","newPin","confirmPin"].forEach(id=>$("#"+id).addEventListener("input",()=>digits(id)));
+  ["pinEmailCode","passEmailCode"].forEach(id=>$("#"+id).addEventListener("input",()=>{$("#"+id).value=$("#"+id).value.replace(/\\D/g,"").slice(0,6)}));
+  const requestCode=async(type,payload)=>api("/security/send-code",{method:"POST",body:JSON.stringify({type,...payload})});
+  const finish=async(type,token,payload)=>api("/security/change",{method:"POST",body:JSON.stringify({type,token,...payload})});
+  let pinOtpPending=false,passOtpPending=false,pinBusy=false,passBusy=false;
+  $("#savePin").onclick=async()=>{if(pinBusy)return;const b=$("#savePin"),currentPin=$("#currentPin").value,newPin=$("#newPin").value,confirmPin=$("#confirmPin").value;$("#pinError").textContent="";$("#pinSaved").textContent="";
+   if(!/^\\d{4}$/.test(newPin)){$("#pinError").textContent="New transaction PIN must contain exactly four digits.";return}
+   if(newPin!==confirmPin){$("#pinError").textContent="The new PIN and confirmation do not match.";$("#confirmPin").focus();return}
+   pinBusy=true;b.disabled=true;try{if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter all six digits to save your new PIN.";$("#pinEmailCode").focus()}
+   else{const token=$("#pinEmailCode").value.trim();if(!/^\\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
+   catch(e){$("#pinError").textContent=e.message}finally{pinBusy=false;b.disabled=false}};
+  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\\d{6}$/.test($("#pinEmailCode").value))$("#savePin").click()});
+  $("#changePass").onclick=async()=>{if(passBusy)return;const b=$("#changePass"),currentPassword=$("#oldpass").value,newPassword=$("#newpass").value,confirmPassword=$("#confirmPass").value;$("#passerr").textContent="";$("#passSaved").textContent="";
+   if(!currentPassword){$("#passerr").textContent="Enter your current account password.";return}
+   if(newPassword.length<8||newPassword.length>72){$("#passerr").textContent="New password must contain 8–72 characters.";return}
+   if(newPassword!==confirmPassword){$("#passerr").textContent="The new password and confirmation do not match.";$("#confirmPass").focus();return}
+   passBusy=true;b.disabled=true;try{if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter all six digits to save your new password.";$("#passEmailCode").focus()}
+   else{const token=$("#passEmailCode").value.trim();if(!/^\\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
+   catch(e){$("#passerr").textContent=e.message}finally{passBusy=false;b.disabled=false}};
+  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\\d{6}$/.test($("#passEmailCode").value))$("#changePass").click()});
+ }
 }
+
 async function vault(){
  let modes=await api("/vault/modes"),plans=modes.modes||[];
  const ref=new URLSearchParams(location.search).get("reference")||new URLSearchParams(location.search).get("trxref");
