@@ -196,6 +196,46 @@ module.exports = function createDutstarBackend(deps) {
     }
   }));
 
+  router.post("/bill-payments", current, wrap(async (req,res) => {
+    const category=clean(req.body.category,30),currency=clean(req.body.currency,3).toUpperCase(),provider=clean(req.body.provider,100),customerReference=clean(req.body.customerReference,100),phone=clean(req.body.phone,24),amount=req.body.amount,pin=String(req.body.transactionPin||"");
+    if(!["Electricity","Water","Waste","Internet","TV / Cable"].includes(category)||!currencies.includes(currency)||provider.length<2||customerReference.length<2||!validAmount(amount)||!/^\d{4}$/.test(pin))return fail(res,400,"Enter a valid bill category, provider, customer reference, amount and four-digit PIN.");
+    const value=toCents(amount),ref=reference();
+    try{
+      await tx(async db=>{
+        const restriction=await activeRestriction(db,req.user.id,"wallet_access");
+        if(restriction)throw new Error("WALLET_RESTRICTED");
+        const source=await getWallet(db,req.user.id,currency,true);
+        if(!source||source.status!=="active"||!source.transfer_enabled)throw new Error("SOURCE_WALLET_DISABLED");
+        const credentials=(await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+        if(!credentials||!credentials.transaction_pin_hash)throw new Error("PIN_NOT_CONFIGURED");
+        if(!(await bcrypt.compare(pin,credentials.transaction_pin_hash)))throw new Error("PIN_INVALID");
+        if(Number(source.balance_cents)<value)throw new Error("INSUFFICIENT_BALANCE");
+        const system=(await db.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
+        if(!system)throw new Error("SYSTEM_WALLET_UNAVAILABLE");
+        const daily=(await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type IN ('internal_transfer','bill_payment') AND created_at>=date_trunc('day',now())",[req.user.id,currency])).rows[0].total;
+        if(source.daily_limit_cents!=null&&Number(daily)+value>Number(source.daily_limit_cents))throw new Error("DAILY_LIMIT");
+        const monthly=(await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type IN ('internal_transfer','bill_payment') AND created_at>=date_trunc('month',now())",[req.user.id,currency])).rows[0].total;
+        if(source.monthly_limit_cents!=null&&Number(monthly)+value>Number(source.monthly_limit_cents))throw new Error("MONTHLY_LIMIT");
+        const debit=await db.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2 AND balance_cents>=$1",[value,source.id]);
+        if(debit.rowCount!==1)throw new Error("INSUFFICIENT_BALANCE");
+        await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents+$1 WHERE id=$2",[value,system.id]);
+        const description="Sandbox bill payment · "+category+" · "+provider+" · "+customerReference;
+        const metadata={channel:"internal_ledger_sandbox",settlement:"none",external_settlement:false,bill:{category,provider,customer_reference:customerReference,phone:phone||null}};
+        const inserted=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,NULL,$3,$4,'bill_payment','completed',$5,$2,$6) RETURNING id",[ref,req.user.id,currency,value,description,JSON.stringify(metadata)])).rows[0];
+        await addPosting(db,inserted.id,source.id,null,"debit",value);
+        await addPosting(db,inserted.id,null,system.id,"credit",value);
+        await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,'Bill-payment sandbox ledger entry recorded; no external biller contacted or paid.')",[inserted.id,req.user.id]);
+        await audit(db,req.user.id,"BILL_PAYMENT_SANDBOX_POSTED",currency+" "+money(value)+" "+category+" "+provider+" ref "+ref+"; external settlement=false.");
+        await db.query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"transaction","Bill-payment record created","Your "+category+" bill-payment entry was recorded in the DUTSTAR internal sandbox. No external biller was paid.",JSON.stringify({reference:ref,amount:money(value),currency})]);
+      });
+      res.status(201).json({ok:true,reference:ref,status:"completed",settlement:"internal_only",message:"Bill-payment entry recorded in the DUTSTAR internal sandbox. No external provider was contacted and no bill was settled."});
+    }catch(e){
+      const errors={WALLET_RESTRICTED:[403,"Wallet access is restricted on this account."],SOURCE_WALLET_DISABLED:[403,"The selected wallet is disabled or unavailable."],PIN_NOT_CONFIGURED:[428,"Set up your transaction PIN in Dashboard Settings before paying bills."],PIN_INVALID:[401,"The transaction PIN is incorrect."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],SYSTEM_WALLET_UNAVAILABLE:[503,"The internal ledger wallet for this currency is unavailable."],DAILY_LIMIT:[400,"This payment exceeds your configured daily wallet limit."],MONTHLY_LIMIT:[400,"This payment exceeds your configured monthly wallet limit."]};
+      if(errors[e.message])return fail(res,errors[e.message][0],errors[e.message][1]);
+      throw e;
+    }
+  }));
+
   router.get("/transactions", current, wrap(async (req, res) => {
     const r = await pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 250", [req.user.id]);
     res.json(r.rows.map(formatTx));
