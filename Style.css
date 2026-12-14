@@ -1304,3 +1304,16 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .vault-funding-card-heading{margin-bottom:10px}
 }
 @media(max-width:360px){.vault-funding-form-grid{grid-template-columns:1fr}.vault-funding-allowance .vault-mode-rules ul{grid-template-columns:1fr}}
+
+
+/* DUTSTAR logo rendering correction: transparent assets, predictable sizing */
+.brand{display:inline-flex;align-items:center;min-width:0;line-height:0}
+.brand img{display:block;width:clamp(116px,15vw,164px);height:auto;max-height:76px;object-fit:contain;object-position:left center;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.public-brand img{display:block;width:clamp(108px,14vw,164px);height:76px;object-fit:contain;object-position:left center;background:transparent!important}
+.auth-brand-lockup>img{width:54px;height:54px;object-fit:contain;object-position:center;background:transparent!important}
+.startup-logo{object-fit:contain;background:transparent!important}
+@media(max-width:760px){
+ .brand img{width:clamp(108px,38vw,138px);max-height:64px}
+ .public-brand img{width:112px;height:58px}
+ .auth-brand-lockup>img{width:46px;height:46px}
+}
