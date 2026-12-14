@@ -1317,3 +1317,20 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .public-brand img{width:112px;height:58px}
  .auth-brand-lockup>img{width:46px;height:46px}
 }
+
+/* Dedicated, category-specific bill payment centre */
+.bill-centre-summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:13px 15px;margin:16px 0;border:1px solid var(--line);border-radius:14px;background:#fff}
+.bill-centre-summary b{font-size:13px;color:var(--navy)}.bill-centre-summary span{font-size:11px;color:var(--muted)}
+.bill-category-grid-dedicated{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.bill-category-grid-dedicated .bill-category-card{text-align:left;min-height:142px;cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s}
+.bill-category-grid-dedicated .bill-category-card:hover{border-color:#9bb2ce;transform:translateY(-2px);box-shadow:0 8px 22px #193c6510}
+.bill-category-card i{font-size:11px;font-style:normal;font-weight:700;color:var(--navy);margin-top:4px}
+.bill-sandbox-note{font-size:11px;color:var(--muted);line-height:1.6;margin-top:15px}
+.bill-back-button{margin-bottom:14px}.bill-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bill-detail-layout{max-width:820px;margin:0 auto}.bill-detail-intro{display:flex;align-items:center;gap:12px;padding:14px 16px;margin:8px 0 12px;background:#edf3f9;border-radius:14px}
+.bill-detail-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#fff;font-size:23px}
+.bill-detail-intro>div{display:grid;gap:3px}.bill-detail-intro b{font-size:14px}.bill-detail-intro small{font-size:11px;color:var(--muted)}
+.bill-payment-form-dedicated{padding:clamp(15px,3vw,24px);border:1px solid var(--line);border-radius:17px;background:#fff}
+.bill-payment-review{padding:12px 13px;margin:4px 0 12px;background:#f4f7fb;border-radius:11px;color:var(--navy);font-size:12px;line-height:1.5}
+.bill-payment-success{margin-top:14px;padding:18px;border:1px solid #cfe7db}
+@media(max-width:700px){.bill-category-grid-dedicated{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.bill-category-grid-dedicated .bill-category-card{min-height:130px;padding:12px}.bill-detail-heading{align-items:flex-start;flex-direction:column}.bill-payment-form-dedicated .form-grid{grid-template-columns:1fr}.bill-centre-summary{align-items:flex-start;flex-direction:column;gap:4px}}
