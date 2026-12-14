@@ -274,7 +274,6 @@ function superAdmin(req, res, next) {
 }
 
 app.post("/api/admin/users", current, admin, async (req, res) => {
-  const username = String(req.body.username || "").trim().toLowerCase();
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
@@ -316,6 +315,7 @@ async function insertTransaction(runner, data) {
 
 app.post("/api/register", async (req, res) => {
   if (!authReady(res)) return;
+  const username = String(req.body.username || "").trim().toLowerCase();
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
