@@ -334,10 +334,10 @@ async function settings(){
  <section class="card settings-card"><h3>Wallet settings</h3><p class="muted">Manage currency wallets, activate or disable wallets, and adjust daily transaction limits.</p><button class="btn" id="settingsWalletLink" type="button">Open wallet settings →</button></section><section class="card settings-card"><h3>Private Vault</h3><button class="btn light" id="settingsVaultLink">Open Private Vault</button><button class="btn light" id="resetPreferences">Reset appearance</button></section><p class="settings-saved" id="settingsSaved">Changes are saved automatically.</p>`);
  const update=()=>{state.settings={...state.settings,font:$("#fontPreference").value,theme:$("#themePreference").value,motion:$("#motionPreference").value,darkMode:$("#darkModePreference").checked};savePreferences();$("#settingsSaved").textContent="Preferences saved on this device."};
  ["fontPreference","themePreference","motionPreference","darkModePreference"].forEach(id=>$("#"+id).onchange=update);
- const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\\D/g,"").slice(0,4)};
+ const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\D/g,"").slice(0,4)};
  ["currentPin","newPin","confirmPin"].forEach(id=>$("#"+id).addEventListener("input",()=>digits(id)));
- $("#pinEmailCode").addEventListener("input",()=>{$("#pinEmailCode").value=$("#pinEmailCode").value.replace(/\\D/g,"").slice(0,6)});
- $("#passEmailCode").addEventListener("input",()=>{$("#passEmailCode").value=$("#passEmailCode").value.replace(/\\D/g,"").slice(0,6)});
+ $("#pinEmailCode").addEventListener("input",()=>{$("#pinEmailCode").value=$("#pinEmailCode").value.replace(/\D/g,"").slice(0,6)});
+ $("#passEmailCode").addEventListener("input",()=>{$("#passEmailCode").value=$("#passEmailCode").value.replace(/\D/g,"").slice(0,6)});
  const requestCode=async(type,payload)=>{const result=await api("/security/send-code",{method:"POST",body:JSON.stringify({type,...payload})});return result};
  const finish=async(type,token,payload)=>api("/security/change",{method:"POST",body:JSON.stringify({type,token,...payload})});
  let pinOtpPending=false,passOtpPending=false;
@@ -349,10 +349,10 @@ async function settings(){
   b.disabled=true;
   try{
    if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter the 6-digit code to save your new PIN.";$("#pinEmailCode").focus();b.textContent="Verify code and save PIN"}
-   else{const token=$("#pinEmailCode").value.trim();if(!/^\\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}
+   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}
   }catch(e){$("#pinError").textContent=e.message}finally{b.disabled=false}
  };
- $("#pinEmailCode").addEventListener("input",async()=>{if(pinOtpPending&&/^\\d{6}$/.test($("#pinEmailCode").value))$("#savePin").click()});
+ $("#pinEmailCode").addEventListener("input",async()=>{if(pinOtpPending&&/^\d{6}$/.test($("#pinEmailCode").value))$("#savePin").click()});
  $("#changePass").onclick=async()=>{
   const b=$("#changePass"),currentPassword=$("#oldpass").value,newPassword=$("#newpass").value,confirmPassword=$("#confirmPass").value;
   $("#passerr").textContent="";$("#passSaved").textContent="";
@@ -362,10 +362,10 @@ async function settings(){
   b.disabled=true;
   try{
    if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter the 6-digit code to save your new password.";$("#passEmailCode").focus();b.textContent="Verify code and save password"}
-   else{const token=$("#passEmailCode").value.trim();if(!/^\\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}
+   else{const token=$("#passEmailCode").value.trim();if(!/^\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}
   }catch(e){$("#passerr").textContent=e.message}finally{b.disabled=false}
  };
- $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\\d{6}$/.test($("#passEmailCode").value))$("#changePass").click()});
+ $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{6}$/.test($("#passEmailCode").value))$("#changePass").click()});
  $("#settingsWalletLink").onclick=()=>loadPage("Wallets");$("#settingsVaultLink").onclick=()=>loadPage("Private Vault");$("#resetPreferences").onclick=()=>{state.settings={font:"standard",theme:"teal",motion:"normal",darkMode:false};savePreferences();settings()};
 }
 async function vault(){
