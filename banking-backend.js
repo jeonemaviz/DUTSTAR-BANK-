@@ -46,7 +46,7 @@ module.exports = function createDutstarBackend(deps) {
 
   const ensureWalletAccountNumbers = async () => {
     await pool.query("ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS account_no text");
-    await pool.query("UPDATE public.wallets SET account_no = 'DW-' || lpad(id::text,10,'0') WHERE account_no IS NULL OR account_no !~ '^DW-[0-9]{10}
+    await pool.query("UPDATE public.wallets SET account_no = 'DW-' || lpad(id::text,10,'0') WHERE account_no IS NULL OR account_no !~ '^DW-[0-9]{10}$'");
     await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS wallets_account_no_uq ON public.wallets(account_no)");
   };
 
