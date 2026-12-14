@@ -106,7 +106,7 @@ function roleFor(email) {
 async function ensureLocalUser(authUser) {
   const email = String(authUser.email || "").trim().toLowerCase();
   if (!email) throw new Error("Verified email address is required.");
-  const role = roleFor(email);
+  const role = roleFor(email);\n  const metadata = authUser.user_metadata || {};\n  const profile = { phone:String(metadata.phone_number||"").slice(0,30), country:String(metadata.country||"").slice(0,80), address:String(metadata.address_line||"").slice(0,160), dob:String(metadata.date_of_birth||"").slice(0,32) };
   let result = await query(
     "SELECT * FROM public.users WHERE auth_user_id=$1 OR lower(email)=$2 ORDER BY CASE WHEN auth_user_id=$1 THEN 0 ELSE 1 END LIMIT 1",
     [authUser.id, email]
@@ -128,6 +128,7 @@ async function ensureLocalUser(authUser) {
     await createWallets(user.id);
     await audit(user.id, "CUSTOMER_REGISTERED", "Verified Supabase identity: " + email);
   }
+  await query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,country=EXCLUDED.country,updated_at=now()", [user.id,profile.phone,profile.dob||null,profile.address,profile.country]);
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
   return user;
 }
@@ -321,7 +322,7 @@ app.post("/api/register", async (req, res) => {
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
     if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
-    const result = await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } });
+    const metadata = { full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };\n    const result = await supabase.auth.signUp({ email, password, options: { data: metadata } });
     if (result.error) return res.status(400).json({ error: result.error.message });
     if (result.data.session) {
       const user = await ensureLocalUser(result.data.user);
