@@ -240,13 +240,23 @@ function rememberValidatedUser(key, user) {
   }
   authValidationCache.set(key, { user, expiresAt: now + AUTH_VALIDATION_CACHE_TTL_MS });
 }
-function attachUserContext(req, user) {
+async function attachUserContext(req, user) {
   req.user = user;
-  req.supabaseUser = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    global: { headers: { Authorization: "Bearer " + req.session.authAccessToken } },
+  const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { transport: WebSocket }
   });
+  const sessionResult = await client.auth.setSession({
+    access_token: req.session.authAccessToken,
+    refresh_token: req.session.authRefreshToken
+  });
+  if (sessionResult.error || !sessionResult.data.session) {
+    throw sessionResult.error || new Error("Could not initialize the authenticated Supabase session.");
+  }
+  req.supabaseUser = client;
+  // Keep the server-side session synchronized if Supabase rotated its tokens.
+  req.session.authAccessToken = sessionResult.data.session.access_token;
+  req.session.authRefreshToken = sessionResult.data.session.refresh_token;
 }
 async function current(req, res, next) {
   try {
@@ -255,7 +265,7 @@ async function current(req, res, next) {
     const initialCacheKey = authCacheKey(req);
     const cached = authValidationCache.get(initialCacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      attachUserContext(req, cached.user);
+      await attachUserContext(req, cached.user);
       return next();
     }
     if (cached) authValidationCache.delete(initialCacheKey);
@@ -276,7 +286,7 @@ async function current(req, res, next) {
     const localUser = await ensureLocalUser(result.data.user);
     const validatedCacheKey = authCacheKey(req);
     rememberValidatedUser(validatedCacheKey, localUser);
-    attachUserContext(req, localUser);
+    await attachUserContext(req, localUser);
     next();
   } catch (error) { next(error); }
 }
