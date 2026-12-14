@@ -292,7 +292,7 @@ module.exports = function createDutstarBackend(deps) {
     const name=clean(req.body.name,80),email=clean(req.body.email,254).toLowerCase();
     const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country,80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
     const username=clean(req.body.username,12).toLowerCase();
-    if(name.length<2||!/^.+@.+\\..+$/.test(email))return fail(res,400,"Enter a valid full name and email address.");
+    if(name.length<2||!/^.+@.+\..+$/.test(email))return fail(res,400,"Enter a valid full name and email address.");
     if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
     if(username&&!/^[a-z0-9_]{6,12}$/.test(username))return fail(res,400,"Username must be 6–12 characters and use only letters, numbers and underscores.");
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
@@ -983,7 +983,7 @@ module.exports = function createDutstarBackend(deps) {
     const iban=clean(req.body.iban,34).replace(/\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
     const recipientEmail=String(req.body.recipientEmail||"").trim().toLowerCase();
     if(recipientEmail&&Number(activeMode.mode)<3)return fail(res,403,"Recipient email notifications are restricted to active Vault Mode 3 or Mode 4.");
-    if(recipientEmail&&!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(recipientEmail))return fail(res,400,"Enter a valid recipient email address.");
+    if(recipientEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail))return fail(res,400,"Enter a valid recipient email address.");
     if(!currencies.includes(sc)||!validAmount(amount))return fail(res,400,"Choose a valid origin wallet currency and enter a valid transfer amount.");
     try{const supported=await getInternationalCurrencies();if(!supported.some(item=>item.code===dc))return fail(res,400,"Choose a destination currency supported by Frankfurter.");}
     catch(error){console.error("International currency list unavailable:",error.message);return fail(res,503,"The destination currency list is temporarily unavailable.");}
