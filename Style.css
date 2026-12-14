@@ -1029,3 +1029,60 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .dutstar-card-bottom b{font-size:clamp(9px,2.5vw,11px);white-space:nowrap}
 .dutstar-card-currency{font-size:7px;letter-spacing:.13em}
 @media(max-width:700px){.dutstar-master-card{width:min(100%,390px);height:auto;aspect-ratio:1.586/1}.wallet-card-account{font-size:8px}.wallet-account-number strong{font-size:15px}}
+
+
+/* Authentication screens: occupy the available mobile viewport without leaving a large blank tail */
+@media(max-width:700px){
+  html:has(.auth-wrap),body:has(.auth-wrap){min-height:100%;height:auto}
+  body:has(.auth-wrap){margin:0}
+  .auth-wrap.auth-refined{
+    min-height:100vh;
+    min-height:100svh;
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+  }
+  .auth-refined .auth-main{
+    flex:1 0 auto;
+    width:100%;
+    min-height:100vh;
+    min-height:100svh;
+    min-height:100dvh;
+    box-sizing:border-box;
+    padding:clamp(14px,2.2dvh,24px) 17px max(16px,env(safe-area-inset-bottom));
+    gap:clamp(12px,2.4dvh,24px);
+    justify-content:flex-start;
+  }
+  .auth-refined .auth-mobile-brand{
+    flex:0 0 auto;
+    margin:0 auto;
+  }
+  .auth-refined .auth-card{
+    flex:1 0 auto;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    box-sizing:border-box;
+    margin:0 auto;
+    min-height:min-content;
+  }
+  .auth-refined .auth-card-mark{margin-bottom:clamp(14px,2.6dvh,23px)}
+  .auth-refined .auth-heading{margin-bottom:clamp(12px,2.2dvh,22px)}
+  .auth-refined .field{margin:clamp(10px,1.8dvh,17px) 0}
+  .auth-refined .auth-disclaimer{margin-top:auto;padding-top:18px}
+  .auth-refined .auth-main-foot{flex:0 0 auto;margin:0 auto}
+}
+@media(max-width:700px) and (max-height:760px){
+  .auth-refined .auth-main{padding-top:12px;gap:10px}
+  .auth-refined .auth-mobile-brand .auth-brand-lockup>img{width:38px;height:38px}
+  .auth-refined .auth-mobile-brand .auth-wordmark{font-size:15px}
+  .auth-refined .auth-card{padding:17px 17px}
+  .auth-refined .auth-card-mark{margin-bottom:12px}
+  .auth-refined .auth-heading{margin-bottom:10px}
+  .auth-refined .auth-heading h2{font-size:23px}
+  .auth-refined .field{margin:9px 0}
+  .auth-refined .auth-primary{min-height:46px}
+  .auth-refined .auth-switch{margin-top:12px}
+  .auth-refined .auth-recovery{margin-top:10px;padding-top:8px}
+  .auth-refined .auth-disclaimer{padding-top:12px;margin-top:auto}
+}
