@@ -639,7 +639,7 @@ module.exports = function createDutstarBackend(deps) {
       if(!response.ok)throw new Error("FRANKFURTER_CURRENCIES_HTTP_"+response.status);
       const data=await response.json();
       if(!Array.isArray(data)||!data.length)throw new Error("FRANKFURTER_CURRENCIES_INVALID");
-      const value=data.map(item=>({code:String(item.currency||item.code||"").toUpperCase(),name:String(item.name||item.currency||item.code||"")})).filter(item=>/^[A-Z]{3}$/.test(item.code));
+      const value=data.map(item=>({code:String(item.iso_code||item.currency||item.code||"").toUpperCase(),name:String(item.name||item.iso_code||item.currency||item.code||"")})).filter(item=>/^[A-Z]{3}$/.test(item.code));
       if(!value.length)throw new Error("FRANKFURTER_CURRENCIES_EMPTY");
       internationalCurrenciesCache={value,expires:Date.now()+frankfurterCurrencyCacheTtlMs};
       return value;
@@ -666,8 +666,26 @@ module.exports = function createDutstarBackend(deps) {
         if(!Number.isFinite(rate)||rate<=0)throw new Error("FRANKFURTER_INVALID_CROSS_RATE");
         return {rate,date:baseToUsd.date<usdToQuote.date?baseToUsd.date:usdToQuote.date,source:"Frankfurter USD cross-rate"};
       }catch(crossError){
-        console.error("Frankfurter direct and USD cross-rate lookup failed:",directError.message,crossError.message);
-        throw crossError;
+        // Last-resort daily reference fallback for ISO currencies not covered by Frankfurter.
+        // Frankfurter remains the preferred source whenever its direct or USD cross-rate exists.
+        try{
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
+          let fallbackData;
+          try{
+            const fallback=await fetch("https://open.er-api.com/v6/latest/USD",{headers:{Accept:"application/json"},signal:controller.signal});
+            if(!fallback.ok)throw new Error("FX_FALLBACK_HTTP_"+fallback.status);
+            fallbackData=await fallback.json();
+          }finally{clearTimeout(timer)}
+          const rates=fallbackData&&fallbackData.rates||{};
+          const usdToBase=base==="USD"?1:Number(rates[base]),usdToQuote=quote==="USD"?1:Number(rates[quote]);
+          if(fallbackData.result!=="success"||!Number.isFinite(usdToBase)||usdToBase<=0||!Number.isFinite(usdToQuote)||usdToQuote<=0)throw new Error("FX_FALLBACK_PAIR_UNAVAILABLE");
+          const rate=usdToQuote/usdToBase,timestamp=Number(fallbackData.time_last_update_unix||0);
+          const date=timestamp?new Date(timestamp*1000).toISOString().slice(0,10):new Date().toISOString().slice(0,10);
+          return {rate,date,source:"ExchangeRate-API USD cross-rate (fallback)"};
+        }catch(fallbackError){
+          console.error("Frankfurter and fallback FX lookups failed:",directError.message,crossError.message,fallbackError.message);
+          throw fallbackError;
+        }
       }
     }
   }
