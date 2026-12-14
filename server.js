@@ -490,9 +490,9 @@ app.post("/api/security/send-code", current, async (req,res) => {
  try{
   if(type==="pin"){
    const currentPin=String(req.body.currentPin||"").trim(),newPin=String(req.body.newPin||"").trim();
-   if(!/^\\d{4}$/.test(newPin))return res.status(400).json({error:"New transaction PIN must contain exactly four digits."});
+   if(!/^\d{4}$/.test(newPin))return res.status(400).json({error:"New transaction PIN must contain exactly four digits."});
    const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
-   if(stored?.transaction_pin_hash){if(!/^\\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
+   if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
   }
   const result=await req.supabaseUser.auth.reauthenticate();
@@ -504,14 +504,14 @@ app.post("/api/security/change", current, async (req,res) => {
  const type=String(req.body.type||""),token=String(req.body.token||"").trim();
  const currentPassword=String(req.body.currentPassword||""),currentPin=String(req.body.currentPin||"").trim();
  const pin=String(req.body.pin||"").trim(),newPassword=String(req.body.newPassword||"");
- if(!/^\\d{6}$/.test(token))return res.status(400).json({error:"Enter the six-digit email verification code."});
+ if(!/^\d{6}$/.test(token))return res.status(400).json({error:"Enter the six-digit email verification code."});
  if(!["pin","password"].includes(type))return res.status(400).json({error:"Invalid security update."});
- if(type==="pin"&&!/^\\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
+ if(type==="pin"&&!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
  if(type==="password"&&(newPassword.length<8||newPassword.length>72))return res.status(400).json({error:"New password must contain 8–72 characters."});
  try{
   if(type==="pin"){
    const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
-   if(stored?.transaction_pin_hash){if(!/^\\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
+   if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
    const verified=await req.supabaseUser.auth.updateUser({data:{transaction_pin_updated_at:new Date().toISOString()},nonce:token});
    if(verified.error)return res.status(400).json({error:verified.error.message});
