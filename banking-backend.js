@@ -43,9 +43,16 @@ module.exports = function createDutstarBackend(deps) {
   const txRow = "SELECT t.*,fu.name AS from_name,fu.email AS from_email,fu.account_no AS from_account_no,tu.name AS to_name,tu.email AS to_email,tu.account_no AS to_account_no FROM public.transactions t LEFT JOIN public.users fu ON fu.id=t.from_user_id LEFT JOIN public.users tu ON tu.id=t.to_user_id";
   const formatTx = row => Object.assign({}, row, { amount: money(row.amount_cents) });
 
+  const ensureWalletAccountNumbers = async () => {
+    await pool.query("ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS account_no text");
+    await pool.query("UPDATE public.wallets SET account_no = 'DW' || lpad(id::text,10,'0') WHERE account_no IS NULL OR account_no = ''");
+    await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS wallets_account_no_uq ON public.wallets(account_no)");
+  };
+
   router.get("/dashboard", current, wrap(async (req, res) => {
+    await ensureWalletAccountNumbers();
     const [wallets, transactions, profile] = await Promise.all([
-      pool.query("SELECT w.id,w.currency,w.balance_cents,w.status,w.daily_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
+      pool.query("SELECT w.id,w.account_no,w.currency,w.balance_cents,w.status,w.daily_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
       pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
       pool.query("SELECT phone,city,state,country,occupation FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
     ]);
@@ -243,7 +250,8 @@ module.exports = function createDutstarBackend(deps) {
   router.put("/vault/transaction-pin", current, wrap(async (req,res) => fail(res,410,"Use the email-verified security settings flow to change your transaction PIN.")));
 
   router.get("/wallets", current, wrap(async (req,res) => {
-    const r = await pool.query("SELECT id,currency,balance_cents,status,daily_limit_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]);
+    await ensureWalletAccountNumbers();
+    const r = await pool.query("SELECT id,account_no,currency,balance_cents,status,daily_limit_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]);
     res.json(r.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents),dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents)})));
   }));
 
