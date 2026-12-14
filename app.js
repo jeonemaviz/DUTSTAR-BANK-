@@ -57,7 +57,7 @@ async function openNotificationCenter(){
  panel=document.createElement("section");panel.id="notificationPanel";panel.className="notification-panel";panel.innerHTML='<div class="notification-panel-head"><div><b>Notifications</b><small>Recent account activity</small></div><button type="button" class="btn light" id="notificationReadAll">Mark all read</button></div><div class="notification-list" id="notificationList"><p class="muted">Loading notifications…</p></div><button type="button" class="notification-settings-link" id="notificationSettingsLink">Notification settings →</button>';
  $("#notificationBell")?.parentElement.appendChild(panel);
  panel.querySelector("#notificationReadAll").onclick=async()=>{try{await api("/notifications/read-all",{method:"POST"});await renderNotificationItems()}catch(e){toast(e.message,"error")}};
- panel.querySelector("#notificationSettingsLink").onclick=()=>{panel.remove();loadPage("Settings");settings("notifications")};
+ panel.querySelector("#notificationSettingsLink").onclick=()=>{panel.remove();state.settingsSection="notifications";loadPage("Settings")};
  await renderNotificationItems();
  async function renderNotificationItems(){
   const data=await api("/notifications"),list=$("#notificationList");if(!list)return;
@@ -135,7 +135,7 @@ async function loadPage(page,fromBack=false){
    if(page==="Transactions")return transactions();
    if(page==="Transfer"||page==="International Transfer")return transfer();
    if(page==="Private Vault")return vault();
-   if(page==="Settings")return settings();
+   if(page==="Settings")return settings(state.settingsSection||"home");
    if(page==="Admin Overview"||page==="Admin Dashboard")return adminOverview();
    if(page==="Customers"||page==="Users")return customers();
    if(page==="Ledger Adjustments")return adjustments();
@@ -353,7 +353,7 @@ async function settings(section="home"){
   document.querySelectorAll("[data-settings-action]").forEach(b=>b.onclick=()=>{const a=b.dataset.settingsAction;if(a==="profile")loadPage("Profile");else if(a==="wallets")loadPage("Wallets");else if(a==="vault")loadPage("Private Vault");else settings(a)});
   return;
  }
- const back=()=>settings("home");
+ const back=()=>{state.settingsSection="home";settings("home")};
  if(section==="appearance"){
   setView(`${header("Display & appearance","Choose how DUTSTAR looks and feels on this device.")}<div class="settings-grid">
   <section class="card settings-card"><h3>Display and text</h3><div class="field"><label for="fontPreference">Font size</label><select id="fontPreference"><option value="compact" ${p.font==="compact"?"selected":""}>Compact</option><option value="standard" ${p.font==="standard"?"selected":""}>Standard</option><option value="large" ${p.font==="large"?"selected":""}>Large</option></select></div></section>
