@@ -102,7 +102,7 @@ function renderMobileTools(){
 function renderNav(){
  const items=navItems();let group="";$("#app .shell").classList.toggle("admin-workspace",isAdminWorkspace());$("#customerWorkspaceLink")?.classList.toggle("hidden",!isAdminWorkspace());const foot=$("#sidebar .side-foot");if(foot)foot.innerHTML=isAdminWorkspace()?"ADMIN CONTROL CENTER<br>Role-protected operations":"DUTSTAR BANK<br>Secure internal ledger";$("#pageTitle").textContent=isAdminWorkspace()&&state.page==="Admin Dashboard"?"Admin overview":state.page;
  $("#nav").innerHTML=items.map(([n,i,g])=>{const heading=g&&g!==group?'<div class="nav-group-label">'+g+'</div>':"";group=g||group;const active=state.page===n||((n==="Admin Dashboard"&&state.page==="Admin Overview")||(n==="Users"&&state.page==="Customers"));return heading+'<button type="button" data-page="'+n+'" aria-current="'+(active?"page":"false")+'" class="'+(active?"active":"")+'"><span>'+i+'</span>'+n+'</button>'}).join("");
- $("#nav").querySelectorAll("button[data-page]").forEach(b=>b.onclick=()=>{const page=b.dataset.page;closeWorkspaceDrawers();navigateFromButton(page,b)});
+ $("#nav").querySelectorAll("button[data-page]").forEach(b=>b.onclick=()=>{const page=b.dataset.page;if(page==="Settings")state.settingsSection="home";closeWorkspaceDrawers();navigateFromButton(page,b)});
  renderMobileTools();
 }
 function closeWorkspaceDrawers(){
