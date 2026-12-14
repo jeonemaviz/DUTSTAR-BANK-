@@ -1205,3 +1205,25 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .admin-topbar .btn.light:hover{background:#ffffff22}
 @media(max-width:800px){.admin-topbar{min-height:66px;padding:9px 14px;gap:10px;flex-wrap:wrap}.admin-topbar-brand{min-width:0;gap:8px}.admin-topbar-mark{width:32px;height:32px}.admin-topbar-brand strong{font-size:11px}.admin-role-tag{display:none}.admin-topbar-context{order:3;flex-basis:100%;padding:7px 0 2px;border-top:1px solid #ffffff20}.admin-topbar-context strong{font-size:13px}.admin-topbar-actions{margin-left:auto;gap:6px}.admin-topbar-user{display:none}.admin-topbar-actions .btn{padding:8px 10px;font-size:10px}}
 @media(max-width:390px){.admin-topbar{padding:8px 10px}.admin-topbar-brand small{font-size:7px}.admin-topbar-actions{gap:5px}.admin-topbar-actions .btn{padding:7px 8px}}
+
+
+/* Admin header layout correction: prevent mobile controls from collapsing into one row */
+.admin-shell .main>.admin-topbar{box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(190px,auto) minmax(160px,1fr) auto!important;align-items:center!important;width:100%!important;min-width:0!important;height:auto!important;min-height:76px!important;overflow:visible!important;gap:16px!important;padding:12px 22px!important}
+.admin-shell .admin-topbar-brand,.admin-shell .admin-topbar-context,.admin-shell .admin-topbar-actions{min-width:0!important}
+.admin-shell .admin-topbar-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;flex-wrap:wrap!important;gap:8px!important}
+.admin-shell .admin-topbar-context{display:flex!important}
+.admin-shell .admin-topbar-actions .notification-bell{width:40px;height:40px;flex:0 0 40px}
+.admin-shell .admin-topbar-actions .btn{white-space:nowrap!important}
+@media(max-width:800px){
+ .admin-shell .main>.admin-topbar{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"brand actions" "context context"!important;align-items:center!important;gap:10px 8px!important;min-height:0!important;padding:11px 12px 10px!important}
+ .admin-shell .admin-topbar-brand{grid-area:brand!important;gap:8px!important}
+ .admin-shell .admin-topbar-context{grid-area:context!important;order:initial!important;flex-basis:auto!important;padding:9px 0 0!important;margin:0!important;border-top:1px solid #ffffff24!important}
+ .admin-shell .admin-topbar-actions{grid-area:actions!important;flex-wrap:nowrap!important;gap:6px!important;margin:0!important}
+ .admin-shell .admin-topbar-mark{width:34px!important;height:34px!important;flex:0 0 34px}
+ .admin-shell .admin-topbar-brand strong{font-size:11px!important;white-space:nowrap}
+ .admin-shell .admin-topbar-brand small{font-size:7px!important;letter-spacing:1.1px!important}
+ .admin-shell .admin-topbar-actions .notification-bell{width:36px!important;height:36px!important;flex-basis:36px!important}
+ .admin-shell .admin-topbar-actions .btn{padding:8px 9px!important;font-size:9px!important;line-height:1.15!important}
+ .admin-shell .admin-topbar-user{display:none!important}
+}
+@media(max-width:390px){.admin-shell .main>.admin-topbar{padding:9px 9px 9px!important;column-gap:5px!important}.admin-shell .admin-topbar-actions{gap:4px!important}.admin-shell .admin-topbar-actions .btn{padding:7px 7px!important;font-size:8px!important}.admin-shell .admin-topbar-brand{gap:6px!important}}
