@@ -514,7 +514,7 @@ app.post("/api/security/change", current, async (req,res) => {
  const type=String(req.body.type||""),token=String(req.body.token||"").trim();
  const currentPassword=String(req.body.currentPassword||""),currentPin=String(req.body.currentPin||"").trim();
  const pin=String(req.body.pin||"").trim(),newPassword=String(req.body.newPassword||"");
- if(!/^\d{6}$/.test(token))return res.status(400).json({error:"Enter the six-digit email verification code."});
+ if(!/^\d{8}$/.test(token))return res.status(400).json({error:"Enter the complete eight-digit email verification code."});
  if(!["pin","password"].includes(type))return res.status(400).json({error:"Invalid security update."});
  if(type==="pin"&&!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
  if(type==="password"&&(newPassword.length<8||newPassword.length>72))return res.status(400).json({error:"New password must contain 8–72 characters."});
