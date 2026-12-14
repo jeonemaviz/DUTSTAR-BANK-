@@ -322,7 +322,8 @@ app.post("/api/register", async (req, res) => {
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
     if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
-    const metadata = { full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };\n    const result = await supabase.auth.signUp({ email, password, options: { data: metadata } });
+    const metadata = { full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };
+    const result = await supabase.auth.signUp({ email, password, options: { data: metadata } });
     if (result.error) return res.status(400).json({ error: result.error.message });
     if (result.data.session) {
       const user = await ensureLocalUser(result.data.user);
