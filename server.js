@@ -333,7 +333,7 @@ app.post("/api/register", async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  if (!/^[a-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Username must be 3–24 characters and use only letters, numbers and underscores." });
+  if (!/^[a-z0-9_]{6,12}$/.test(username)) return res.status(400).json({ error: "Username must be 6–12 characters and use only letters, numbers and underscores." });
   if (name.length < 2 || name.length > 80 || !/^.+@.+\..+$/.test(email) || password.length < 8) {
     return res.status(400).json({ error: "Enter a valid name and email. Password must be at least 8 characters." });
   }
@@ -391,7 +391,7 @@ app.post("/api/login", async (req, res) => {
   const identifier = String(req.body.identifier || req.body.email || "").trim();
   const password = String(req.body.password || "");
   const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
-  const isUsername = /^[a-z0-9_]{3,24}$/i.test(identifier);
+  const isUsername = /^[a-z0-9_]{6,12}$/i.test(identifier);
   if ((!isEmail && !isUsername) || !password || password.length > 72) {
     return res.status(400).json({ error: "Enter a valid email address or username and your password." });
   }
