@@ -1227,3 +1227,37 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .admin-shell .admin-topbar-user{display:none!important}
 }
 @media(max-width:390px){.admin-shell .main>.admin-topbar{padding:9px 9px 9px!important;column-gap:5px!important}.admin-shell .admin-topbar-actions{gap:4px!important}.admin-shell .admin-topbar-actions .btn{padding:7px 7px!important;font-size:8px!important}.admin-shell .admin-topbar-brand{gap:6px!important}}
+
+
+/* Refined customer Vault preferences layout */
+.vault-preferences-card{display:flex!important;flex-direction:column!important;gap:20px!important;padding:clamp(16px,3vw,26px)!important}
+.vault-pref-group{display:flex;flex-direction:column;gap:0;border:1px solid #e5eaf0;border-radius:16px;background:#fff;overflow:hidden}
+.vault-pref-group-title{padding:15px 17px;background:#f6f8fb;color:#24415b;font-size:12px;font-weight:800;letter-spacing:.075em;text-transform:uppercase;border-bottom:1px solid #e8edf2}
+.vault-preferences-card .check-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:16px!important;padding:15px 17px!important;margin:0!important;border:0!important;border-bottom:1px solid #edf0f4!important;border-radius:0!important;min-height:68px}
+.vault-preferences-card .check-row:last-child{border-bottom:0!important}
+.vault-preferences-card .check-row>span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vault-preferences-card .check-row b{font-size:14px;color:#25364a;font-weight:700}
+.vault-preferences-card .check-row small{font-size:12px;color:#82909e;line-height:1.45}
+.vault-preferences-card .check-row input{width:20px;height:20px;flex:0 0 20px;accent-color:#123252}
+.vault-status-setting{padding-bottom:15px}
+.vault-status-setting>.field{padding:16px 17px 0;margin:0}
+.vault-status-setting .field>label,.vault-template-editor .field>label{display:block;margin-bottom:8px;font-size:13px;font-weight:750;color:#30465c}
+.vault-preferences-card .field-hint{font-size:12px;line-height:1.55;color:#8793a0}
+.vault-preferences-card select,.vault-preferences-card input:not([type=checkbox]),.vault-preferences-card textarea{box-sizing:border-box;width:100%;max-width:100%;border:1px solid #dfe6ed;border-radius:12px;background:#fbfcfe;padding:13px 14px;font-size:15px;color:#203449}
+.vault-template-editor{display:flex;flex-direction:column;gap:15px;border:1px solid #dce5ee;border-radius:16px;background:linear-gradient(180deg,#fbfdff,#fff);padding:clamp(16px,3vw,22px)}
+.vault-template-editor h3{margin:0;font-size:17px;color:#1c3852}
+.vault-template-editor>p{margin:-7px 0 0;line-height:1.55}
+.vault-template-editor .field{margin:0}
+.vault-template-editor textarea{min-height:132px;resize:vertical;line-height:1.55}
+.vault-template-editor .vault-save-row,.vault-pref-save{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vault-template-editor .btn{min-height:46px}
+.vault-pref-save{padding-top:2px}
+@media(max-width:560px){
+ .vault-preferences-card{gap:15px!important;padding:13px!important}
+ .vault-preferences-card .check-row{padding:13px!important;min-height:64px}
+ .vault-pref-group-title{padding:13px!important}
+ .vault-status-setting>.field{padding:14px 13px 0}
+ .vault-template-editor{padding:15px!important;gap:13px}
+ .vault-template-editor .vault-save-row{display:grid;grid-template-columns:1fr 1fr}
+ .vault-template-editor .vault-save-row .btn{width:100%;padding:11px 8px;font-size:12px}
+}
