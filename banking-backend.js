@@ -177,6 +177,8 @@ module.exports = function createDutstarBackend(deps) {
         if (source.balance_cents < value) throw new Error("INSUFFICIENT_BALANCE");
         const daily = (await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type='internal_transfer' AND created_at >= date_trunc('day',now())", [req.user.id,currency])).rows[0].total;
         if (source.daily_limit_cents != null && Number(daily) + value > Number(source.daily_limit_cents)) throw new Error("DAILY_LIMIT");
+        const monthly = (await db.query("SELECT COALESCE(SUM(amount_cents),0) AS total FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type='internal_transfer' AND created_at >= date_trunc('month',now())", [req.user.id,currency])).rows[0].total;
+        if (source.monthly_limit_cents != null && Number(monthly) + value > Number(source.monthly_limit_cents)) throw new Error("MONTHLY_LIMIT");
         const debit = await db.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2 AND balance_cents >= $1", [value,source.id]);
         if (debit.rowCount !== 1) throw new Error("INSUFFICIENT_BALANCE");
         await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2", [value,target.id]);
@@ -188,7 +190,7 @@ module.exports = function createDutstarBackend(deps) {
       });
       res.json({ ok:true, message:"Internal ledger transfer completed.", reference:ref, settlement:"internal_only" });
     } catch (e) {
-      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
+      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],MONTHLY_LIMIT:[400,"This transfer exceeds your configured monthly wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
       if (errors[e.message]) return fail(res,errors[e.message][0],errors[e.message][1]);
       throw e;
     }
