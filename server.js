@@ -518,11 +518,13 @@ app.post("/api/security/change", current, async (req,res) => {
    const hash=await bcrypt.hash(pin,12);
    await query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
    await audit(req.user.id,"TRANSACTION_PIN_UPDATED","Customer verified email and updated transaction PIN.");
+   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Transaction PIN changed","Your transaction PIN was successfully updated.","{}"]);
   }else{
    if(!currentPassword||currentPassword.length>72)return res.status(400).json({error:"Enter your current account password."});
    const result=await req.supabaseUser.auth.updateUser({password:newPassword,current_password:currentPassword,nonce:token});
    if(result.error)return res.status(400).json({error:result.error.message});
    await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password.");
+   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was successfully updated.","{}"]);
   }
   res.json({ok:true,message:type==="pin"?"Transaction PIN updated successfully.":"Account password updated successfully."});
  }catch(error){res.status(400).json({error:error.message||"Security update failed."});}
