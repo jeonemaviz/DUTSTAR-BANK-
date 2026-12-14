@@ -1086,3 +1086,12 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
   .auth-refined .auth-recovery{margin-top:10px;padding-top:8px}
   .auth-refined .auth-disclaimer{padding-top:12px;margin-top:auto}
 }
+
+/* Unified customer management compact section navigation */
+.um-nav{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding:7px;margin:12px 0 14px;background:var(--surface,#f4f6f9);border:1px solid var(--line);border-radius:13px;position:sticky;top:8px;z-index:5;scrollbar-width:thin}
+.um-nav button{flex:0 0 auto;border:1px solid transparent;background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:650;padding:9px 12px;border-radius:9px;min-height:36px;cursor:pointer;white-space:nowrap}
+.um-nav button.active{background:var(--card,#fff);border-color:var(--line);color:var(--text);box-shadow:0 1px 3px rgba(20,35,55,.08)}
+.um-panel{display:none;scroll-margin-top:76px}.um-panel.active{display:block}
+.um-overview .grid.cards{gap:9px}.um-overview .card{padding:13px}
+.um-panel>.card,.um-panel .section-grid>.card{min-width:0}
+@media(max-width:640px){.um-nav{margin:9px -2px 12px;top:4px;gap:4px;padding:5px}.um-nav button{font-size:11px;padding:8px 10px}.um-overview .grid.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.um-panel .form-grid{grid-template-columns:1fr}.um-panel .table-wrap{max-width:100%}}
