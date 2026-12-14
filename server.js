@@ -46,6 +46,19 @@ const accountNo = () => "DS" + Math.floor(1000000000 + Math.random() * 899999999
 async function query(text, params) {
   return pool.query(text, params || []);
 }
+let customerProfileUsernameMigration;
+async function ensureCustomerProfileUsername() {
+  if (!customerProfileUsernameMigration) {
+    customerProfileUsernameMigration = (async () => {
+      await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
+      await query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
+    })().catch(error => {
+      customerProfileUsernameMigration = null;
+      throw error;
+    });
+  }
+  return customerProfileUsernameMigration;
+}
 async function inTransaction(work) {
   const client = await pool.connect();
   try {
@@ -104,6 +117,7 @@ function roleFor(email) {
   return "customer";
 }
 async function ensureLocalUser(authUser) {
+  await ensureCustomerProfileUsername();
   const email = String(authUser.email || "").trim().toLowerCase();
   if (!email) throw new Error("Verified email address is required.");
   const role = roleFor(email);
@@ -378,6 +392,8 @@ app.post("/api/login", async (req, res) => {
   const password = String(req.body.password || "");
   if (!identifier || identifier.length > 254 || !password || password.length > 72) return res.status(400).json({ error: "Enter your email address or username and password." });
   try {
+    // Apply the username schema migration before either email or username sign-in.
+    await ensureCustomerProfileUsername();
     let email = identifier.toLowerCase();
     if (!/^.+@.+\..+$/.test(email)) {
       const username = identifier.toLowerCase();
