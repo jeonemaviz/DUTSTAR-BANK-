@@ -356,27 +356,27 @@ async function settings(section="home"){
   <div class="field hidden" id="passOtpField"><label for="passEmailCode">Email verification code</label><input id="passEmailCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Enter the 6-digit code emailed to you"></div>
   <button class="btn block" id="changePass" type="button">Save account password</button><div class="success" id="passSaved" aria-live="polite"></div><div class="error" id="passerr" role="alert"></div></section>`);
   $("#settingsBack").onclick=back;
-  const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\\D/g,"").slice(0,4)};
+  const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\D/g,"").slice(0,4)};
   ["currentPin","newPin","confirmPin"].forEach(id=>$("#"+id).addEventListener("input",()=>digits(id)));
-  ["pinEmailCode","passEmailCode"].forEach(id=>$("#"+id).addEventListener("input",()=>{$("#"+id).value=$("#"+id).value.replace(/\\D/g,"").slice(0,6)}));
+  ["pinEmailCode","passEmailCode"].forEach(id=>$("#"+id).addEventListener("input",()=>{$("#"+id).value=$("#"+id).value.replace(/\D/g,"").slice(0,6)}));
   const requestCode=async(type,payload)=>api("/security/send-code",{method:"POST",body:JSON.stringify({type,...payload})});
   const finish=async(type,token,payload)=>api("/security/change",{method:"POST",body:JSON.stringify({type,token,...payload})});
   let pinOtpPending=false,passOtpPending=false,pinBusy=false,passBusy=false;
   $("#savePin").onclick=async()=>{if(pinBusy)return;const b=$("#savePin"),currentPin=$("#currentPin").value,newPin=$("#newPin").value,confirmPin=$("#confirmPin").value;$("#pinError").textContent="";$("#pinSaved").textContent="";
-   if(!/^\\d{4}$/.test(newPin)){$("#pinError").textContent="New transaction PIN must contain exactly four digits.";return}
+   if(!/^\d{4}$/.test(newPin)){$("#pinError").textContent="New transaction PIN must contain exactly four digits.";return}
    if(newPin!==confirmPin){$("#pinError").textContent="The new PIN and confirmation do not match.";$("#confirmPin").focus();return}
    pinBusy=true;b.disabled=true;try{if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter all six digits to save your new PIN.";$("#pinEmailCode").focus()}
-   else{const token=$("#pinEmailCode").value.trim();if(!/^\\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
+   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
    catch(e){$("#pinError").textContent=e.message}finally{pinBusy=false;b.disabled=false}};
-  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\\d{6}$/.test($("#pinEmailCode").value))$("#savePin").click()});
+  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\d{6}$/.test($("#pinEmailCode").value))$("#savePin").click()});
   $("#changePass").onclick=async()=>{if(passBusy)return;const b=$("#changePass"),currentPassword=$("#oldpass").value,newPassword=$("#newpass").value,confirmPassword=$("#confirmPass").value;$("#passerr").textContent="";$("#passSaved").textContent="";
    if(!currentPassword){$("#passerr").textContent="Enter your current account password.";return}
    if(newPassword.length<8||newPassword.length>72){$("#passerr").textContent="New password must contain 8–72 characters.";return}
    if(newPassword!==confirmPassword){$("#passerr").textContent="The new password and confirmation do not match.";$("#confirmPass").focus();return}
    passBusy=true;b.disabled=true;try{if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter all six digits to save your new password.";$("#passEmailCode").focus()}
-   else{const token=$("#passEmailCode").value.trim();if(!/^\\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
+   else{const token=$("#passEmailCode").value.trim();if(!/^\d{6}$/.test(token))throw Error("Enter the complete six-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
    catch(e){$("#passerr").textContent=e.message}finally{passBusy=false;b.disabled=false}};
-  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\\d{6}$/.test($("#passEmailCode").value))$("#changePass").click()});
+  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{6}$/.test($("#passEmailCode").value))$("#changePass").click()});
  }
 }
 
