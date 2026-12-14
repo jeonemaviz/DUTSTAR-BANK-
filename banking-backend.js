@@ -59,10 +59,29 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/profile", current, wrap(async (req, res) => {
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
-    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.profile_photo_data FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
+    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.username,p.profile_photo_data FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
     res.json(r.rows[0]);
   }));
 
+  router.put("/profile/username", current, wrap(async (req,res) => {
+    const username=clean(req.body.username,24).toLowerCase();
+    if(!/^[a-z0-9_]{3,24}$/.test(username)) return fail(res,400,"Username must be 3–24 characters and use only letters, numbers and underscores.");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
+    await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
+    const existing=await pool.query("SELECT username FROM public.customer_profiles WHERE user_id=$1",[req.user.id]);
+    if(existing.rows[0]?.username) return fail(res,409,"Your username is already set and cannot be changed here.");
+    const duplicate=await pool.query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 AND user_id<>$2 LIMIT 1",[username,req.user.id]);
+    if(duplicate.rowCount) return fail(res,409,"That username is already in use. Choose another.");
+    try {
+      const saved=await pool.query("INSERT INTO public.customer_profiles(user_id,username,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,updated_at=now() WHERE public.customer_profiles.username IS NULL RETURNING username",[req.user.id,username]);
+      if(!saved.rowCount) return fail(res,409,"Your username is already set and cannot be changed here.");
+    } catch(error) {
+      if(error.code==="23505") return fail(res,409,"That username is already in use. Choose another.");
+      throw error;
+    }
+    await audit(pool,req.user.id,"CUSTOMER_USERNAME_SET","Customer set their username from profile settings.");
+    res.json({ok:true,username,message:"Username saved. You can now sign in with your username and password."});
+  }));
   router.put("/profile/photo", current, wrap(async (req,res) => {
     const photo=typeof req.body.photo==="string"?req.body.photo:"";
     if(photo.length>1400000||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo))return fail(res,400,"Choose a valid JPG, PNG or WebP image under 1 MB.");
