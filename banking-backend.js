@@ -84,6 +84,17 @@ module.exports = function createDutstarBackend(deps) {
     await pool.query("UPDATE public.user_notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL",[req.user.id]);
     res.json({ok:true});
   }));
+  router.delete("/notifications", current, wrap(async(req,res)=>{
+    const result=await pool.query("DELETE FROM public.user_notifications WHERE user_id=$1",[req.user.id]);
+    res.json({ok:true,deletedCount:result.rowCount||0});
+  }));
+  router.delete("/notifications/:id", current, wrap(async(req,res)=>{
+    const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid notification.");
+    const result=await pool.query("DELETE FROM public.user_notifications WHERE id=$1 AND user_id=$2",[id,req.user.id]);
+    if(!result.rowCount)return fail(res,404,"Notification not found.");
+    res.json({ok:true});
+  }));
   router.post("/notifications/:id/read", current, wrap(async(req,res)=>{
     const id=Number(req.params.id);
     if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid notification.");
