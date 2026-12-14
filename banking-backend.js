@@ -590,24 +590,42 @@ module.exports = function createDutstarBackend(deps) {
   const frankfurterRateCacheTtlMs=Math.min(86400000,Math.max(0,Number(process.env.FRANKFURTER_RATE_CACHE_TTL_MS)||1800000));
   const frankfurterCurrencyCacheTtlMs=Math.min(604800000,Math.max(60000,Number(process.env.FRANKFURTER_CURRENCY_CACHE_TTL_MS)||21600000));
   const frankfurterFallbackCacheTtlMs=900000;
-  const frankfurterCache=new Map();
-  async function frankfurterToUsd(currency){
-    const code=clean(currency,3).toUpperCase();
-    if(code==="USD")return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
-    const cached=frankfurterCache.get(code);
+  // Shared Frankfurter v2 rate fetcher used by funding and international transfers.
+  const frankfurterRateCache=new Map();
+  const frankfurterRateRequests=new Map();
+  async function fetchFrankfurterRate(baseCurrency,quoteCurrency){
+    const base=clean(baseCurrency,3).toUpperCase(),quote=clean(quoteCurrency,3).toUpperCase();
+    if(!/^[A-Z]{3}$/.test(base)||!/^[A-Z]{3}$/.test(quote))throw new Error("FRANKFURTER_INVALID_CURRENCY_PAIR");
+    if(base===quote)return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
+    const key=base+":"+quote,cached=frankfurterRateCache.get(key);
     if(cached&&cached.expires>Date.now())return cached.value;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
-    try{
-      const response=await fetch(frankfurterBaseUrl+"/rate/"+encodeURIComponent(code.toLowerCase())+"/usd",{headers:{Accept:"application/json"},signal:controller.signal});
-      if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
-      const data=await response.json(),rate=Number(data.rate);
-      if(data.base!==code||data.quote!=="USD"||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
-      const value={rate,date:data.date,source:"Frankfurter"};
-      frankfurterCache.set(code,{value,expires:Date.now()+frankfurterRateCacheTtlMs});
-      return value;
-    }finally{clearTimeout(timer)}
+    if(frankfurterRateRequests.has(key))return frankfurterRateRequests.get(key);
+    const request=(async()=>{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
+      try{
+        const url=frankfurterBaseUrl+"/rate/"+encodeURIComponent(base)+"/"+encodeURIComponent(quote);
+        const response=await fetch(url,{method:"GET",headers:{Accept:"application/json"},signal:controller.signal});
+        if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
+        const data=await response.json(),rate=Number(data&&data.rate);
+        if(!data||String(data.base||"").toUpperCase()!==base||String(data.quote||"").toUpperCase()!==quote||!Number.isFinite(rate)||rate<=0||typeof data.date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.date))throw new Error("FRANKFURTER_INVALID_RATE_RESPONSE");
+        const value={rate,date:data.date,source:"Frankfurter"};
+        frankfurterRateCache.set(key,{value,expires:Date.now()+frankfurterRateCacheTtlMs});
+        return value;
+      }catch(error){
+        if(error&&error.name==="AbortError")throw new Error("FRANKFURTER_TIMEOUT");
+        throw error;
+      }finally{
+        clearTimeout(timer);
+        frankfurterRateRequests.delete(key);
+      }
+    })();
+    frankfurterRateRequests.set(key,request);
+    return request;
   }
-  const internationalFxCache=new Map();
+  async function frankfurterToUsd(currency){
+    return fetchFrankfurterRate(clean(currency,3).toUpperCase(),"USD");
+  }
+  const internationalFxCache=frankfurterRateCache;
   let internationalCurrenciesCache=null;
   const fallbackInternationalCurrencies=[
     ["AUD","Australian dollar"],["BGN","Bulgarian lev"],["BRL","Brazilian real"],["CAD","Canadian dollar"],["CHF","Swiss franc"],["CNY","Chinese yuan"],["CZK","Czech koruna"],["DKK","Danish krone"],["EUR","Euro"],["GBP","Pound sterling"],["HKD","Hong Kong dollar"],["HUF","Hungarian forint"],["IDR","Indonesian rupiah"],["ILS","Israeli new shekel"],["INR","Indian rupee"],["ISK","Icelandic krona"],["JPY","Japanese yen"],["KRW","South Korean won"],["MXN","Mexican peso"],["MYR","Malaysian ringgit"],["NOK","Norwegian krone"],["NZD","New Zealand dollar"],["PHP","Philippine peso"],["PLN","Polish złoty"],["RON","Romanian leu"],["SEK","Swedish krona"],["SGD","Singapore dollar"],["THB","Thai baht"],["TRY","Turkish lira"],["USD","US dollar"],["ZAR","South African rand"]
@@ -637,17 +655,7 @@ module.exports = function createDutstarBackend(deps) {
     if(!currencies.includes(base))throw new Error("Choose a supported origin wallet currency.");
     const supported=await getInternationalCurrencies();
     if(!supported.some(item=>item.code===quote))throw new Error("Choose a destination currency supported by Frankfurter.");
-    if(base===quote)return {rate:1,date:new Date().toISOString().slice(0,10),source:"identity"};
-    const key=base+":"+quote,cached=internationalFxCache.get(key);
-    if(cached&&cached.expires>Date.now())return cached.value;
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
-    try{
-      const response=await fetch(frankfurterBaseUrl+"/rate/"+encodeURIComponent(base.toLowerCase())+"/"+encodeURIComponent(quote.toLowerCase()),{headers:{Accept:"application/json"},signal:controller.signal});
-      if(!response.ok)throw new Error("FRANKFURTER_HTTP_"+response.status);
-      const data=await response.json(),rate=Number(data.rate);
-      if(data.base!==base||data.quote!==quote||!Number.isFinite(rate)||rate<=0||!data.date)throw new Error("FRANKFURTER_INVALID_RATE");
-      const value={rate,date:data.date,source:"Frankfurter"};internationalFxCache.set(key,{value,expires:Date.now()+frankfurterRateCacheTtlMs});return value;
-    }finally{clearTimeout(timer)}
+    return fetchFrankfurterRate(base,quote);
   }
   const modeFundingCapsCents={1:15000000,2:35000000,3:150000000};
   router.get("/vault/funding-quote",current,wrap(async(req,res)=>{
