@@ -635,7 +635,7 @@ module.exports = function createDutstarBackend(deps) {
     const stale=internationalCurrenciesCache?.value||null;
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),frankfurterTimeoutMs);
     try{
-      const response=await fetch(frankfurterBaseUrl+"/currencies",{headers:{Accept:"application/json"},signal:controller.signal});
+      const response=await fetch(frankfurterBaseUrl+"/currencies?scope=all",{headers:{Accept:"application/json"},signal:controller.signal});
       if(!response.ok)throw new Error("FRANKFURTER_CURRENCIES_HTTP_"+response.status);
       const data=await response.json();
       if(!Array.isArray(data)||!data.length)throw new Error("FRANKFURTER_CURRENCIES_INVALID");
@@ -654,8 +654,22 @@ module.exports = function createDutstarBackend(deps) {
     const base=clean(from,3).toUpperCase(),quote=clean(to,3).toUpperCase();
     if(!currencies.includes(base))throw new Error("Choose a supported origin wallet currency.");
     const supported=await getInternationalCurrencies();
-    if(!supported.some(item=>item.code===quote))throw new Error("Choose a destination currency supported by Frankfurter.");
-    return fetchFrankfurterRate(base,quote);
+    if(!supported.some(item=>item.code===quote))throw new Error("The selected destination currency is not currently covered by the exchange-rate catalogue.");
+    try{return await fetchFrankfurterRate(base,quote)}
+    catch(directError){
+      // Some providers publish a currency only against USD. Build a validated cross-rate
+      // from the two USD legs before treating the destination pair as unavailable.
+      if(base==="USD"||quote==="USD")throw directError;
+      try{
+        const [baseToUsd,usdToQuote]=await Promise.all([fetchFrankfurterRate(base,"USD"),fetchFrankfurterRate("USD",quote)]);
+        const rate=Number(baseToUsd.rate)*Number(usdToQuote.rate);
+        if(!Number.isFinite(rate)||rate<=0)throw new Error("FRANKFURTER_INVALID_CROSS_RATE");
+        return {rate,date:baseToUsd.date<usdToQuote.date?baseToUsd.date:usdToQuote.date,source:"Frankfurter USD cross-rate"};
+      }catch(crossError){
+        console.error("Frankfurter direct and USD cross-rate lookup failed:",directError.message,crossError.message);
+        throw crossError;
+      }
+    }
   }
   const modeFundingCapsCents={1:15000000,2:35000000,3:150000000};
   router.get("/vault/funding-quote",current,wrap(async(req,res)=>{
