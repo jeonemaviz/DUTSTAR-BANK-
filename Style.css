@@ -1008,3 +1008,24 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .public-nav nav a:hover{color:#b18a47}
 @media(max-width:800px){.public-nav{min-height:70px;padding:8px 18px;gap:10px}.public-brand{gap:8px}.public-brand img{width:43px;height:43px;flex-basis:43px}.public-wordmark-main{font-size:18px;letter-spacing:-.7px}.public-wordmark small{font-size:6px;letter-spacing:1.45px}.public-nav .nav-actions{margin-left:auto;flex-shrink:0}}
 @media(max-width:390px){.public-nav{padding-left:12px;padding-right:12px}.public-brand{gap:6px}.public-brand img{width:37px;height:37px;flex-basis:37px}.public-wordmark-main{font-size:15px;letter-spacing:-.55px;gap:4px}.public-wordmark small{font-size:5px;letter-spacing:1.1px;gap:4px}.public-nav .nav-actions{gap:4px}.public-nav .nav-actions .btn{padding:8px 9px;font-size:11px}}
+
+
+/* DUTSTAR dedicated wallet accounts and physical-card proportions */
+.wallet-card-account{font:700 9px ui-monospace,SFMono-Regular,Menlo,monospace;color:#f1dcae;letter-spacing:.04em;overflow-wrap:anywhere}
+.wallet-account-number{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.wallet-account-number>div{display:grid;gap:5px;min-width:0}
+.wallet-account-number small{font-size:9px;letter-spacing:.1em;color:var(--muted);font-weight:800}
+.wallet-account-number strong{font:800 18px ui-monospace,SFMono-Regular,Menlo,monospace;color:#17375d;letter-spacing:.04em;overflow-wrap:anywhere}
+.dutstar-master-card{width:min(100%,430px);height:auto;aspect-ratio:1.586/1;margin:8px auto;filter:drop-shadow(0 20px 24px #102b5033)}
+.dutstar-card-inner{transition:transform .75s cubic-bezier(.2,.75,.2,1)}
+.dutstar-card-face{padding:clamp(17px,4.5%,25px);border-radius:clamp(15px,4vw,22px);background:radial-gradient(ellipse at 82% 12%,#b9a06a66,transparent 33%),radial-gradient(circle at 5% 100%,#3b789255,transparent 38%),linear-gradient(128deg,#071b35 0%,#12385b 52%,#0b223e 100%);border:1px solid #d8c18b99;box-shadow:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #ffffff12}
+.dutstar-card-front:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 22px,#ffffff08 23px,#ffffff08 24px);pointer-events:none}
+.dutstar-card-brand{position:relative;font-size:clamp(15px,4vw,20px);letter-spacing:.13em;font-weight:900}
+.dutstar-card-brand small{font-size:8px;color:#e4c982;letter-spacing:.2em}
+.dutstar-card-chip{position:relative;width:43px;height:33px;border-radius:7px;border:1px solid #f9edc8;box-shadow:inset 0 0 0 1px #7d6a3e;background-image:linear-gradient(90deg,transparent 31%,#8d794d 32%,transparent 34%,transparent 66%,#8d794d 67%,transparent 69%),linear-gradient(0deg,transparent 31%,#8d794d 32%,transparent 34%,transparent 66%,#8d794d 67%,transparent 69%),linear-gradient(135deg,#f4e6bc,#b49a61)}
+.dutstar-card-contactless{position:absolute;left:clamp(70px,18%,90px);top:43%;font-size:20px;letter-spacing:-8px;transform:rotate(90deg);color:#e6d6ad;opacity:.9}
+.dutstar-card-number{position:relative;font:600 clamp(16px,4.3vw,23px) ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.09em;text-shadow:0 1px 2px #0008;white-space:nowrap}
+.dutstar-card-bottom{position:relative;gap:clamp(10px,3vw,20px)}
+.dutstar-card-bottom b{font-size:clamp(9px,2.5vw,11px);white-space:nowrap}
+.dutstar-card-currency{font-size:7px;letter-spacing:.13em}
+@media(max-width:700px){.dutstar-master-card{width:min(100%,390px);height:auto;aspect-ratio:1.586/1}.wallet-card-account{font-size:8px}.wallet-account-number strong{font-size:15px}}
