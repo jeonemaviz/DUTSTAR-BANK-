@@ -122,7 +122,9 @@ async function ensureLocalUser(authUser) {
   if (!email) throw new Error("Verified email address is required.");
   const role = roleFor(email);
   const metadata = authUser.user_metadata || {};
-  const username = String(metadata.username || "").trim().toLowerCase();
+  const usernameValue = String(metadata.username || "").trim().toLowerCase();
+  // Empty signup metadata must remain NULL; an empty string collides with the unique username index.
+  const username = usernameValue || null;
   const profile = { phone:String(metadata.phone_number||"").slice(0,30), country:String(metadata.country||"").slice(0,80), address:String(metadata.address_line||"").slice(0,160), dob:String(metadata.date_of_birth||"").slice(0,32) };
   let result = await query(
     "SELECT * FROM public.users WHERE auth_user_id=$1 OR lower(email)=$2 ORDER BY CASE WHEN auth_user_id=$1 THEN 0 ELSE 1 END LIMIT 1",
