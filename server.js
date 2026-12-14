@@ -183,7 +183,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   proxy: true,
-  cookie: { domain: ".dutstar.online", path: "/", httpOnly: true, sameSite: "none", secure: true, maxAge: 30 * 24 * 60 * 60 * 1000 }
+  cookie: { path: "/", httpOnly: true, sameSite: "none", secure: true, maxAge: 30 * 24 * 60 * 60 * 1000 }
 }));
 app.use((req, res, next) => {
   if (req.path === "/api/login" || req.path === "/api/register" || req.path === "/api/verify-otp" || req.path === "/api/me") {
