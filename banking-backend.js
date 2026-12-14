@@ -11,7 +11,7 @@ module.exports = function createDutstarBackend(deps) {
   const admin = deps.admin;
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
-  const internationalStatusSchemaReady = pool.query("ALTER TABLE public.international_transfer_requests ALTER COLUMN status SET DEFAULT 'completed'").then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_status_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD CONSTRAINT international_transfer_requests_status_check CHECK (status IN ('completed','pending_review','quoted','approved','rejected','cancelled'))")).then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_destination_currency_check")).catch(error => { console.error("International transfer schema update failed:", error.message); throw error; });
+  const internationalStatusSchemaReady = pool.query("ALTER TABLE public.international_transfer_requests ALTER COLUMN status SET DEFAULT 'completed'").then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_status_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD CONSTRAINT international_transfer_requests_status_check CHECK (status IN ('completed','pending_review','quoted','approved','rejected','cancelled'))")).then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_destination_currency_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_email text")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_notification_status text NOT NULL DEFAULT 'not_requested'")).catch(error => { console.error("International transfer schema update failed:", error.message); throw error; });
 
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],SYSTEM_LEDGER_UNAVAILABLE:[503,"The internal sandbox ledger is unavailable for this currency. No debit was posted."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
@@ -42,6 +42,7 @@ module.exports = function createDutstarBackend(deps) {
   };
   const txRow = "SELECT t.*,fu.name AS from_name,fu.email AS from_email,fu.account_no AS from_account_no,tu.name AS to_name,tu.email AS to_email,tu.account_no AS to_account_no FROM public.transactions t LEFT JOIN public.users fu ON fu.id=t.from_user_id LEFT JOIN public.users tu ON tu.id=t.to_user_id";
   const formatTx = row => Object.assign({}, row, { amount: money(row.amount_cents) });
+  const escapeHtml = value => String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 
   const ensureWalletAccountNumbers = async () => {
     await pool.query("ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS account_no text");
@@ -72,7 +73,7 @@ module.exports = function createDutstarBackend(deps) {
 
   router.put("/profile/username", current, wrap(async (req,res) => {
     const username=clean(req.body.username,24).toLowerCase();
-    if(!/^[a-z0-9_]{3,24}$/.test(username)) return fail(res,400,"Username must be 3–24 characters and use only letters, numbers and underscores.");
+    if(!/^[a-z0-9_]{6,12}$/.test(username)) return fail(res,400,"Username must be 6–12 characters and use only letters, numbers and underscores.");
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
     await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
     const existing=await pool.query("SELECT username FROM public.customer_profiles WHERE user_id=$1",[req.user.id]);
@@ -99,21 +100,13 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.put("/profile", current, wrap(async (req, res) => {
-    const name = clean(req.body.name, 80);
-    const fields = {
-      phone:clean(req.body.phone, 30), date_of_birth:req.body.dateOfBirth || null,
-      address_line:clean(req.body.addressLine, 160), city:clean(req.body.city, 80),
-      state:clean(req.body.state, 80), country:clean(req.body.country || "Nigeria", 80),
-      postal_code:clean(req.body.postalCode, 20), occupation:clean(req.body.occupation, 100)
-    };
-    if (name.length < 2) return fail(res, 400, "Enter a valid full name.");
-    if (fields.date_of_birth && !/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth)) return fail(res, 400, "Date of birth must use YYYY-MM-DD.");
-    await tx(async db => {
-      await db.query("UPDATE public.users SET name=$1 WHERE id=$2", [name, req.user.id]);
-      await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()", [req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
-      await audit(db, req.user.id, "CUSTOMER_PROFILE_UPDATED", "Customer updated own profile.");
+    const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country||"Nigeria",80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
+    if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
+    await tx(async db=>{
+      await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()",[req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
+      await audit(db,req.user.id,"CUSTOMER_PROFILE_UPDATED","Customer updated contact details; full name is administrator-managed.");
     });
-    res.json({ ok:true });
+    res.json({ok:true,message:"Profile details saved. Full name changes require administrator assistance."});
   }));
 
   router.post("/transfer", current, wrap(async (req, res) => {
@@ -292,6 +285,38 @@ module.exports = function createDutstarBackend(deps) {
       pool.query("SELECT mode,status,starts_at,expires_at,granted_by,grant_reason FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY created_at DESC LIMIT 5",[id])
     ]);
     res.json({user:user.rows[0],wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),transactions:transactions.rows.map(formatTx),restrictions:restrictions.rows,vaultModes:mode.rows});
+  }));
+
+  router.patch("/admin/users/:id/profile",current,admin,wrap(async(req,res)=>{
+    const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid customer ID.");
+    const name=clean(req.body.name,80),email=clean(req.body.email,254).toLowerCase();
+    const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country,80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
+    const username=clean(req.body.username,12).toLowerCase();
+    if(name.length<2||!/^.+@.+\\..+$/.test(email))return fail(res,400,"Enter a valid full name and email address.");
+    if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
+    if(username&&!/^[a-z0-9_]{6,12}$/.test(username))return fail(res,400,"Username must be 6–12 characters and use only letters, numbers and underscores.");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
+    await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
+    const target=(await pool.query("SELECT id,role,email,auth_user_id FROM public.users WHERE id=$1",[id])).rows[0];
+    if(!target)return fail(res,404,"Customer not found.");
+    if(target.role==="super_admin"&&req.user.role!=="super_admin")return fail(res,403,"Only the Super Admin can edit this protected account.");
+    const duplicateEmail=await pool.query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",[email,id]);
+    if(duplicateEmail.rowCount)return fail(res,409,"That email address is already assigned to another account.");
+    if(username){const duplicate=await pool.query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 AND user_id<>$2 LIMIT 1",[username,id]);if(duplicate.rowCount)return fail(res,409,"That username is already assigned to another account.");}
+    if(target.auth_user_id&&email!==String(target.email).toLowerCase()){
+      if(!deps.supabaseAdmin)return fail(res,503,"Email changes require the Supabase administrator connection. No profile changes were saved.");
+      const authUpdate=await deps.supabaseAdmin.auth.admin.updateUserById(target.auth_user_id,{email,email_confirm:true,user_metadata:{full_name:name}});
+      if(authUpdate.error)return fail(res,400,"Authentication email update failed: "+authUpdate.error.message);
+    }else if(target.auth_user_id&&deps.supabaseAdmin){
+      const metaUpdate=await deps.supabaseAdmin.auth.admin.updateUserById(target.auth_user_id,{user_metadata:{full_name:name}});
+      if(metaUpdate.error)return fail(res,400,"Authentication profile update failed: "+metaUpdate.error.message);
+    }
+    await tx(async db=>{
+      await db.query("UPDATE public.users SET name=$1,email=$2 WHERE id=$3",[name,email,id]);
+      await db.query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,public.customer_profiles.username),phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()",[id,username||null,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
+      await audit(db,req.user.id,"ADMIN_CUSTOMER_PROFILE_UPDATED","Administrator updated profile details for customer "+id+".");
+    });
+    res.json({ok:true,message:"Customer profile details updated."});
   }));
 
   router.patch("/admin/users/:id/status", current, admin, wrap(async (req,res) => {
@@ -603,6 +628,11 @@ module.exports = function createDutstarBackend(deps) {
     const r=await pool.query("SELECT mode,starts_at,expires_at,status FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY mode DESC,expires_at DESC LIMIT 1",[uid]);
     return r.rows[0]||null;
   }
+  router.get("/vault/mode-status",current,wrap(async(req,res)=>{
+    const mode=await activeVaultMode(req.user.id);
+    res.json({active:!!mode,mode:mode?Number(mode.mode):0,startsAt:mode?.starts_at||null,expiresAt:mode?.expires_at||null,recipientEmailEnabled:!!mode&&Number(mode.mode)>=3});
+  }));
+
 
   const fundingFxSchemaReady=pool.query("ALTER TABLE public.ledger_requests ADD COLUMN IF NOT EXISTS usd_equivalent_cents bigint, ADD COLUMN IF NOT EXISTS usd_fx_rate numeric(24,12), ADD COLUMN IF NOT EXISTS usd_fx_rate_date date").catch(error=>{console.error("Vault funding FX schema update failed:",error.message);throw error;});
   const frankfurterBaseUrl=(process.env.FRANKFURTER_API_BASE_URL||"https://api.frankfurter.dev/v2").trim().replace(/\/+$/,"");
@@ -923,7 +953,8 @@ module.exports = function createDutstarBackend(deps) {
 
 
   router.get("/international-transfers", current, wrap(async(req,res)=>{
-    const rows=await pool.query("SELECT reference,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,fee_cents,recipient_amount_cents,admin_note,created_at,updated_at FROM public.international_transfer_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[req.user.id]);
+    await internationalStatusSchemaReady;
+    const rows=await pool.query("SELECT reference,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,fee_cents,recipient_amount_cents,admin_note,recipient_email,recipient_notification_status,created_at,updated_at FROM public.international_transfer_requests WHERE user_id=$1 ORDER BY id DESC LIMIT 100",[req.user.id]);
     res.json(rows.rows.map(r=>({...r,source_amount:money(r.source_amount_cents),fee:r.fee_cents==null?null:money(r.fee_cents),recipient_amount:r.recipient_amount_cents==null?null:money(r.recipient_amount_cents)})));
   }));
   router.get("/international-transfers/currencies",current,wrap(async(req,res)=>{
@@ -947,6 +978,9 @@ module.exports = function createDutstarBackend(deps) {
     const name=clean(req.body.beneficiaryName,120),country=clean(req.body.country,80),bank=clean(req.body.bankName,120);
     const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
     const iban=clean(req.body.iban,34).replace(/\\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
+    const recipientEmail=String(req.body.recipientEmail||"").trim().toLowerCase();
+    if(recipientEmail&&Number(activeMode.mode)<3)return fail(res,403,"Recipient email notifications are restricted to active Vault Mode 3 or Mode 4.");
+    if(recipientEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientEmail))return fail(res,400,"Enter a valid recipient email address.");
     if(!currencies.includes(sc)||!validAmount(amount))return fail(res,400,"Choose a valid origin wallet currency and enter a valid transfer amount.");
     try{const supported=await getInternationalCurrencies();if(!supported.some(item=>item.code===dc))return fail(res,400,"Choose a destination currency supported by Frankfurter.");}
     catch(error){console.error("International currency list unavailable:",error.message);return fail(res,503,"The destination currency list is temporarily unavailable.");}
@@ -973,10 +1007,23 @@ module.exports = function createDutstarBackend(deps) {
       await addPosting(db,transaction.id,wallet.id,null,"debit",value);
       await addPosting(db,transaction.id,null,system.id,"credit",value);
       await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[transaction.id,req.user.id,"International transfer debit posted to DUTSTAR internal sandbox ledger. No external settlement."]);
-      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,recipient_amount_cents,admin_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'completed',$13,$14,$15)",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose,fx.rate,recipientAmountCents,"Completed in DUTSTAR internal sandbox: source wallet debited and transaction history recorded. FX rate date "+fx.date+". No external bank settlement."]);
+      await db.query("INSERT INTO public.international_transfer_requests(reference,user_id,source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,status,quoted_rate,recipient_amount_cents,admin_note,recipient_email,recipient_notification_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'completed',$13,$14,$15,$16,$17)",[ref,req.user.id,sc,value,dc,name,country,bank,account,swift,iban||null,purpose,fx.rate,recipientAmountCents,"Completed in DUTSTAR internal sandbox: source wallet debited and transaction history recorded. FX rate date "+fx.date+". No external bank settlement.",recipientEmail||null,recipientEmail?"pending":"not_requested"]);
       await audit(db,req.user.id,"INTERNATIONAL_TRANSFER_DEBITED","Request "+ref+": debited "+money(value)+" "+sc+"; recipient amount "+money(recipientAmountCents)+" "+dc+" at "+fx.rate+" ("+fx.source+", "+fx.date+"). Internal sandbox only; no external settlement.");
     });
-    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_sandbox",sourceCurrency:sc,sourceAmount:Number(amount),destinationCurrency:dc,recipientAmount:Number((recipientAmountCents/100).toFixed(2)),quotedRate:fx.rate,rateDate:fx.date,rateSource:fx.source,message:"International transfer completed in the DUTSTAR internal sandbox. Your source wallet was debited and the transaction was added to history. No external bank payment or settlement occurred."});
+    let notificationStatus=recipientEmail?"not_configured":"not_requested";
+    if(recipientEmail){
+      const apiKey=process.env.RESEND_API_KEY,from=process.env.RESEND_FROM_EMAIL;
+      if(apiKey&&from){
+        try{
+          const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[recipientEmail],subject:"DUTSTAR transfer notification · "+ref,html:"<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20364b'><h2>DUTSTAR BANK transfer notification</h2><p>A transfer instruction has been recorded for you by "+escapeHtml(req.user.name||"a DUTSTAR customer")+".</p><table cellpadding='8' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><td>Reference</td><td><b>"+escapeHtml(ref)+"</b></td></tr><tr><td>Recipient</td><td>"+escapeHtml(name)+"</td></tr><tr><td>Destination</td><td>"+escapeHtml(country)+"</td></tr><tr><td>Beneficiary bank</td><td>"+escapeHtml(bank)+"</td></tr><tr><td>Amount</td><td>"+escapeHtml(money(recipientAmountCents)+" "+dc)+"</td></tr><tr><td>Status</td><td>Recorded in DUTSTAR internal sandbox</td></tr></table><p style='background:#fff4df;padding:12px;font-size:13px'>This is an application notification only. DUTSTAR is an internal simulated ledger; this notice does not confirm receipt of funds or an external bank settlement.</p></div>"})});
+          if(!emailResponse.ok)throw new Error("Email provider returned HTTP "+emailResponse.status);
+          notificationStatus="sent";
+        }catch(emailError){console.error("International recipient notification failed:",emailError.message);notificationStatus="failed";}
+      }
+      await pool.query("UPDATE public.international_transfer_requests SET recipient_notification_status=$1,updated_at=now() WHERE reference=$2",[notificationStatus,ref]);
+    }
+    const notice=notificationStatus==="sent"?" Recipient notification email sent.":notificationStatus==="not_configured"?" Recipient email saved, but email delivery is not configured; set RESEND_API_KEY and RESEND_FROM_EMAIL in Railway.":notificationStatus==="failed"?" Recipient email saved, but delivery failed; check the email provider configuration and logs.":"";
+    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_sandbox",sourceCurrency:sc,sourceAmount:Number(amount),destinationCurrency:dc,recipientAmount:Number((recipientAmountCents/100).toFixed(2)),quotedRate:fx.rate,rateDate:fx.date,rateSource:fx.source,recipientEmail:recipientEmail||null,notificationStatus,message:"International transfer recorded in the DUTSTAR internal sandbox. Your source wallet was debited and transaction history updated. No external bank payment or settlement occurred."+notice});
   }));
   router.get("/admin/international-transfers",current,admin,wrap(async(req,res)=>{
     const rows=await pool.query("SELECT r.*,u.name AS customer_name,u.email AS customer_email FROM public.international_transfer_requests r JOIN public.users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 300");
