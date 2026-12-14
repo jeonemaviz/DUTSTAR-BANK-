@@ -101,7 +101,7 @@ module.exports = function createDutstarBackend(deps) {
 
   router.put("/profile", current, wrap(async (req, res) => {
     const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country||"Nigeria",80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
-    if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
+    if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
     await tx(async db=>{
       await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()",[req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
       await audit(db,req.user.id,"CUSTOMER_PROFILE_UPDATED","Customer updated contact details; full name is administrator-managed.");
@@ -293,7 +293,7 @@ module.exports = function createDutstarBackend(deps) {
     const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country,80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
     const username=clean(req.body.username,12).toLowerCase();
     if(name.length<2||!/^.+@.+\\..+$/.test(email))return fail(res,400,"Enter a valid full name and email address.");
-    if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
+    if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
     if(username&&!/^[a-z0-9_]{6,12}$/.test(username))return fail(res,400,"Username must be 6–12 characters and use only letters, numbers and underscores.");
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
     await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
@@ -303,6 +303,9 @@ module.exports = function createDutstarBackend(deps) {
     const duplicateEmail=await pool.query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",[email,id]);
     if(duplicateEmail.rowCount)return fail(res,409,"That email address is already assigned to another account.");
     if(username){const duplicate=await pool.query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 AND user_id<>$2 LIMIT 1",[username,id]);if(duplicate.rowCount)return fail(res,409,"That username is already assigned to another account.");}
+    if(target.auth_user_id&&!deps.supabaseAdmin&&(email!==String(target.email).toLowerCase()||name!==String((await pool.query("SELECT name FROM public.users WHERE id=$1",[id])).rows[0]?.name||""))){
+      return fail(res,503,"Name or email updates require the Supabase administrator connection. No profile changes were saved.");
+    }
     if(target.auth_user_id&&email!==String(target.email).toLowerCase()){
       if(!deps.supabaseAdmin)return fail(res,503,"Email changes require the Supabase administrator connection. No profile changes were saved.");
       const authUpdate=await deps.supabaseAdmin.auth.admin.updateUserById(target.auth_user_id,{email,email_confirm:true,user_metadata:{full_name:name}});
@@ -976,11 +979,11 @@ module.exports = function createDutstarBackend(deps) {
     if(!activeMode)return fail(res,403,"An active Vault Mode (Mode 1–4) is required for international transfers.");
     const sc=clean(req.body.sourceCurrency,3).toUpperCase(),dc=clean(req.body.destinationCurrency,3).toUpperCase(),amount=req.body.amount;
     const name=clean(req.body.beneficiaryName,120),country=clean(req.body.country,80),bank=clean(req.body.bankName,120);
-    const account=clean(req.body.accountNumber,34).replace(/\\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
-    const iban=clean(req.body.iban,34).replace(/\\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
+    const account=clean(req.body.accountNumber,34).replace(/\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
+    const iban=clean(req.body.iban,34).replace(/\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
     const recipientEmail=String(req.body.recipientEmail||"").trim().toLowerCase();
     if(recipientEmail&&Number(activeMode.mode)<3)return fail(res,403,"Recipient email notifications are restricted to active Vault Mode 3 or Mode 4.");
-    if(recipientEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientEmail))return fail(res,400,"Enter a valid recipient email address.");
+    if(recipientEmail&&!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(recipientEmail))return fail(res,400,"Enter a valid recipient email address.");
     if(!currencies.includes(sc)||!validAmount(amount))return fail(res,400,"Choose a valid origin wallet currency and enter a valid transfer amount.");
     try{const supported=await getInternationalCurrencies();if(!supported.some(item=>item.code===dc))return fail(res,400,"Choose a destination currency supported by Frankfurter.");}
     catch(error){console.error("International currency list unavailable:",error.message);return fail(res,503,"The destination currency list is temporarily unavailable.");}
