@@ -1114,3 +1114,25 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .settings-subhead p{font-size:13px;margin:0}
 .settings-back{white-space:nowrap;min-height:38px}
 @media(max-width:640px){.settings-list-card{padding:14px}.settings-list-row{gap:10px;padding:13px 0}.settings-list-icon{width:37px;height:37px;flex-basis:37px}.settings-subhead{gap:8px}.settings-subhead h2{font-size:18px}}
+
+/* DUTSTAR in-app notification centre */
+.notification-bell{position:relative;width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--line);border-radius:13px;background:var(--surface,#fff);color:var(--text);font-size:21px;cursor:pointer;flex:0 0 auto}
+.notification-badge{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#c33b43;color:#fff;font-size:10px;font-style:normal;font-weight:800;display:grid;place-items:center;border:2px solid var(--surface,#fff)}
+.notification-badge.hidden{display:none}
+.notification-panel{position:absolute;z-index:1000;right:0;top:calc(100% + 10px);width:min(390px,calc(100vw - 26px));max-height:min(620px,75vh);display:flex;flex-direction:column;background:var(--card,#fff);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 50px rgba(12,32,55,.22);overflow:hidden;color:var(--text)}
+.user-chip{position:relative}
+.notification-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px;border-bottom:1px solid var(--line)}
+.notification-panel-head>div{display:grid;gap:3px}.notification-panel-head small{font-size:11px;color:var(--muted)}
+.notification-panel-head .btn{font-size:11px;padding:8px 10px}
+.notification-list{overflow:auto;min-height:80px}
+.notification-item{width:100%;display:flex;gap:11px;text-align:left;padding:13px 15px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.notification-item.is-unread{background:rgba(30,91,150,.055)}
+.notification-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;margin-top:5px;background:#2879c7}
+.notification-item.is-read .notification-dot{background:transparent}
+.notification-item-copy{display:grid;gap:4px;min-width:0}.notification-item-copy b{font-size:13px}.notification-item-copy small{font-size:12px;line-height:1.45;color:var(--muted)}.notification-item-copy time{font-size:10px;color:var(--muted)}
+.notification-settings-link{padding:13px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--primary,#17416a);font-weight:800;cursor:pointer}
+.notification-preferences-card{max-width:760px}.notification-preference-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.notification-preference-row:first-child{padding-top:0}.notification-preference-row:last-child{border-bottom:0}
+.notification-preference-row>span{display:grid;gap:4px}.notification-preference-row b{font-size:14px}.notification-preference-row small{font-size:12px;color:var(--muted)}
+.notification-preference-row input{width:21px;height:21px;accent-color:var(--primary,#17416a);flex:0 0 auto}
+@media(max-width:640px){.notification-panel{right:-6px}.notification-bell{width:38px;height:38px}.user-chip{gap:6px}}
