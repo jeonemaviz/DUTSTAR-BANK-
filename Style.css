@@ -1261,3 +1261,46 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .vault-template-editor .vault-save-row{display:grid;grid-template-columns:1fr 1fr}
  .vault-template-editor .vault-save-row .btn{width:100%;padding:11px 8px;font-size:12px}
 }
+
+
+/* Private Vault wallet funding — compact mobile-first presentation */
+[data-vault-section="funding"]{display:flex;flex-direction:column;gap:14px}
+[data-vault-section="funding"] .vault-section-heading{align-items:flex-start;gap:10px;margin-bottom:0}
+[data-vault-section="funding"] .vault-section-heading h2{margin:3px 0 5px}
+[data-vault-section="funding"] .vault-section-heading p{margin:0;line-height:1.45;font-size:13px}
+.vault-funding-summary{display:block!important;margin:0!important}
+.vault-funding-allowance{padding:16px!important;border:1px solid #e4eaf0!important;border-radius:16px!important;background:#fff}
+.vault-funding-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.vault-funding-card-heading h3{margin:3px 0 0;font-size:17px;color:#20364b}
+.vault-funding-allowance .vault-mode-rules{margin:0;padding:0;background:transparent;border:0}
+.vault-funding-allowance .vault-mode-rules>b{display:block;margin-bottom:9px;font-size:12px;color:#66788a}
+.vault-funding-allowance .vault-mode-rules ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.vault-funding-allowance .vault-mode-rules li{margin:0;padding:10px 11px;border:1px solid #edf1f5;border-radius:11px;background:#f8fafc;font-size:11px;line-height:1.45;color:#536579}
+.vault-funding-allowance>.field-hint{display:block;margin:11px 0 0;font-size:11px;line-height:1.5}
+.vault-funding-form-card{padding:16px!important;border:1px solid #e4eaf0!important;border-radius:16px!important}
+.vault-funding-form-card .vault-funding-card-heading{align-items:flex-start}
+.vault-funding-form-card .vault-funding-card-heading h3{font-size:17px}
+.vault-funding-form-card .vault-funding-card-heading p{font-size:12px;line-height:1.45;margin:5px 0 0;color:#84909c}
+.vault-funding-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-bottom:11px}
+.vault-funding-form-card .field{min-width:0;margin:0 0 11px}
+.vault-funding-form-card .field label{display:block;margin-bottom:6px;font-size:12px;font-weight:700;color:#40546a}
+.vault-funding-form-card input,.vault-funding-form-card select,.vault-funding-form-card textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:45px;padding:11px 12px;border:1px solid #dfe6ed;border-radius:11px;background:#fbfcfe;font-size:14px}
+.vault-funding-form-card textarea{min-height:78px;resize:vertical}
+.vault-funding-form-card #submitVaultFunding{width:100%;min-height:48px;margin-top:5px;border-radius:12px;font-weight:750}
+.vault-funding-history-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 10px;padding-top:15px;border-top:1px solid #edf0f4}
+.vault-funding-history-heading h3{font-size:15px;margin:0;color:#263b50}
+.vault-funding-requests{min-width:0;overflow-x:auto}
+.vault-funding-requests .card,.vault-funding-requests article{border-radius:12px}
+@media(max-width:560px){
+ [data-vault-section="funding"]{gap:11px}
+ [data-vault-section="funding"] .vault-section-heading{flex-wrap:wrap}
+ .vault-funding-allowance,.vault-funding-form-card{padding:13px!important;border-radius:14px!important}
+ .vault-funding-allowance .vault-mode-rules ul{grid-template-columns:1fr 1fr;gap:6px}
+ .vault-funding-allowance .vault-mode-rules li{padding:9px;font-size:10.5px}
+ .vault-funding-form-grid{grid-template-columns:1fr 1fr;gap:8px}
+ .vault-funding-form-card .field{margin-bottom:9px}
+ .vault-funding-form-card input,.vault-funding-form-card select{min-height:43px;font-size:13px;padding:10px}
+ .vault-funding-form-card textarea{min-height:72px}
+ .vault-funding-card-heading{margin-bottom:10px}
+}
+@media(max-width:360px){.vault-funding-form-grid{grid-template-columns:1fr}.vault-funding-allowance .vault-mode-rules ul{grid-template-columns:1fr}}
