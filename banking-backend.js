@@ -131,6 +131,7 @@ module.exports = function createDutstarBackend(deps) {
     await tx(async db=>{
       await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()",[req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
       await audit(db,req.user.id,"CUSTOMER_PROFILE_UPDATED","Customer updated contact details; full name is administrator-managed.");
+      await db.query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Profile updated","Your customer profile details were successfully updated.","{}"]);
     });
     res.json({ok:true,message:"Profile details saved. Full name changes require administrator assistance."});
   }));
