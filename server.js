@@ -484,8 +484,49 @@ app.get("/api/vault", current, async (req, res, next) => {
     res.json({ wallets, accountNo: req.user.account_no, security: { passwordChangeAvailable: true, transactionPinConfigured: false, transferLimit: "Not configured" }, note: "Vault settings are customer-controlled. Sensitive credentials are never shown to administrators." });
   } catch (error) { next(error); }
 });
-app.post("/api/security/send-code", current, async (req,res) => { try { const result=await req.supabaseUser.auth.reauthenticate(); if(result.error)return res.status(400).json({error:result.error.message}); res.json({ok:true,message:"A verification code was sent to your account email."}); } catch(error){res.status(400).json({error:error.message||"Could not send verification code."});} });
-app.post("/api/security/change", current, async (req,res) => { const type=String(req.body.type||""); const token=String(req.body.token||"").trim(); const currentPassword=String(req.body.currentPassword||""); const pin=String(req.body.pin||""); const newPassword=String(req.body.newPassword||""); if(!/^\d{6}$/.test(token))return res.status(400).json({error:"Enter the six-digit email verification code."}); if(type==="pin"&&!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."}); if(type==="password"&&(newPassword.length<8||newPassword.length>72))return res.status(400).json({error:"New password must contain 8–72 characters."}); if(type==="password"&&(!currentPassword||currentPassword.length>72))return res.status(400).json({error:"Enter your current account password to verify this change."}); if(!["pin","password"].includes(type))return res.status(400).json({error:"Invalid security update."}); if(type==="pin"&&(!currentPassword||currentPassword.length>72))return res.status(400).json({error:"Enter your current account password to verify this PIN change."}); try { const result=await req.supabaseUser.auth.updateUser({password:type==="password"?newPassword:currentPassword,current_password:currentPassword,nonce:token}); if(result.error)return res.status(400).json({error:result.error.message}); if(type==="pin"){const hash=await bcrypt.hash(pin,12); await query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]); await audit(req.user.id,"TRANSACTION_PIN_UPDATED","Customer verified email and updated transaction PIN.");}else{await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password.");} res.json({ok:true}); } catch(error){res.status(400).json({error:error.message||"Security update failed."});} });
+app.post("/api/security/send-code", current, async (req,res) => {
+ const type=String(req.body.type||"");
+ if(!["pin","password"].includes(type))return res.status(400).json({error:"Choose a valid security setting."});
+ try{
+  if(type==="pin"){
+   const currentPin=String(req.body.currentPin||"").trim(),newPin=String(req.body.newPin||"").trim();
+   if(!/^\\d{4}$/.test(newPin))return res.status(400).json({error:"New transaction PIN must contain exactly four digits."});
+   const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+   if(stored?.transaction_pin_hash){if(!/^\\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
+   else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
+  }
+  const result=await req.supabaseUser.auth.reauthenticate();
+  if(result.error)return res.status(400).json({error:result.error.message});
+  res.json({ok:true,message:"A six-digit verification code was sent to your account email."});
+ }catch(error){res.status(400).json({error:error.message||"Could not send verification code."});}
+});
+app.post("/api/security/change", current, async (req,res) => {
+ const type=String(req.body.type||""),token=String(req.body.token||"").trim();
+ const currentPassword=String(req.body.currentPassword||""),currentPin=String(req.body.currentPin||"").trim();
+ const pin=String(req.body.pin||"").trim(),newPassword=String(req.body.newPassword||"");
+ if(!/^\\d{6}$/.test(token))return res.status(400).json({error:"Enter the six-digit email verification code."});
+ if(!["pin","password"].includes(type))return res.status(400).json({error:"Invalid security update."});
+ if(type==="pin"&&!/^\\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
+ if(type==="password"&&(newPassword.length<8||newPassword.length>72))return res.status(400).json({error:"New password must contain 8–72 characters."});
+ try{
+  if(type==="pin"){
+   const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+   if(stored?.transaction_pin_hash){if(!/^\\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
+   else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
+   const verified=await req.supabaseUser.auth.updateUser({data:{transaction_pin_updated_at:new Date().toISOString()},nonce:token});
+   if(verified.error)return res.status(400).json({error:verified.error.message});
+   const hash=await bcrypt.hash(pin,12);
+   await query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
+   await audit(req.user.id,"TRANSACTION_PIN_UPDATED","Customer verified email and updated transaction PIN.");
+  }else{
+   if(!currentPassword||currentPassword.length>72)return res.status(400).json({error:"Enter your current account password."});
+   const result=await req.supabaseUser.auth.updateUser({password:newPassword,current_password:currentPassword,nonce:token});
+   if(result.error)return res.status(400).json({error:result.error.message});
+   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password.");
+  }
+  res.json({ok:true,message:type==="pin"?"Transaction PIN updated successfully.":"Account password updated successfully."});
+ }catch(error){res.status(400).json({error:error.message||"Security update failed."});}
+});
 app.post("/api/change-password", current, async (req,res) => res.status(410).json({error:"Use the email-verified security settings flow to change your password."}));
 
 app.get("/api/admin/overview", current, admin, async (req, res, next) => {
