@@ -65,6 +65,32 @@ module.exports = function createDutstarBackend(deps) {
     });
   }));
 
+  router.get("/notifications", current, wrap(async (req,res) => {
+    const [items,unread,prefs] = await Promise.all([
+      pool.query("SELECT id,category,title,body,data,read_at,created_at FROM public.user_notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",[req.user.id]),
+      pool.query("SELECT count(*)::int AS count FROM public.user_notifications WHERE user_id=$1 AND read_at IS NULL",[req.user.id]),
+      pool.query("SELECT preferences FROM public.user_notification_preferences WHERE user_id=$1",[req.user.id])
+    ]);
+    res.json({notifications:items.rows,unreadCount:unread.rows[0]?.count||0,preferences:prefs.rows[0]?.preferences||{transactions:true,wallets:true,security:true,account:true,announcements:true}});
+  }));
+  router.put("/notifications/preferences", current, wrap(async(req,res)=>{
+    const allowed=["transactions","wallets","security","account","announcements"], input=req.body.preferences||{};
+    const preferences={};
+    for(const key of allowed) preferences[key]=typeof input[key]==="boolean"?input[key]:true;
+    await pool.query("INSERT INTO public.user_notification_preferences(user_id,preferences,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(user_id) DO UPDATE SET preferences=EXCLUDED.preferences,updated_at=now()",[req.user.id,JSON.stringify(preferences)]);
+    res.json({ok:true,preferences});
+  }));
+  router.post("/notifications/read-all", current, wrap(async(req,res)=>{
+    await pool.query("UPDATE public.user_notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL",[req.user.id]);
+    res.json({ok:true});
+  }));
+  router.post("/notifications/:id/read", current, wrap(async(req,res)=>{
+    const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid notification.");
+    await pool.query("UPDATE public.user_notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND user_id=$2",[id,req.user.id]);
+    res.json({ok:true});
+  }));
+
   router.get("/profile", current, wrap(async (req, res) => {
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
     const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.username,p.profile_photo_data FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
