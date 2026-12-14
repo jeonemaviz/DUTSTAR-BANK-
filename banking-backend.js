@@ -221,15 +221,7 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true});
   }));
 
-  router.put("/vault/transaction-pin", current, wrap(async (req,res) => {
-    if (!req.session.vaultUnlockedAt || (Date.now()-req.session.vaultUnlockedAt>10*60*1000 && !(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil))) return fail(res,423,"Unlock your Private Vault before changing the transaction PIN.");
-    const pin = String(req.body.pin || "");
-    if (!/^[0-9]{4}$/.test(pin)) return fail(res,400,"Transaction PIN must contain exactly four digits.");
-    const hash = await bcrypt.hash(pin,12);
-    await pool.query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
-    await audit(pool,req.user.id,"TRANSACTION_PIN_UPDATED","Customer updated transaction PIN.");
-    res.json({ok:true});
-  }));
+  router.put("/vault/transaction-pin", current, wrap(async (req,res) => fail(res,410,"Use the email-verified security settings flow to change your transaction PIN.")));
 
   router.get("/wallets", current, wrap(async (req,res) => {
     const r = await pool.query("SELECT id,currency,balance_cents,status,daily_limit_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]);
@@ -295,6 +287,7 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true});
   }));
 
+  router.delete("/admin/users/:id", current, superAdmin, wrap(async (req,res) => { const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid customer ID."); const target=(await pool.query("SELECT id,role,auth_user_id,email FROM public.users WHERE id=$1",[id])).rows[0]; if(!target||target.role!=="customer")return fail(res,404,"Customer account not found or protected."); if(Number(target.id)===Number(req.user.id))return fail(res,400,"You cannot delete your own account."); if(!target.auth_user_id)return fail(res,409,"This customer has no linked authentication identity; deletion requires administrator review."); if(!deps.supabaseAdmin)return fail(res,503,"Permanent account deletion is unavailable until the Supabase service-role connection is configured."); const removed=await deps.supabaseAdmin.auth.admin.deleteUser(target.auth_user_id); if(removed.error)return fail(res,400,removed.error.message); await pool.query("DELETE FROM public.users WHERE id=$1",[id]); await audit(pool,req.user.id,"CUSTOMER_ACCOUNT_DELETED","Permanently deleted customer "+id+" ("+target.email+")."); res.json({ok:true,message:"Customer account permanently deleted."}); }));
   router.post("/admin/users/:id/funding", current, admin, wrap(async (req,res) => {
     const userId=Number(req.params.id), walletId=Number(req.body.walletId), accountNo=clean(req.body.accountNo,24).toUpperCase(), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
     if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!/^DS[0-9]{10}$/.test(accountNo)||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
