@@ -13,7 +13,7 @@ module.exports = function createDutstarBackend(deps) {
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
   const internationalStatusSchemaReady = pool.query("ALTER TABLE public.international_transfer_requests ALTER COLUMN status SET DEFAULT 'completed'").then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_status_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD CONSTRAINT international_transfer_requests_status_check CHECK (status IN ('completed','pending_review','quoted','approved','rejected','cancelled'))")).then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_destination_currency_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_email text")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_notification_status text NOT NULL DEFAULT 'not_requested'")).catch(error => { console.error("International transfer schema update failed:", error.message); throw error; });
 
-  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],SYSTEM_LEDGER_UNAVAILABLE:[503,"The internal sandbox ledger is unavailable for this currency. No debit was posted."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],SYSTEM_LEDGER_UNAVAILABLE:[503,"The internal sandbox ledger is unavailable for this currency. No debit was posted."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], RECIPIENT_EMAIL_MODE_REQUIRED:[403,"Recipient email notifications require an active Vault Mode 3 or Mode 4."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
   const toCents = value => Math.round(Number(value) * 100);
   const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
@@ -633,7 +633,7 @@ module.exports = function createDutstarBackend(deps) {
   }
   router.get("/vault/mode-status",current,wrap(async(req,res)=>{
     const mode=await activeVaultMode(req.user.id);
-    res.json({active:!!mode,mode:mode?Number(mode.mode):0,startsAt:mode?.starts_at||null,expiresAt:mode?.expires_at||null,recipientEmailEnabled:!!mode&&Number(mode.mode)>=3});
+    res.json({active:!!mode,mode:mode?Number(mode.mode):0,startsAt:mode?.starts_at||null,expiresAt:mode?.expires_at||null,recipientEmailEnabled:!!mode&&[3,4].includes(Number(mode.mode))});
   }));
 
 
@@ -982,7 +982,7 @@ module.exports = function createDutstarBackend(deps) {
     const account=clean(req.body.accountNumber,34).replace(/\s/g,""),swift=clean(req.body.swiftBic,11).toUpperCase();
     const iban=clean(req.body.iban,34).replace(/\s/g,"").toUpperCase(),purpose=clean(req.body.purpose,160);
     const recipientEmail=String(req.body.recipientEmail||"").trim().toLowerCase();
-    if(recipientEmail&&Number(activeMode.mode)<3)return fail(res,403,"Recipient email notifications are restricted to active Vault Mode 3 or Mode 4.");
+    if(recipientEmail&&![3,4].includes(Number(activeMode.mode)))return fail(res,403,"Recipient email notifications are restricted to active Vault Mode 3 or Mode 4.");
     if(recipientEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail))return fail(res,400,"Enter a valid recipient email address.");
     if(!currencies.includes(sc)||!validAmount(amount))return fail(res,400,"Choose a valid origin wallet currency and enter a valid transfer amount.");
     try{const supported=await getInternationalCurrencies();if(!supported.some(item=>item.code===dc))return fail(res,400,"Choose a destination currency supported by Frankfurter.");}
@@ -991,6 +991,10 @@ module.exports = function createDutstarBackend(deps) {
     let fx;try{fx=await internationalFxRate(sc,dc)}catch(error){console.error("International transfer FX calculation failed:",error.message);return fail(res,503,"The exchange-rate service is unavailable. The transfer record was not created.");}
     const value=toCents(amount),recipientAmountCents=toCents(Number((Number(amount)*fx.rate).toFixed(2))),ref=reference();
     await tx(async db=>{
+      if(recipientEmail){
+        const freshMode=(await db.query("SELECT mode FROM public.vault_mode_subscriptions WHERE user_id=$1 AND status='active' AND starts_at<=now() AND expires_at>now() ORDER BY mode DESC,expires_at DESC LIMIT 1 FOR SHARE",[req.user.id])).rows[0];
+        if(!freshMode||![3,4].includes(Number(freshMode.mode)))throw new Error("RECIPIENT_EMAIL_MODE_REQUIRED");
+      }
       if(await activeRestriction(db,req.user.id,"transfers"))throw new Error("TRANSFER_RESTRICTED");
       const wallet=await getWallet(db,req.user.id,sc,true);
       if(!wallet||wallet.status!=="active"||!wallet.transfer_enabled)throw new Error("SOURCE_WALLET_DISABLED");
