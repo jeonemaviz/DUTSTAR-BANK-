@@ -390,16 +390,19 @@ app.post("/api/login", async (req, res) => {
   if (!authReady(res)) return;
   const identifier = String(req.body.identifier || req.body.email || "").trim();
   const password = String(req.body.password || "");
-  if (!identifier || identifier.length > 254 || !password || password.length > 72) return res.status(400).json({ error: "Enter your email address or username and password." });
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+  const isUsername = /^[a-z0-9_]{3,24}$/i.test(identifier);
+  if ((!isEmail && !isUsername) || !password || password.length > 72) {
+    return res.status(400).json({ error: "Enter a valid email address or username and your password." });
+  }
   try {
-    // Apply the username schema migration before either email or username sign-in.
+    // Ensure the username field exists before resolving a username to its account email.
     await ensureCustomerProfileUsername();
     let email = identifier.toLowerCase();
-    if (!/^.+@.+\..+$/.test(email)) {
+    if (!isEmail) {
       const username = identifier.toLowerCase();
-      if (!/^[a-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Enter a valid email address or username." });
       const found = await query("SELECT u.email FROM public.customer_profiles cp JOIN public.users u ON u.id=cp.user_id WHERE lower(cp.username)=$1 LIMIT 1", [username]);
-      if (!found.rows[0]) return res.status(401).json({ error: "Username or password is incorrect." });
+      if (!found.rows[0]) return res.status(401).json({ error: "Email/username or password is incorrect." });
       email = found.rows[0].email;
     }
     const result = await supabase.auth.signInWithPassword({ email, password });
