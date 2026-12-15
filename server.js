@@ -464,6 +464,73 @@ function normalizeCustomerPreferences(raw={}) {
   p.baseCurrency=["USD","EUR","GBP"].includes(input.baseCurrency)?input.baseCurrency:"USD";
   return p;
 }
+
+let profilePhotoSchemaReady;
+async function ensureProfilePhotoSchema(){
+ if(!profilePhotoSchemaReady){
+  profilePhotoSchemaReady=(async()=>{
+   await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_path text");
+   await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_url text");
+   await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text NOT NULL DEFAULT 'default'");
+  })().catch(error=>{profilePhotoSchemaReady=null;throw error});
+ }
+ return profilePhotoSchemaReady;
+}
+let profilePhotoBucketReady;
+async function ensureProfilePhotoBucket(){
+ if(!supabaseAdmin)throw new Error("Profile photo storage is not configured.");
+ if(!profilePhotoBucketReady){
+  profilePhotoBucketReady=(async()=>{
+   const bucket="dutstar-profile-photos";
+   const {data,error}=await supabaseAdmin.storage.getBucket(bucket);
+   if(!data){
+    const created=await supabaseAdmin.storage.createBucket(bucket,{public:true,fileSizeLimit:1048576,allowedMimeTypes:["image/jpeg","image/png","image/webp"]});
+    if(created.error && !/already exists/i.test(created.error.message||""))throw created.error;
+   }
+  })().catch(error=>{profilePhotoBucketReady=null;throw error});
+ }
+ return profilePhotoBucketReady;
+}
+app.get("/api/profile",current,async(req,res,next)=>{
+ try{
+  await ensureProfilePhotoSchema();
+  const result=await query("SELECT u.name,u.email,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
+  const p=result.rows[0]||{};
+  res.setHeader("Cache-Control","private, no-store");
+  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:p.username||"",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
+ }catch(error){next(error)}
+});
+app.put("/api/profile/avatar",current,async(req,res,next)=>{
+ try{
+  await ensureProfilePhotoSchema();
+  const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon"]);
+  const avatar=String(req.body?.avatar||"default");
+  if(!allowed.has(avatar))return res.status(400).json({error:"Choose a valid profile avatar."});
+  await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,updated_at=now()",[req.user.id,avatar]);
+  res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
+ }catch(error){next(error)}
+});
+app.put("/api/profile/photo",current,async(req,res,next)=>{
+ try{
+  await ensureProfilePhotoSchema();await ensureProfilePhotoBucket();
+  const data=String(req.body?.photo||"");
+  const match=data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/);
+  if(!match)return res.status(400).json({error:"Upload a valid JPG, PNG or WebP image."});
+  const mime=match[1],buffer=Buffer.from(match[2],"base64");
+  if(!buffer.length||buffer.length>1048576)return res.status(413).json({error:"Profile photos must be smaller than 1 MB."});
+  const ext=mime==="image/jpeg"?"jpg":mime.split("/")[1];
+  const objectPath=req.user.id+"/"+crypto.randomUUID()+"."+ext,bucket="dutstar-profile-photos";
+  const uploaded=await supabaseAdmin.storage.from(bucket).upload(objectPath,buffer,{contentType:mime,cacheControl:"31536000",upsert:false});
+  if(uploaded.error)throw uploaded.error;
+  const publicUrl=supabaseAdmin.storage.from(bucket).getPublicUrl(objectPath).data.publicUrl;
+  const previous=await query("SELECT profile_photo_path FROM public.customer_profiles WHERE user_id=$1",[req.user.id]);
+  await query("INSERT INTO public.customer_profiles(user_id,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,$2,$3,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=EXCLUDED.profile_photo_url,updated_at=now()",[req.user.id,objectPath,publicUrl]);
+  const oldPath=previous.rows[0]?.profile_photo_path;
+  if(oldPath){const removed=await supabaseAdmin.storage.from(bucket).remove([oldPath]);if(removed.error)console.warn("Old profile photo cleanup failed:",removed.error.message)}
+  res.setHeader("Cache-Control","private, no-store");
+  res.json({ok:true,profile_photo_data:publicUrl,profile_avatar_key:"default"});
+ }catch(error){next(error)}
+});
 app.get("/api/preferences", current, async (req,res,next) => {
   try {
     const result=await query("SELECT preferences,updated_at FROM public.customer_preferences WHERE user_id=$1",[req.user.id]);
