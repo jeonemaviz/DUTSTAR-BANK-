@@ -1583,6 +1583,14 @@ body :is(.muted,.stat-label,.field-hint,.settings-list-copy small){font-size:var
 
 /* Customer-controlled layout and accessibility */
 html{zoom:var(--dutstar-zoom,100%)}
+/* Apply the saved layout system to customer-facing pages, not only the dashboard cards. */
+.content .card,.content .settings-card,.content .settings-list-card,.content .dash-actions-card,.content .dash-activity-card,.content .transfer-card,.content .transfer-summary,.content .transfer-review,.content .transfer-success,.content .bill-payment-form,.content .finance-feature-card,.content .wallets-info-panel,.content .wallets-footnote,.content .wallet-detail-balance,.content .bill-category-card{border-width:var(--dutstar-borderWidth,1px);border-radius:var(--dutstar-radius,14px)}
+.content .card,.content .settings-card,.content .settings-list-card,.content .dash-actions-card,.content .dash-activity-card,.content .transfer-card,.content .transfer-summary,.content .transfer-review,.content .bill-payment-form,.content .finance-feature-card,.content .wallets-info-panel{padding:var(--dutstar-padding,12px)}
+.content .settings-grid,.content .dash-action-grid,.content .transfer-layout,.content .form-grid,.content .bill-category-grid{gap:var(--dutstar-margin,12px)}
+.content .field{margin-block:var(--dutstar-margin,12px)}
+.content .field input:not([type=checkbox]):not([type=radio]):not([type=range]),.content .field select,.content .field textarea{border-radius:var(--dutstar-radius,10px)}
+.content .btn,.content button.btn{border-radius:var(--dutstar-radius,10px)}
+.content .dash-action-tile,.content .wallet-overview-card,.content .dutstar-master-card{padding:var(--dutstar-padding,12px);border-radius:var(--dutstar-radius,14px)}
 .card,.settings-card,.settings-list-card,.dash-actions-card,.dash-activity-card{border-width:var(--dutstar-borderWidth,1px);border-radius:var(--dutstar-radius,14px)}
 .dash-action-grid{grid-template-columns:repeat(var(--dutstar-quickColumns,2),minmax(0,1fr));gap:var(--dutstar-margin,12px)}
 .dash-action-tile,.wallet-overview-card,.dutstar-master-card{padding:var(--dutstar-padding,12px);border-radius:var(--dutstar-radius,14px)}
