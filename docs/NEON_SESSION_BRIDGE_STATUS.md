@@ -56,3 +56,28 @@ Do not point Railway at Neon or remove the current Supabase environment variable
 - The store keeps only signup profile metadata (such as name, username and contact fields); it never stores passwords, OTPs, authentication cookies, tokens, or credential hashes. Pending entries expire after five minutes by default and can be consumed once after successful verification.
 - Added `test/neon-signup-store.test.js` for metadata storage, email normalization, one-time consumption, and validation. These tests have been authored but have not yet been executed in the repository runtime.
 - This module is not yet connected to the Express routes. The current signup/login/session routes remain Supabase-specific. The next integration step must use the store and session manager together, then add route-level tests for signup, OTP verification, login, `/api/me`, and logout before enabling `AUTH_PROVIDER=neon`.
+
+
+## Express auth-provider integration added (migration branch only)
+
+- Added an explicit `AUTH_PROVIDER` switch. It defaults to `supabase`; Neon is selected only when `AUTH_PROVIDER=neon`.
+- In Neon mode, the app requires an explicit `DATABASE_URL` for the Neon branch and does not fall back to `SUPABASE_DATABASE_URL`. The Supabase client and service-role client are not initialized in Neon mode, even if old Supabase variables remain configured.
+- Routed customer signup, email verification, resend-code, email/username login, logout, and current-session middleware through the Neon adapter/session manager when Neon mode is selected.
+- Persisted the Neon upstream cookie inside the existing server-side Express session. Signup profile metadata is stored in the allowlisted, five-minute DUTSTAR signup-intent table and merged into local customer provisioning only after email verification.
+- Updated the signup OTP UI/backend validation to accept 6–8 numeric digits, rather than hard-coding the previous Supabase eight-digit format.
+- Preserved existing local customer IDs and profile fields when Neon session refreshes do not return optional profile metadata.
+- Added a `npm test` script, syntax-check tests for the server/frontend/backend entrypoints, and a GitHub Actions workflow for this migration branch.
+
+## Explicitly unavailable in Neon mode at this stage
+
+- Password changes and transaction-PIN changes are guarded and return a clear 503 response. Their OTP/reset implementation must be completed and tested before enabling those settings.
+- Admin-created authentication identities and admin email changes/deletion remain unavailable because Supabase service-role admin APIs are deliberately disabled in Neon mode.
+- Supabase Storage profile-photo upload is unavailable in Neon mode; avatar selection and profile data stored in PostgreSQL remain available.
+- Existing Supabase password hashes and Supabase sessions are not migrated. Customers need a secure password reset/re-enrolment in Neon Auth.
+- These route changes have not been deployed to Railway and have not been exercised against the live Neon Auth branch. Mock tests and syntax checks are present, but this response did not receive a completed GitHub Actions run.
+
+## Preview cutover requirements
+
+Only the separate migration branch and a separate Railway preview deployment may be used for validation. Before starting that deployment, configure its own Neon-branch `DATABASE_URL`, `AUTH_PROVIDER=neon`, `NEON_AUTH_BASE_URL`, and matching `NEON_AUTH_ORIGIN`; keep production and the current Supabase-backed preview variables unchanged. Confirm the Neon branch contains the complete DUTSTAR schema and required records before using it. Do not enable Neon mode against the existing Supabase database.
+
+Before a wider cutover, add and pass integration tests for actual Neon signup/OTP/login/session/logout, verify email delivery and cookie behavior, and complete password/PIN changes, admin identity lifecycle, profile-photo storage, and account-data reconciliation.
