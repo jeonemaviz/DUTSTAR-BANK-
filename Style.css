@@ -1629,3 +1629,100 @@ html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-mo
 .accessibility-card{display:grid;align-content:start;gap:8px}
 .accessibility-card .field{margin:4px 0 10px}
 .accessibility-card .notification-preference-row{min-height:54px}
+
+/* DUTSTAR compact, consistent workspace and form system */
+:root{--ui-space:12px;--ui-radius:12px;--ui-control-h:42px}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{font-size:14px;-webkit-font-smoothing:antialiased}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+:where(.card,.settings-card,.settings-list-card,.notification-preferences-card){border-radius:var(--ui-radius);padding:clamp(13px,1.5vw,18px)}
+:where(.card,.settings-card,.settings-list-card) h3{margin-bottom:11px}
+.content{padding:clamp(16px,2.2vw,26px);max-width:1360px}
+.welcome{margin-bottom:17px}
+.welcome h1{font-size:clamp(21px,2.5vw,25px)}
+.grid{gap:12px}
+.grid.cards,.wallet-grid{gap:11px}
+.wallet-grid{margin:14px 0}
+.wallet{border-radius:12px;padding:15px}
+.wallet strong{font-size:clamp(18px,2vw,22px);margin:9px 0 3px}
+.field{gap:6px;margin:12px 0}
+.field label{font-size:12px}
+.field input,.field select,.field textarea,.auth-box input,.auth-box select,.auth-box textarea{min-height:var(--ui-control-h);padding:10px 12px;border-radius:9px;font-size:14px}
+.field textarea{min-height:90px}
+.btn{min-height:40px;padding:10px 14px;border-radius:9px;font-size:13px}
+.actions{gap:8px}
+.form-grid{gap:0 12px}
+.notice{padding:11px 12px;margin:10px 0}
+.table-wrap{border:1px solid var(--line);border-radius:10px;background:#fff}
+th,td{padding:10px 9px}
+th{font-size:10px}
+td{font-size:12px}
+.settings-list-card{margin-bottom:12px}
+.settings-list-row{min-height:58px;padding:10px 11px}
+.settings-list-copy small{line-height:1.4}
+.settings-grid{gap:12px}
+.settings-card .field{margin:10px 0}
+.auth-box{padding:30px 0}
+.auth-box h2{font-size:27px}
+.auth-box .field{margin:13px 0}
+.auth-box .btn.block{margin-top:8px}
+.sidebar{padding:20px 13px;gap:18px}
+.nav{gap:4px}
+.nav button{padding:10px 11px;font-size:13px}
+.topbar{height:66px;padding:0 clamp(14px,2.2vw,26px)}
+.topbar h2{font-size:18px}
+.public-nav{position:relative;z-index:20}
+.public-brand{display:flex;align-items:center;gap:9px}
+.public-brand img{width:34px;height:34px;object-fit:contain}
+.public-wordmark{display:grid;gap:1px}
+.public-wordmark-main{font-size:18px;line-height:1.1}
+.public-brand .public-wordmark b{font-size:11px}
+.public-brand small{font:700 8px 'DM Sans',sans-serif;letter-spacing:1.5px;color:#8290a0}
+.public-nav nav a{transition:color .16s ease}
+.public-nav nav a:hover{color:#173e66}
+.public-menu-toggle{display:none;border:1px solid #e1e7ee;background:#fff;color:#173653;border-radius:9px;min-width:40px;height:40px;font-size:20px;line-height:1}
+.public-site :focus-visible{outline:3px solid #d6b66e;outline-offset:3px}
+.public-site .hero{padding-top:clamp(42px,6vw,72px);padding-bottom:clamp(48px,7vw,80px)}
+.public-site .hero h1{font-size:clamp(38px,5vw,64px)}
+.public-site .hero-lead{max-width:510px}
+.public-site .feature-band>div{padding:5px 8px}
+.public-site .steps>div{padding:21px}
+@media(max-width:800px){
+ .public-nav{height:66px;padding:0 16px;gap:8px}
+ .public-menu-toggle{display:inline-grid;place-items:center;order:-1}
+ .public-nav nav{display:none;position:absolute;top:calc(100% + 7px);left:12px;right:12px;padding:9px;background:#fff;border:1px solid #e5eaf0;border-radius:12px;box-shadow:0 14px 35px #102b5020;gap:0;z-index:30}
+ .public-nav nav.is-open{display:grid}
+ .public-nav nav a{padding:13px 12px;border-radius:8px;font-size:13px}
+ .public-nav nav a+a{border-top:1px solid #f0f2f5}
+ .nav-actions{margin-left:auto;gap:5px;align-items:center}
+ .nav-actions .btn{min-height:38px;padding:9px 10px;font-size:11px}
+ .public-brand img{width:30px;height:30px}
+ .public-wordmark-main{font-size:16px}
+ .public-brand small{font-size:7px}
+ .public-site .hero{padding:40px 18px 48px;grid-template-columns:minmax(0,1fr);gap:0}
+ .public-site .hero h1{font-size:clamp(36px,8vw,48px);line-height:1.08}
+ .public-site .hero-visual{min-height:280px}
+ .public-site .hero-actions .btn{flex:1 1 170px}
+ .feature-band{gap:12px}
+ .content{padding:16px 13px}
+ .topbar{padding:0 12px}
+ .card{padding:13px}
+ .settings-list-row{min-height:56px}
+ .table-wrap{max-width:100%}
+}
+@media(max-width:420px){
+ .public-nav{padding:0 10px}
+ .public-brand{gap:6px}
+ .public-wordmark-main{font-size:14px}
+ .public-brand small{letter-spacing:1px;font-size:6px}
+ .nav-actions .btn{padding:8px;font-size:10px}
+ .public-menu-toggle{min-width:36px;height:36px}
+ .public-site .hero{padding-left:15px;padding-right:15px}
+ .public-site .hero h1{font-size:35px}
+ .feature-band{padding-left:14px;padding-right:14px}
+ .grid.cards,.wallet-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dash-stat-grid{gap:7px}
+ .dash-stat{padding:10px}
+ .form-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
