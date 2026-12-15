@@ -258,7 +258,9 @@ router.put("/profile", current, wrap(async (req, res) => {
     const r = await pool.query(txRow + " WHERE t.id=$1 AND (t.from_user_id=$2 OR t.to_user_id=$2)", [Number(req.params.id),req.user.id]);
     if (!r.rows[0]) return fail(res,404,"Transaction not found.");
     const notes = await pool.query("SELECT note,updated_at FROM public.transaction_notes WHERE transaction_id=$1 AND user_id=$2", [Number(req.params.id),req.user.id]);
-    res.json({ transaction:formatTx(r.rows[0]), note:notes.rows[0] || null });
+    const international = r.rows[0].type === "international_transfer" ? await pool.query("SELECT source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,quoted_rate,recipient_amount_cents,status,recipient_email FROM public.international_transfer_requests WHERE reference=$1 AND user_id=$2",[r.rows[0].reference,req.user.id]) : {rows:[]};
+    const transfer=international.rows[0]||null;
+    res.json({ transaction:formatTx(r.rows[0]), note:notes.rows[0] || null, internationalTransfer:transfer ? {...transfer,source_amount:money(transfer.source_amount_cents),recipient_amount:transfer.recipient_amount_cents==null?null:money(transfer.recipient_amount_cents)} : null });
   }));
 
   router.put("/transactions/:id/note", current, wrap(async (req, res) => {
