@@ -154,7 +154,7 @@ async function ensureLocalUser(authUser) {
       [name, email, placeholder, role, accountNo(), authUser.id]
     )).rows[0];
     await createWallets(user.id);
-    await audit(user.id, "CUSTOMER_REGISTERED", "Verified Supabase identity: " + email);
+    await audit(user.id, "CUSTOMER_REGISTERED", "Verified " + AUTH_PROVIDER.toUpperCase() + " identity: " + email);
   }
   await query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,country=EXCLUDED.country,updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
@@ -340,7 +340,7 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
     return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
   }
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
-  if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
+  if (!supabaseAdmin) return res.status(503).json({ error: AUTH_PROVIDER === "neon" ? "Administrator-managed identity creation is not yet available with Neon Auth. Use the customer signup and verification flow." : "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
   try {
     const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
     if (created.error || !created.data.user) {
@@ -398,7 +398,7 @@ app.post("/api/register", async (req, res) => {
     if (usernameUsed.rowCount) return res.status(409).json({ error: "That username is already in use. Choose another username." });
     const metadata = { username, full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };
     if (AUTH_PROVIDER === "neon") {
-      await neonAuth.signUpEmail({ email, password, name });
+      await neonSessionManager.signUp(req, { email, password, name });
       await neonSignupStore.save(email, metadata);
       await neonAuth.sendVerificationOtp({ email, type: "email-verification" });
       return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
@@ -683,6 +683,7 @@ app.get("/api/vault", current, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 app.post("/api/security/send-code", current, async (req,res) => {
+ if (AUTH_PROVIDER === "neon") return res.status(503).json({error:"Password and transaction PIN updates are not enabled for the Neon preview yet. Use the existing Supabase preview until the OTP security workflow is validated."});
  const type=String(req.body.type||"");
  if(!["pin","password"].includes(type))return res.status(400).json({error:"Choose a valid security setting."});
  try{
@@ -699,6 +700,7 @@ app.post("/api/security/send-code", current, async (req,res) => {
  }catch(error){res.status(400).json({error:error.message||"Could not send verification code."});}
 });
 app.post("/api/security/change", current, async (req,res) => {
+ if (AUTH_PROVIDER === "neon") return res.status(503).json({error:"Password and transaction PIN updates are not enabled for the Neon preview yet. Use the existing Supabase preview until the OTP security workflow is validated."});
  const type=String(req.body.type||""),token=String(req.body.token||"").trim();
  const currentPassword=String(req.body.currentPassword||""),currentPin=String(req.body.currentPin||"").trim();
  const pin=String(req.body.pin||"").trim(),newPassword=String(req.body.newPassword||"");
