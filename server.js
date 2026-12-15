@@ -432,6 +432,54 @@ app.post("/api/login", async (req, res) => {
 app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
 app.get("/api/me", current, (req, res) => res.json({ user: publicUser(req.user) }));
 
+const DEFAULT_CUSTOMER_PREFERENCES = {
+  font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"teal",motion:"normal",darkMode:false,
+  padding:3,margin:3,borderWidth:1,radius:14,zoom:100,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",
+  quickColumns:2,quickActions:["transfer","bill","savings","history"],highContrast:false,reduceTransparency:false,
+  underlineLinks:false,largerTargets:false,focusVisible:true,customColor:"#0f766e",baseCurrency:"USD"
+};
+function normalizeCustomerPreferences(raw={}) {
+  const input=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
+  const p={...DEFAULT_CUSTOMER_PREFERENCES};
+  const pick=(key,allowed)=>allowed.includes(input[key])?input[key]:p[key];
+  const clamp=(value,min,max,fallback)=>{const n=Number(value);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback};
+  p.font=pick("font",["small","medium","large","compact","standard"]);
+  p.fontFamily=pick("fontFamily",["dm-sans","system","arial","georgia"]);
+  p.fontStyle=pick("fontStyle",["normal","italic"]);
+  p.fontWeight=pick("fontWeight",["normal","medium","bold"]);
+  p.theme=pick("theme",["teal","blue","violet"]);
+  p.motion=pick("motion",["normal","reduced"]);
+  p.darkMode=input.darkMode===true;
+  p.padding=clamp(input.padding,0,8,3);p.margin=clamp(input.margin,0,8,3);
+  p.borderWidth=clamp(input.borderWidth,0,4,1);p.radius=clamp(input.radius,0,28,14);p.zoom=clamp(input.zoom,80,120,100);
+  p.walletStyle=pick("walletStyle",["gradient","solid","minimal"]);
+  p.walletPosition=pick("walletPosition",["top","bottom"]);
+  p.balanceStyle=pick("balanceStyle",["prominent","compact","masked"]);
+  p.quickColumns=clamp(input.quickColumns,2,4,2);
+  p.quickActions=Array.isArray(input.quickActions)?[...new Set(input.quickActions.filter(x=>["transfer","bill","savings","history","wallets","profile"].includes(x)))].slice(0,6):DEFAULT_CUSTOMER_PREFERENCES.quickActions.slice();
+  for(const key of ["highContrast","reduceTransparency","underlineLinks","largerTargets"])p[key]=input[key]===true;
+  p.focusVisible=input.focusVisible!==false;
+  p.customColor=typeof input.customColor==="string"&&/^#[0-9a-fA-F]{6}$/.test(input.customColor)?input.customColor:"#0f766e";
+  p.baseCurrency=["USD","EUR","GBP"].includes(input.baseCurrency)?input.baseCurrency:"USD";
+  return p;
+}
+app.get("/api/preferences", current, async (req,res,next) => {
+  try {
+    const result=await query("SELECT preferences,updated_at FROM public.customer_preferences WHERE user_id=$1",[req.user.id]);
+    res.json({preferences:result.rows[0]?.preferences||null,updatedAt:result.rows[0]?.updated_at||null});
+  } catch(error){next(error);}
+});
+app.put("/api/preferences", current, async (req,res,next) => {
+  try {
+    const preferences=normalizeCustomerPreferences(req.body?.preferences);
+    const result=await query(
+      "INSERT INTO public.customer_preferences(user_id,preferences,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(user_id) DO UPDATE SET preferences=EXCLUDED.preferences,updated_at=now() RETURNING updated_at",
+      [req.user.id,JSON.stringify(preferences)]
+    );
+    res.json({ok:true,preferences,updatedAt:result.rows[0].updated_at});
+  } catch(error){next(error);}
+});
+
 app.get("/api/dashboard", current, async (req, res, next) => {
   try {
     const walletRows = (await query("SELECT currency,balance_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency", [req.user.id])).rows;
