@@ -68,3 +68,26 @@ test("rejects failed auth responses without logging or returning credentials", a
     error => error.status === 401 && error.code === "INVALID_CREDENTIALS" && error.message === "Invalid credentials"
   );
 });
+
+
+test("sends and checks password-reset OTP using the documented Email OTP endpoints", async () => {
+  const calls = [];
+  const auth = createNeonAuthAdapter({
+    baseUrl: "https://auth.example.test/neondb/auth",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return response({ body: { success: true } });
+    }
+  });
+  await auth.sendPasswordResetOtp({ email: "user@example.test" });
+  await auth.checkVerificationOtp({ email: "user@example.test", otp: "123456", type: "forget-password" });
+  await auth.resetPasswordWithOtp({ email: "user@example.test", otp: "123456", password: "new-test-password" });
+  assert.deepEqual(calls.map(call => call.url), [
+    "https://auth.example.test/neondb/auth/email-otp/send-verification-otp",
+    "https://auth.example.test/neondb/auth/email-otp/check-verification-otp",
+    "https://auth.example.test/neondb/auth/email-otp/reset-password"
+  ]);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { email: "user@example.test", type: "forget-password" });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { email: "user@example.test", otp: "123456", type: "forget-password" });
+  assert.deepEqual(JSON.parse(calls[2].init.body), { email: "user@example.test", otp: "123456", password: "new-test-password" });
+});
