@@ -1737,3 +1737,53 @@ td{font-size:12px}
 
 /* Customer transaction history interaction */
 .transaction-click-row{cursor:pointer;transition:background-color .16s ease}.transaction-click-row:hover,.transaction-click-row:focus-visible{background:rgba(15,118,110,.07);outline:2px solid rgba(15,118,110,.28);outline-offset:-2px}.transaction-click-row:focus-visible{border-radius:8px}.transaction-detail-card{scroll-margin-top:90px}.transaction-detail-card .actions{display:flex;flex-wrap:wrap;gap:8px}
+
+
+/* Dedicated transaction details page: responsive, readable and touch-friendly */
+.transaction-detail-page{display:grid;gap:14px;max-width:920px;margin:8px auto 28px;min-width:0;color:var(--text,#172b42)}
+.transaction-detail-heading{display:grid;gap:12px}
+.transaction-back{justify-self:start;min-height:42px}
+.transaction-detail-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;min-width:0}
+.transaction-eyebrow{display:block;color:#668096;font-size:10px;font-weight:800;letter-spacing:1.8px;margin-bottom:5px}
+.transaction-detail-title h1{font-size:clamp(21px,3vw,28px);line-height:1.2;margin:0 0 7px}
+.transaction-reference{font-size:12px;color:#718096;line-height:1.5;overflow-wrap:anywhere;margin:0}
+.transaction-status-pill{flex:0 0 auto;border-radius:999px;background:#e8f6ef;color:#167a55;padding:7px 12px;font-size:11px;font-weight:800}
+.transaction-amount-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px;border-radius:15px;background:linear-gradient(120deg,#102d50,#14556a);color:#fff;min-width:0}
+.transaction-amount-panel>div:first-child{display:grid;gap:7px;min-width:0}
+.transaction-amount-panel span{font-size:9px;letter-spacing:1.5px;font-weight:700;color:#c5d7e5}
+.transaction-amount-panel strong{font-size:clamp(22px,4vw,30px);line-height:1.15;overflow-wrap:anywhere}
+.transaction-type-tag{font-size:11px;font-weight:700;color:#f3dfaa;background:#ffffff18;border:1px solid #ffffff30;border-radius:20px;padding:8px 11px;text-align:center}
+.transaction-info-card{background:var(--card,#fff);border:1px solid var(--line,#e5eaf0);border-radius:14px;padding:17px;min-width:0}
+.transaction-info-card h2,.transaction-receipt-actions h2{font-size:15px;margin:0 0 14px;color:var(--text,#172b42)}
+.transaction-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.transaction-info-item{display:grid;gap:5px;padding:11px 0;border-bottom:1px solid #edf0f3;min-width:0}
+.transaction-info-item span{font-size:11px;color:#758293}
+.transaction-info-item strong{font-size:13px;line-height:1.45;font-weight:650;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.transaction-info-wide{grid-column:1/-1}
+.transaction-break-word{overflow-wrap:anywhere;word-break:break-all}
+.transaction-receipt-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;background:var(--card,#fff);border:1px solid var(--line,#e5eaf0);border-radius:14px;min-width:0}
+.transaction-receipt-actions h2{margin:0 0 4px}
+.transaction-receipt-actions p{font-size:11px;color:#758293;margin:0;line-height:1.5}
+.transaction-receipt-actions .actions{display:flex;flex-wrap:wrap;gap:8px}
+.transaction-receipt-actions .btn{white-space:normal}
+.transaction-disclosure{font-size:10px;line-height:1.55;color:#758293;margin:0 2px}
+@media(max-width:600px){
+ .transaction-detail-page{gap:11px;margin:3px auto 20px}
+ .transaction-info-card{padding:13px;border-radius:12px}
+ .transaction-info-grid{gap:0 12px}
+ .transaction-info-item{padding:10px 0}
+ .transaction-info-item strong{font-size:12px}
+ .transaction-amount-panel{padding:16px;border-radius:12px}
+ .transaction-receipt-actions{align-items:stretch;flex-direction:column;padding:13px}
+ .transaction-receipt-actions .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .transaction-receipt-actions .btn{width:100%;padding:10px 8px;font-size:12px}
+}
+@media(max-width:360px){
+ .transaction-detail-title{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .transaction-info-grid{grid-template-columns:minmax(0,1fr)}
+ .transaction-info-wide{grid-column:auto}
+ .transaction-amount-panel{align-items:flex-start;flex-direction:column}
+ .transaction-type-tag{align-self:flex-start}
+ .transaction-receipt-actions .actions{grid-template-columns:minmax(0,1fr)}
+}
+@media(min-width:601px) and (max-width:850px){.transaction-detail-page{max-width:100%}.transaction-info-card{padding:15px}}
