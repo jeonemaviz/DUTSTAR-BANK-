@@ -104,7 +104,8 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/profile", current, wrap(async (req, res) => {
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
-    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.username,p.profile_photo_data FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text");
+    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.username,p.profile_photo_data,p.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
     res.json(r.rows[0]);
   }));
 
@@ -136,7 +137,17 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true,message:"Profile photo updated."});
   }));
 
-  router.put("/profile", current, wrap(async (req, res) => {
+  router.put("/profile/avatar", current, wrap(async (req,res) => {
+    const avatar=String(req.body.avatar||"");
+    const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon"]);
+    if(!allowed.has(avatar))return fail(res,400,"Choose an avatar from the available gallery.");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text");
+    await pool.query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,profile_photo_data,updated_at) VALUES($1,$2,NULL,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
+    await audit(pool,req.user.id,"CUSTOMER_PROFILE_AVATAR_UPDATED","Customer selected a profile avatar.");
+    res.json({ok:true,message:"Profile avatar saved."});
+  }));
+
+router.put("/profile", current, wrap(async (req, res) => {
     const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country||"Nigeria",80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
     if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
     await tx(async db=>{
