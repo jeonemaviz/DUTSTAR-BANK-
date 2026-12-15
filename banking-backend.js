@@ -52,6 +52,8 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/dashboard", current, wrap(async (req, res) => {
     await ensureWalletAccountNumbers();
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
     const [wallets, transactions, profile] = await Promise.all([
       pool.query("SELECT w.id,w.account_no,w.currency,w.balance_cents,w.status,w.daily_limit_cents,w.monthly_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
       pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
