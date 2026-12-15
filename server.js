@@ -156,7 +156,7 @@ async function ensureLocalUser(authUser) {
     await createWallets(user.id);
     await audit(user.id, "CUSTOMER_REGISTERED", "Verified " + AUTH_PROVIDER.toUpperCase() + " identity: " + email);
   }
-  await query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,country=EXCLUDED.country,updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
+  await query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=COALESCE(NULLIF(EXCLUDED.phone,''),customer_profiles.phone),date_of_birth=COALESCE(EXCLUDED.date_of_birth,customer_profiles.date_of_birth),address_line=COALESCE(NULLIF(EXCLUDED.address_line,''),customer_profiles.address_line),country=COALESCE(NULLIF(EXCLUDED.country,''),customer_profiles.country),updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
   return user;
 }
