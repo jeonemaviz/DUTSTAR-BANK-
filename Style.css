@@ -1334,3 +1334,53 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
 .bill-payment-review{padding:12px 13px;margin:4px 0 12px;background:#f4f7fb;border-radius:11px;color:var(--navy);font-size:12px;line-height:1.5}
 .bill-payment-success{margin-top:14px;padding:18px;border:1px solid #cfe7db}
 @media(max-width:700px){.bill-category-grid-dedicated{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.bill-category-grid-dedicated .bill-category-card{min-height:130px;padding:12px}.bill-detail-heading{align-items:flex-start;flex-direction:column}.bill-payment-form-dedicated .form-grid{grid-template-columns:1fr}.bill-centre-summary{align-items:flex-start;flex-direction:column;gap:4px}}
+
+
+/* Transfer pages: compact, mobile-first layout */
+.transfer-page-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 12px}
+.transfer-page-title h1,.transfer-page-title h2{margin:0;font-size:clamp(20px,4vw,25px);letter-spacing:-.35px}
+.transfer-page-title p{margin:0;color:var(--muted);font-size:12px}
+.transfer-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px;padding:4px;background:#edf2f7;border-radius:13px}
+.transfer-mode-switch .btn{min-height:42px;padding:9px 10px;border-radius:10px;font-size:13px}
+.transfer-layout{display:block;max-width:700px;margin:0 auto}
+.transfer-card{padding:clamp(14px,3vw,22px);border-radius:16px}
+.transfer-steps{margin-bottom:16px}
+.transfer-heading{margin:14px 0 8px;gap:9px}
+.transfer-heading h3{margin:0;font-size:14px}
+.transfer-heading .muted{font-size:11px;margin:2px 0 0}
+.transfer-card .field{margin:0 0 12px}
+.transfer-card .field label{font-size:12px;margin-bottom:5px}
+.transfer-card input,.transfer-card select,.transfer-card textarea{min-height:43px;padding:10px 12px;font-size:14px;border-radius:10px}
+.transfer-card .field-hint{font-size:11px;margin-top:4px}
+.transfer-security{margin:12px 0;padding:10px 11px;border-radius:10px;gap:8px}
+.transfer-security p{font-size:11px;line-height:1.45;margin:0}
+.transfer-submit{min-height:46px;margin-top:4px}
+.transfer-review{max-width:620px;margin:0 auto;padding:16px;border-radius:16px}
+.transfer-review .review-amount{padding:14px 0}
+.transfer-review .summary-row{padding:9px 0;font-size:12px}
+.intl-wizard{max-width:700px;margin:0 auto;padding:clamp(14px,3vw,22px)}
+.intl-wizard .field{margin-bottom:11px}
+.intl-wizard .field label{font-size:12px;margin-bottom:5px}
+.intl-wizard input,.intl-wizard select,.intl-wizard textarea{min-height:43px;padding:10px 12px;font-size:14px;border-radius:10px}
+.intl-wizard .transfer-steps{margin-bottom:14px}
+.transfer-page-title + .transfer-card{margin-top:0}
+@media(max-width:700px){
+ .transfer-page-title{align-items:center;margin-bottom:10px}
+ .transfer-mode-switch{position:sticky;top:0;z-index:4;box-shadow:0 3px 12px #142f4d0a}
+ .transfer-layout{width:100%}
+ .transfer-card,.intl-wizard{padding:13px;border-radius:14px}
+ .transfer-steps{gap:6px;font-size:11px}
+ .transfer-steps small{font-size:10px}
+ .transfer-heading{margin:12px 0 7px}
+ .transfer-icon{width:32px;height:32px;min-width:32px}
+ .transfer-card .field,.intl-wizard .field{margin-bottom:10px}
+ .transfer-card input,.transfer-card select,.intl-wizard input,.intl-wizard select,.intl-wizard textarea{min-height:42px}
+ .transfer-security{margin:10px 0}
+ .transfer-submit{min-height:46px}
+ .transfer-review{padding:13px}
+ .transfer-review .actions,.transfer-success .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .intl-wizard .country-picker-trigger{min-height:42px}
+ #transferContent>.card:not(.intl-wizard){margin-top:12px}
+ #transferContent .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ #transferContent table{min-width:640px;font-size:11px}
+}
