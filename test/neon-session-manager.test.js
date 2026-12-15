@@ -135,3 +135,13 @@ test("verified signup metadata is merged before local customer provisioning", as
   assert.equal(captured.user_metadata.country, "Nigeria");
   assert.equal(captured.user_metadata.address_line, "Test Street");
 });
+
+test("clears only the local Express session after password reset revokes Neon sessions", async () => {
+  const req = mockRequest(["session=revoked"]);
+  const manager = createNeonSessionManager({
+    auth: { async getSession() {}, async signOut() { throw new Error("upstream session is already revoked"); } },
+    ensureLocalUser: async () => null
+  });
+  await manager.clearLocalSession(req);
+  assert.equal(req.session.destroyed, true);
+});
