@@ -411,11 +411,17 @@ router.put("/profile", current, wrap(async (req, res) => {
     const duplicateEmail=await pool.query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",[email,id]);
     if(duplicateEmail.rowCount)return fail(res,409,"That email address is already assigned to another account.");
     if(username){const duplicate=await pool.query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 AND user_id<>$2 LIMIT 1",[username,id]);if(duplicate.rowCount)return fail(res,409,"That username is already assigned to another account.");}
-    if(target.auth_user_id&&!deps.supabaseAdmin&&(email!==String(target.email).toLowerCase()||name!==String((await pool.query("SELECT name FROM public.users WHERE id=$1",[id])).rows[0]?.name||""))){
-      return fail(res,503,"Name or email updates require the Supabase administrator connection. No profile changes were saved.");
+    if(target.auth_user_id&&email!==String(target.email).toLowerCase()&&deps.neonAuth){
+      return fail(res,409,"Changing a customer's sign-in email is temporarily disabled on Neon until the verified email-change workflow is enabled. No profile changes were saved.");
     }
-    if(target.auth_user_id&&email!==String(target.email).toLowerCase()){
-      if(!deps.supabaseAdmin)return fail(res,503,"Email changes require the Supabase administrator connection. No profile changes were saved.");
+    if(target.auth_user_id&&email!==String(target.email).toLowerCase()&&!deps.supabaseAdmin&&!deps.neonAuth){
+      return fail(res,503,"Email updates require an authentication administrator connection. No profile changes were saved.");
+    }
+    if(target.auth_user_id&&deps.neonAuth){
+      if(!req.session?.neonAuthCookies?.length)return fail(res,401,"Your administrator session must be refreshed before editing customer authentication details.");
+      const authUpdate=await deps.neonAuth.adminUpdateUser(req.session.neonAuthCookies,{userId:target.auth_user_id,data:{name}});
+      if(authUpdate.error)return fail(res,400,"Neon Auth profile update failed: "+authUpdate.error.message);
+    }else if(target.auth_user_id&&email!==String(target.email).toLowerCase()){
       const authUpdate=await deps.supabaseAdmin.auth.admin.updateUserById(target.auth_user_id,{email,email_confirm:true,user_metadata:{full_name:name}});
       if(authUpdate.error)return fail(res,400,"Authentication email update failed: "+authUpdate.error.message);
     }else if(target.auth_user_id&&deps.supabaseAdmin){
@@ -433,8 +439,12 @@ router.put("/profile", current, wrap(async (req, res) => {
   router.patch("/admin/users/:id/status", current, admin, wrap(async (req,res) => {
     const id=Number(req.params.id), status=clean(req.body.status,20);
     if (!["active","suspended","restricted"].includes(status)) return fail(res,400,"Invalid customer status.");
-    const target=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[id])).rows[0];
+    const target=(await pool.query("SELECT id,role,status,auth_user_id FROM public.users WHERE id=$1",[id])).rows[0];
     if (!target || target.role==="super_admin" || (target.role==="staff_admin" && req.user.role!=="super_admin")) return fail(res,403,"This account cannot be changed by your role.");
+    if(target.auth_user_id&&deps.neonAuth&&target.status!==status){
+      if(status==="suspended")await deps.neonAuth.adminBanUser(req.session.neonAuthCookies||[],{userId:target.auth_user_id,banReason:"Account suspended by DUTSTAR administrator."});
+      else if(status==="active"&&target.status==="suspended")await deps.neonAuth.adminUnbanUser(req.session.neonAuthCookies||[],{userId:target.auth_user_id});
+    }
     await pool.query("UPDATE public.users SET status=$1 WHERE id=$2",[status,id]);
     await audit(pool,req.user.id,"CUSTOMER_STATUS_CHANGED","User "+id+" status set to "+status);
     res.json({ok:true});
@@ -443,14 +453,17 @@ router.put("/profile", current, wrap(async (req, res) => {
   router.patch("/admin/users/:id/role", current, superAdmin, wrap(async (req,res) => {
     const id=Number(req.params.id), role=clean(req.body.role,30);
     if (!["customer","staff_admin"].includes(role)) return fail(res,400,"Invalid role.");
-    const target=(await pool.query("SELECT id,role FROM public.users WHERE id=$1",[id])).rows[0];
+    const target=(await pool.query("SELECT id,role,auth_user_id FROM public.users WHERE id=$1",[id])).rows[0];
     if (!target || target.role==="super_admin") return fail(res,403,"Protected account.");
+    if(target.auth_user_id&&deps.neonAuth){
+      await deps.neonAuth.adminSetUserRole(req.session.neonAuthCookies||[],{userId:target.auth_user_id,role:role==="staff_admin"?"admin":"user"});
+    }
     await pool.query("UPDATE public.users SET role=$1 WHERE id=$2",[role,id]);
     await audit(pool,req.user.id,"CUSTOMER_ROLE_CHANGED","User "+id+" role set to "+role);
     res.json({ok:true});
   }));
 
-  router.delete("/admin/users/:id", current, superAdmin, wrap(async (req,res) => { const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid customer ID."); const target=(await pool.query("SELECT id,role,auth_user_id,email FROM public.users WHERE id=$1",[id])).rows[0]; if(!target||target.role!=="customer")return fail(res,404,"Customer account not found or protected."); if(Number(target.id)===Number(req.user.id))return fail(res,400,"You cannot delete your own account."); if(!target.auth_user_id)return fail(res,409,"This customer has no linked authentication identity; deletion requires administrator review."); if(!deps.supabaseAdmin)return fail(res,503,"Permanent account deletion is unavailable until the Supabase service-role connection is configured."); const removed=await deps.supabaseAdmin.auth.admin.deleteUser(target.auth_user_id); if(removed.error)return fail(res,400,removed.error.message); await pool.query("DELETE FROM public.users WHERE id=$1",[id]); await audit(pool,req.user.id,"CUSTOMER_ACCOUNT_DELETED","Permanently deleted customer "+id+" ("+target.email+")."); res.json({ok:true,message:"Customer account permanently deleted."}); }));
+  router.delete("/admin/users/:id", current, superAdmin, wrap(async (req,res) => { const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid customer ID."); const target=(await pool.query("SELECT id,role,auth_user_id,email FROM public.users WHERE id=$1",[id])).rows[0]; if(!target||target.role!=="customer")return fail(res,404,"Customer account not found or protected."); if(Number(target.id)===Number(req.user.id))return fail(res,400,"You cannot delete your own account."); if(!target.auth_user_id)return fail(res,409,"This customer has no linked authentication identity; deletion requires administrator review."); if(deps.neonAuth){await deps.neonAuth.adminRemoveUser(req.session.neonAuthCookies||[],{userId:target.auth_user_id});}else{if(!deps.supabaseAdmin)return fail(res,503,"Permanent account deletion is unavailable until the Supabase service-role connection is configured.");const removed=await deps.supabaseAdmin.auth.admin.deleteUser(target.auth_user_id);if(removed.error)return fail(res,400,removed.error.message);} await pool.query("DELETE FROM public.users WHERE id=$1",[id]); await audit(pool,req.user.id,"CUSTOMER_ACCOUNT_DELETED","Permanently deleted customer "+id+" ("+target.email+")."); res.json({ok:true,message:"Customer account permanently deleted."}); }));
   router.post("/admin/users/:id/funding", current, admin, wrap(async (req,res) => {
     const userId=Number(req.params.id), walletId=Number(req.body.walletId), accountNo=clean(req.body.accountNo,24).toUpperCase(), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
     if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!/^DS[0-9]{10}$/.test(accountNo)||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
