@@ -264,6 +264,7 @@ function rememberValidatedUser(key, user) {
 }
 async function attachUserContext(req, user) {
   req.user = user;
+  if (AUTH_PROVIDER === "neon") return;
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { transport: WebSocket }
@@ -272,11 +273,8 @@ async function attachUserContext(req, user) {
     access_token: req.session.authAccessToken,
     refresh_token: req.session.authRefreshToken
   });
-  if (sessionResult.error || !sessionResult.data.session) {
-    throw sessionResult.error || new Error("Could not initialize the authenticated Supabase session.");
-  }
+  if (sessionResult.error || !sessionResult.data.session) throw sessionResult.error || new Error("Could not initialize the authenticated Supabase session.");
   req.supabaseUser = client;
-  // Keep the server-side session synchronized if Supabase rotated its tokens.
   req.session.authAccessToken = sessionResult.data.session.access_token;
   req.session.authRefreshToken = sessionResult.data.session.refresh_token;
 }
@@ -683,7 +681,6 @@ app.get("/api/vault", current, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 app.post("/api/security/send-code", current, async (req,res) => {
- if (AUTH_PROVIDER === "neon") return res.status(503).json({error:"Password and transaction PIN updates are not enabled for the Neon preview yet. Use the existing Supabase preview until the OTP security workflow is validated."});
  const type=String(req.body.type||"");
  if(!["pin","password"].includes(type))return res.status(400).json({error:"Choose a valid security setting."});
  try{
@@ -694,21 +691,46 @@ app.post("/api/security/send-code", current, async (req,res) => {
    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
   }
+  if(AUTH_PROVIDER==="neon"){
+   await neonAuth.sendVerificationOtp({email:req.user.email,type:type==="password"?"forget-password":"email-verification"});
+   return res.json({ok:true,message:"A six-digit verification code was sent to your account email."});
+  }
   const result=await req.supabaseUser.auth.reauthenticate();
   if(result.error)return res.status(400).json({error:result.error.message});
   res.json({ok:true,message:"A six-digit verification code was sent to your account email."});
  }catch(error){res.status(400).json({error:error.message||"Could not send verification code."});}
 });
 app.post("/api/security/change", current, async (req,res) => {
- if (AUTH_PROVIDER === "neon") return res.status(503).json({error:"Password and transaction PIN updates are not enabled for the Neon preview yet. Use the existing Supabase preview until the OTP security workflow is validated."});
  const type=String(req.body.type||""),token=String(req.body.token||"").trim();
  const currentPassword=String(req.body.currentPassword||""),currentPin=String(req.body.currentPin||"").trim();
  const pin=String(req.body.pin||"").trim(),newPassword=String(req.body.newPassword||"");
- if(!/^\d{8}$/.test(token))return res.status(400).json({error:"Enter the complete eight-digit email verification code."});
+ if(!/^\d{6,8}$/.test(token))return res.status(400).json({error:"Enter the complete email verification code."});
  if(!["pin","password"].includes(type))return res.status(400).json({error:"Invalid security update."});
  if(type==="pin"&&!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
  if(type==="password"&&(newPassword.length<8||newPassword.length>72))return res.status(400).json({error:"New password must contain 8–72 characters."});
  try{
+  if(AUTH_PROVIDER==="neon"){
+   const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+   if(type==="pin"){
+    if(!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
+    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
+    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
+    await neonAuth.checkVerificationOtp({email:req.user.email,otp:token,type:"email-verification"});
+    const hash=await bcrypt.hash(pin,12);
+    await query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
+    await audit(req.user.id,"TRANSACTION_PIN_UPDATED","Customer verified email and updated transaction PIN through Neon Auth.");
+    await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Transaction PIN changed","Your transaction PIN was successfully updated.","{}"]);
+    return res.json({ok:true,message:"Transaction PIN updated successfully."});
+   }
+   if(!currentPassword||currentPassword.length>72)return res.status(400).json({error:"Enter your current account password."});
+   try { await neonAuth.signInEmail({email:req.user.email,password:currentPassword}); }
+   catch { return res.status(400).json({error:"Current account password is incorrect."}); }
+   await neonAuth.resetPasswordWithOtp({email:req.user.email,otp:token,password:newPassword});
+   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password through Neon Auth.");
+   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was successfully updated. Please sign in again.","{}"]);
+   await neonSessionManager.signOut(req);
+   return res.json({ok:true,message:"Account password updated successfully. Please sign in again."});
+  }
   if(type==="pin"){
    const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
