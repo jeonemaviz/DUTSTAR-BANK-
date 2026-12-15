@@ -1,0 +1,71 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createNeonSessionManager, mapNeonUser, mergeCookiePairs } = require("../lib/neon-session-manager");
+
+function mockRequest(initial = []) {
+  return {
+    session: {
+      neonAuthCookies: initial,
+      save(callback) { callback(null); },
+      destroy(callback) { this.destroyed = true; callback(null); }
+    }
+  };
+}
+
+test("merges rotated cookie pairs by cookie name", () => {
+  assert.deepEqual(
+    mergeCookiePairs(["session=old", "other=keep"], ["session=new", "extra=value"]),
+    ["session=new", "other=keep", "extra=value"]
+  );
+});
+
+test("maps verified Neon identity into the local identity contract", () => {
+  const mapped = mapNeonUser({ id: "neon-id", email: "USER@example.test", emailVerified: true, name: "Preview User" });
+  assert.equal(mapped.id, "neon-id");
+  assert.equal(mapped.email, "user@example.test");
+  assert.ok(mapped.email_confirmed_at);
+  assert.equal(mapped.user_metadata.full_name, "Preview User");
+});
+
+test("login persists the upstream cookie server-side and validates it before returning a local user", async () => {
+  const req = mockRequest();
+  let saved = 0;
+  req.session.save = callback => { saved += 1; callback(null); };
+  const auth = {
+    async signInEmail() { return { data: {}, cookies: ["__Secure-neon-auth.session_token=opaque"] }; },
+    async getSession(cookies) {
+      assert.deepEqual(cookies, ["__Secure-neon-auth.session_token=opaque"]);
+      return { data: { user: { id: "neon-id", email: "user@example.test", emailVerified: true, name: "Preview User" }, session: { id: "session-id" } }, cookies: [] };
+    },
+    async signOut() {}
+  };
+  const manager = createNeonSessionManager({ auth, ensureLocalUser: async user => ({ id: 7, email: user.email, role: "customer" }) });
+  const result = await manager.signIn(req, { email: "user@example.test", password: "test-password" });
+  assert.equal(saved, 1);
+  assert.deepEqual(req.session.neonAuthCookies, ["__Secure-neon-auth.session_token=opaque"]);
+  assert.equal(result.localUser.id, 7);
+  assert.equal(result.authUser.id, "neon-id");
+});
+
+test("session restoration rejects unverified or missing identities", async () => {
+  const req = mockRequest(["session=opaque"]);
+  const manager = createNeonSessionManager({
+    auth: { async getSession() { return { data: { user: { id: "id", email: "u@example.test", emailVerified: false } }, cookies: [] }; } },
+    ensureLocalUser: async () => { throw new Error("must not be called"); }
+  });
+  assert.equal(await manager.getAuthenticatedUser(req), null);
+});
+
+test("logout revokes the upstream session and destroys the local session", async () => {
+  const req = mockRequest(["session=opaque"]);
+  let revoked = false;
+  const manager = createNeonSessionManager({
+    auth: { async getSession() {}, async signOut(cookies) { revoked = cookies[0] === "session=opaque"; } },
+    ensureLocalUser: async () => null
+  });
+  await manager.signOut(req);
+  assert.equal(revoked, true);
+  assert.equal(req.session.destroyed, true);
+});
