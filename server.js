@@ -473,7 +473,7 @@ app.post("/api/transfer", current, async (req, res) => {
       });
       await client.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)", [req.user.id, "INTERNAL_TRANSFER", currency + " " + money(value) + " to " + dest.account_no]);
     });
-    res.json({ ok: true, message: "Internal ledger transfer completed.", reference: transactionRef });
+    res.json({ ok: true, message: "Transfer recorded in your DUTSTAR account.", reference: transactionRef });
   } catch (error) {
     if (error.message === "INSUFFICIENT_BALANCE") return res.status(400).json({ error: "Insufficient available balance." });
     res.status(500).json({ error: "Transfer could not be completed." });
