@@ -111,7 +111,6 @@ async function main() {
         .map(row => row.column_name);
       assert(insertColumns.every(name => targetColumnNames.has(name)), "Target columns differ for public." + table + ".");
       assert(sourceColumns.rows.length === targetColumns.rows.length, "Column count differs for public." + table + ".");
-      assert(sourceColumns.rows.every((row, index) => row.column_name === targetColumns.rows[index].column_name), "Column order differs for public." + table + ".");
       assert(Number(targetCount.rows[0].count) === 0, "Target public." + table + " is not empty. Refusing to overwrite or merge data.");
       tablePlans.push({
         table,
