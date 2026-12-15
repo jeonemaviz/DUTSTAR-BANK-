@@ -25,6 +25,8 @@ const pool = new Pool({
 });
 pool.on("error", err => console.error("PostgreSQL pool error:", err.message));
 
+const AUTH_PROVIDER = String(process.env.AUTH_PROVIDER || "supabase").trim().toLowerCase();
+if (!["supabase", "neon"].includes(AUTH_PROVIDER)) throw new Error("AUTH_PROVIDER must be supabase or neon.");
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
 const supabase = SUPABASE_URL && SUPABASE_KEY
@@ -100,6 +102,13 @@ async function findPendingSignup(email) {
   return result.rows[0] || null;
 }
 function authReady(res) {
+  if (AUTH_PROVIDER === "neon") {
+    if (!neonAuth || !neonSessionManager || !neonSignupStore) {
+      res.status(503).json({ error: "Neon authentication is not configured. Check NEON_AUTH_BASE_URL." });
+      return false;
+    }
+    return true;
+  }
   if (!supabase) {
     res.status(503).json({ error: "Authentication is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Railway variables." });
     return false;
@@ -151,6 +160,19 @@ async function ensureLocalUser(authUser) {
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
   return user;
 }
+
+const neonAuth = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-auth-adapter").createNeonAuthAdapter({
+      baseUrl: process.env.NEON_AUTH_BASE_URL,
+      origin: process.env.NEON_AUTH_ORIGIN || process.env.APP_ORIGIN || ""
+    })
+  : null;
+const neonSignupStore = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-signup-store").createNeonSignupStore({ query, ttlMinutes: 5 })
+  : null;
+const neonSessionManager = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-session-manager").createNeonSessionManager({ auth: neonAuth, ensureLocalUser })
+  : null;
 
 app.disable("x-powered-by");
 app.disable("etag");
@@ -260,6 +282,17 @@ async function attachUserContext(req, user) {
 }
 async function current(req, res, next) {
   try {
+    if (AUTH_PROVIDER === "neon") {
+      if (!neonSessionManager) return res.status(503).json({ error: "Neon authentication is not configured." });
+      const authenticated = await neonSessionManager.getAuthenticatedUser(req);
+      if (!authenticated) {
+        if (req.session) req.session.destroy(() => {});
+        return res.status(401).json({ error: "Please sign in again." });
+      }
+      req.user = authenticated.localUser;
+      req.neonAuthUser = authenticated.authUser;
+      return next();
+    }
     if (!supabase) return res.status(503).json({ error: "Authentication is not configured." });
     if (!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(401).json({ error: "Please sign in." });
     const initialCacheKey = authCacheKey(req);
@@ -350,14 +383,29 @@ app.post("/api/register", async (req, res) => {
     return res.status(400).json({ error: "Enter a valid name and email. Password must be at least 8 characters." });
   }
   try {
-    await retireExpiredPendingSignups(email);
-    const pending = await findPendingSignup(email);
-    if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
+    if (AUTH_PROVIDER === "neon") {
+      await neonSignupStore.retireExpired(email);
+      const pendingNeon = await neonSignupStore.find(email);
+      if (pendingNeon) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification." });
+    } else {
+      await retireExpiredPendingSignups(email);
+      const pending = await findPendingSignup(email);
+      if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
+    }
+    /* LEGACY_PENDING_CHECK_REMOVED */
+    const pendingLegacyUnused = AUTH_PROVIDER === "neon" ? null : null;
+    }
     await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
     await query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
     const usernameUsed = await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 LIMIT 1", [username]);
     if (usernameUsed.rowCount) return res.status(409).json({ error: "That username is already in use. Choose another username." });
     const metadata = { username, full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };
+    if (AUTH_PROVIDER === "neon") {
+      await neonAuth.signUpEmail({ email, password, name });
+      await neonSignupStore.save(email, metadata);
+      await neonAuth.sendVerificationOtp({ email, type: "email-verification" });
+      return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
+    }
     const result = await supabase.auth.signUp({ email, password, options: { data: metadata } });
     if (result.error) return res.status(400).json({ error: result.error.message });
     if (result.data.session) {
@@ -374,6 +422,15 @@ app.post("/api/verify-otp", async (req, res) => {
   const token = String(req.body.token || "").trim();
   if (!/^.+@.+\..+$/.test(email) || !/^\d{8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete 8-digit verification code." });
   try {
+    if (AUTH_PROVIDER === "neon") {
+      const pendingNeon = await neonSignupStore.find(email);
+      if (!pendingNeon) return res.status(410).json({ error: "This signup has expired. Create a new account using the same email address." });
+      const verified = await neonSessionManager.verifyEmailOtp(req, { email, otp: token }, pendingNeon.metadata);
+      if (!verified.authenticated) return res.status(400).json({ error: "Email verification succeeded, but a verified Neon session was not established. Please sign in." });
+      await neonSignupStore.consume(email);
+      const user = verified.authenticated.localUser;
+      return res.json({ verified: true, user: publicUser(user) });
+    }
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
     if (!pending) return res.status(410).json({ error: "This signup has expired because the email was not verified within five minutes. Create a new account using the same email address." });
@@ -390,6 +447,12 @@ app.post("/api/resend-otp", resendOtpLimiter, async (req, res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
   if (!/^.+@.+\..+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
   try {
+    if (AUTH_PROVIDER === "neon") {
+      const pendingNeon = await neonSignupStore.find(email);
+      if (!pendingNeon) return res.status(410).json({ error: "This signup has expired. Please create a new account using the same email address." });
+      await neonAuth.sendVerificationOtp({ email, type: "email-verification" });
+      return res.json({ ok: true, message: "A new verification code has been sent." });
+    }
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
     if (!pending) return res.status(410).json({ error: "This signup has expired. Please create a new account using the same email address." });
@@ -417,6 +480,12 @@ app.post("/api/login", async (req, res) => {
       if (!found.rows[0]) return res.status(401).json({ error: "Email/username or password is incorrect." });
       email = found.rows[0].email;
     }
+    if (AUTH_PROVIDER === "neon") {
+      const authenticated = await neonSessionManager.signIn(req, { email, password });
+      const user = authenticated.localUser;
+      await audit(user.id, "LOGIN", "Authenticated with Neon email/username and password.");
+      return res.json({ user: publicUser(user), session: { expiresIn: 3600 } });
+    }
     const result = await supabase.auth.signInWithPassword({ email, password });
     if (result.error || !result.data.session || !result.data.user) return res.status(401).json({ error: "Email/username or password is incorrect. Check your credentials and try again." });
     if (!result.data.user.email_confirmed_at) return res.status(403).json({ error: "This account still requires email verification. Contact your administrator if it was created for you." });
@@ -429,7 +498,13 @@ app.post("/api/login", async (req, res) => {
     return res.status(401).json({ error: "Sign in could not be completed. Please check your credentials and try again." });
   }
 });
-app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
+app.post("/api/logout", async (req, res, next) => {
+  try {
+    if (AUTH_PROVIDER === "neon") await neonSessionManager.signOut(req);
+    else await new Promise(resolve => req.session.destroy(() => resolve()));
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
 app.get("/api/me", current, (req, res) => res.json({ user: publicUser(req.user) }));
 
 const DEFAULT_CUSTOMER_PREFERENCES = {
@@ -766,10 +841,11 @@ app.use((error, req, res, next) => {
 });
 const server = app.listen(PORT, () => console.log("DUTSTAR BANK listening on " + PORT + " with PostgreSQL"));
 const pendingSignupCleanup = setInterval(() => {
-  retireExpiredPendingSignups().catch(error => console.error("Pending signup cleanup failed:", error.message));
+  const cleanup = AUTH_PROVIDER === "neon" ? neonSignupStore.retireExpired() : retireExpiredPendingSignups();
+  cleanup.catch(error => console.error("Pending signup cleanup failed:", error.message));
 }, 30 * 1000);
 if (typeof pendingSignupCleanup.unref === "function") pendingSignupCleanup.unref();
-retireExpiredPendingSignups().catch(error => console.error("Initial pending signup cleanup failed:", error.message));
+(AUTH_PROVIDER === "neon" ? neonSignupStore.retireExpired() : retireExpiredPendingSignups()).catch(error => console.error("Initial pending signup cleanup failed:", error.message));
 async function shutdown() {
   clearInterval(pendingSignupCleanup);
   server.close(() => {
