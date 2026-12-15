@@ -81,3 +81,6 @@ Do not point Railway at Neon or remove the current Supabase environment variable
 Only the separate migration branch and a separate Railway preview deployment may be used for validation. Before starting that deployment, configure its own Neon-branch `DATABASE_URL`, `AUTH_PROVIDER=neon`, `NEON_AUTH_BASE_URL`, and matching `NEON_AUTH_ORIGIN`; keep production and the current Supabase-backed preview variables unchanged. Confirm the Neon branch contains the complete DUTSTAR schema and required records before using it. Do not enable Neon mode against the existing Supabase database.
 
 Before a wider cutover, add and pass integration tests for actual Neon signup/OTP/login/session/logout, verify email delivery and cookie behavior, and complete password/PIN changes, admin identity lifecycle, profile-photo storage, and account-data reconciliation.
+
+
+The migration CI installs dependencies with `npm install` (not `npm ci`) because this repository does not currently contain a committed npm lockfile; the workflow does not enable setup-node's lockfile-dependent npm cache.
