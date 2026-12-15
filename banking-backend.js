@@ -334,7 +334,7 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/wallets", current, wrap(async (req,res) => {
     await ensureWalletAccountNumbers();
-    const r = await pool.query("SELECT id,account_no,currency,balance_cents,status,daily_limit_cents,monthly_limit_cents FROM public.wallets WHERE w.user_id=$1 ORDER BY currency",[req.user.id]);
+    const r = await pool.query("SELECT id,account_no,currency,balance_cents,status,daily_limit_cents,monthly_limit_cents FROM public.wallets w WHERE w.user_id=$1 ORDER BY w.currency",[req.user.id]);
     res.json(r.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents),dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents),monthlyLimit:w.monthly_limit_cents == null ? null : money(w.monthly_limit_cents)})));
   }));
 
