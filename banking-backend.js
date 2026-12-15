@@ -258,7 +258,9 @@ router.put("/profile", current, wrap(async (req, res) => {
     const r = await pool.query(txRow + " WHERE t.id=$1 AND (t.from_user_id=$2 OR t.to_user_id=$2)", [Number(req.params.id),req.user.id]);
     if (!r.rows[0]) return fail(res,404,"Transaction not found.");
     const notes = await pool.query("SELECT note,updated_at FROM public.transaction_notes WHERE transaction_id=$1 AND user_id=$2", [Number(req.params.id),req.user.id]);
-    res.json({ transaction:formatTx(r.rows[0]), note:notes.rows[0] || null });
+    const international = r.rows[0].type === "international_transfer" ? await pool.query("SELECT source_currency,source_amount_cents,destination_currency,beneficiary_name,beneficiary_country,beneficiary_bank,beneficiary_account,swift_bic,iban,purpose,quoted_rate,recipient_amount_cents,status,recipient_email FROM public.international_transfer_requests WHERE reference=$1 AND user_id=$2",[r.rows[0].reference,req.user.id]) : {rows:[]};
+    const transfer=international.rows[0]||null;
+    res.json({ transaction:formatTx(r.rows[0]), note:notes.rows[0] || null, internationalTransfer:transfer ? {...transfer,source_amount:money(transfer.source_amount_cents),recipient_amount:transfer.recipient_amount_cents==null?null:money(transfer.recipient_amount_cents)} : null });
   }));
 
   router.put("/transactions/:id/note", current, wrap(async (req, res) => {
@@ -1114,7 +1116,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       const debit=await db.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2 AND balance_cents >= $1",[value,wallet.id]);
       if(debit.rowCount!==1)throw new Error("INSUFFICIENT_BALANCE");
       await db.query("UPDATE public.system_wallets SET balance_cents=balance_cents+$1 WHERE id=$2",[value,system.id]);
-      const description="International sandbox transfer to "+name+" · "+country+" · recipient "+money(recipientAmountCents)+" "+dc;
+      const description="International transfer to "+name+" · "+country+" · recipient "+money(recipientAmountCents)+" "+dc;
       const metadata={channel:"dutstar_internal_sandbox_ledger",sandbox:true,external_settlement:false,transfer_reference:ref,direction:"debit",destination_country:country,destination_currency:dc,recipient_amount_cents:String(recipientAmountCents),fx_rate:String(fx.rate),fx_rate_date:fx.date,fx_source:fx.source};
       const transaction=(await db.query("INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by,metadata) VALUES($1,$2,NULL,$3,$4,'international_transfer','completed',$5,$2,$6) RETURNING id",[ref,req.user.id,sc,value,description,JSON.stringify(metadata)])).rows[0];
       await addPosting(db,transaction.id,wallet.id,null,"debit",value);
