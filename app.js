@@ -274,6 +274,8 @@ async function finance(){
     catch(e){error.textContent=e.message}
    };
   });
+  const syncFinanceType=()=>{const targetFields=document.querySelector(".finance-target-fields"),isSavings=$("#financeType").value==="savings";targetFields.hidden=!isSavings;if(!isSavings){$("#financeTarget").value="";$("#financeTargetDate").value=""}};
+  $("#financeType").onchange=syncFinanceType;syncFinanceType();
   $("#financeCreateForm").onsubmit=async event=>{
    event.preventDefault();const error=$("#financeCreateError");error.textContent="";
    try{await api("/finance/accounts",{method:"POST",body:JSON.stringify({accountType:$("#financeType").value,name:$("#financeName").value.trim(),currency:$("#financeCurrency").value,targetAmount:$("#financeTarget").value||null,targetDate:$("#financeTargetDate").value||null})});await finance()}
