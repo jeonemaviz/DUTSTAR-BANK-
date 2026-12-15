@@ -32,6 +32,8 @@ function savePreferences(){
    clearTimeout(preferencesSaveTimer);
    const userId=String(state.user.id),snapshot=serialized;
    preferencesSaveTimer=setTimeout(()=>{
+    preferencesSaveTimer=null;
+    if(String(state.user?.id)!==userId)return;
     api("/preferences",{method:"PUT",body:JSON.stringify({preferences:JSON.parse(snapshot)}),silentToast:true})
      .then(data=>{state.preferencesUpdatedAt=data.updatedAt;if(String(state.user?.id)===userId){const status=$("#settingsSaved")||$("#accessibilitySaved");if(status)status.textContent="Synced to your account across your devices.";}})
      .catch(error=>{console.warn("DUTSTAR account preference sync failed:",error.message);if(String(state.user?.id)===userId){const status=$("#settingsSaved")||$("#accessibilitySaved");if(status)status.textContent="Saved on this device. Account sync will retry when connected."; }});
