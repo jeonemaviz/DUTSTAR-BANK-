@@ -27,7 +27,7 @@ pool.on("error", err => console.error("PostgreSQL pool error:", err.message));
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-const supabase = SUPABASE_URL && SUPABASE_KEY
+const supabase = AUTH_PROVIDER === "supabase" && SUPABASE_URL && SUPABASE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       realtime: { transport: WebSocket }
@@ -145,9 +145,9 @@ async function ensureLocalUser(authUser) {
       [name, email, placeholder, role, accountNo(), authUser.id]
     )).rows[0];
     await createWallets(user.id);
-    await audit(user.id, "CUSTOMER_REGISTERED", "Verified Supabase identity: " + email);
+    await audit(user.id, "CUSTOMER_REGISTERED", "Verified " + AUTH_PROVIDER.toUpperCase() + " identity: " + email);
   }
-  await query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,country=EXCLUDED.country,updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
+  await query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=COALESCE(NULLIF(EXCLUDED.phone,''),customer_profiles.phone),date_of_birth=COALESCE(EXCLUDED.date_of_birth,customer_profiles.date_of_birth),address_line=COALESCE(NULLIF(EXCLUDED.address_line,''),customer_profiles.address_line),country=COALESCE(NULLIF(EXCLUDED.country,''),customer_profiles.country),updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
   return user;
 }
@@ -766,10 +766,11 @@ app.use((error, req, res, next) => {
 });
 const server = app.listen(PORT, () => console.log("DUTSTAR BANK listening on " + PORT + " with PostgreSQL"));
 const pendingSignupCleanup = setInterval(() => {
-  retireExpiredPendingSignups().catch(error => console.error("Pending signup cleanup failed:", error.message));
+  const cleanup = AUTH_PROVIDER === "neon" ? neonSignupStore.retireExpired() : retireExpiredPendingSignups();
+  cleanup.catch(error => console.error("Pending signup cleanup failed:", error.message));
 }, 30 * 1000);
 if (typeof pendingSignupCleanup.unref === "function") pendingSignupCleanup.unref();
-retireExpiredPendingSignups().catch(error => console.error("Initial pending signup cleanup failed:", error.message));
+(AUTH_PROVIDER === "neon" ? neonSignupStore.retireExpired() : retireExpiredPendingSignups()).catch(error => console.error("Initial pending signup cleanup failed:", error.message));
 async function shutdown() {
   clearInterval(pendingSignupCleanup);
   server.close(() => {
