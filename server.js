@@ -456,6 +456,38 @@ app.post("/api/resend-otp", resendOtpLimiter, async (req, res) => {
     res.json({ ok: true, message: "A new verification code has been sent." });
   } catch (error) { res.status(400).json({ error: error.message || "Could not resend verification code." }); }
 });
+const passwordResetSendLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+const passwordResetConfirmLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+app.post("/api/password-reset/send-code", passwordResetSendLimiter, async (req,res) => {
+  if (!authReady(res)) return;
+  const email=String(req.body.email||"").trim().toLowerCase();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({error:"Enter a valid email address."});
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
+  try {
+    await neonAuth.sendPasswordResetOtp({email});
+  } catch (error) {
+    // Keep the response identical whether or not an account exists.
+    console.warn("Password reset OTP delivery was not confirmed:", error.status || "unknown");
+  }
+  res.json({ok:true,message:"If this email belongs to a DUTSTAR account, a password reset code has been sent."});
+});
+app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,res) => {
+  if (!authReady(res)) return;
+  const email=String(req.body.email||"").trim().toLowerCase();
+  const otp=String(req.body.otp||"").trim();
+  const password=String(req.body.password||"");
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^\\d{6,8}$/.test(otp) || password.length<8 || password.length>72) {
+    return res.status(400).json({error:"Enter a valid email, verification code and a password of 8–72 characters."});
+  }
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
+  try {
+    await neonAuth.resetPasswordWithOtp({email,otp,password});
+    await neonSessionManager.clearLocalSession(req);
+    res.json({ok:true,message:"Your password has been set. You can now sign in with your email or username."});
+  } catch (error) {
+    res.status(400).json({error:"The code is invalid or expired, or the password could not be updated. Request a new code and try again."});
+  }
+});
 app.post("/api/login", async (req, res) => {
   if (!authReady(res)) return;
   const identifier = String(req.body.identifier || req.body.email || "").trim();
@@ -715,7 +747,8 @@ app.post("/api/security/change", current, async (req,res) => {
     if(!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
     if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
     else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
-    await neonAuth.checkVerificationOtp({email:req.user.email,otp:token,type:"email-verification"});
+    const checked=await neonAuth.checkVerificationOtp({email:req.user.email,otp:token,type:"email-verification"});
+    if(!checked.data || checked.data.success!==true)return res.status(400).json({error:"The email verification code is invalid or expired. Request a new code."});
     const hash=await bcrypt.hash(pin,12);
     await query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
     await audit(req.user.id,"TRANSACTION_PIN_UPDATED","Customer verified email and updated transaction PIN through Neon Auth.");
