@@ -1,0 +1,128 @@
+name: Import DUTSTAR development-preview data into Neon
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_public_data_import:
+        description: "Type IMPORT_DUTSTAR_PREVIEW_DATA to authorize this one-time preview data import"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import-preview-data:
+    if: github.ref == 'refs/heads/neon-development-preview-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Confirm isolated migration target
+        env:
+          CONFIRM_IMPORT: ${{ inputs.confirm_public_data_import }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_IMPORT" = "IMPORT_DUTSTAR_PREVIEW_DATA" || {
+            echo "Confirmation phrase did not match; no database was changed."
+            exit 1
+          }
+
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Parse and validate protected connection secrets
+        env:
+          SOURCE_URL: ${{ secrets.SUPABASE_PREVIEW_DATABASE_URL }}
+          TARGET_URL: ${{ secrets.NEON_PREVIEW_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SOURCE_URL" || { echo "Missing SUPABASE_PREVIEW_DATABASE_URL repository secret."; exit 1; }
+          test -n "$TARGET_URL" || { echo "Missing NEON_PREVIEW_DATABASE_URL repository secret."; exit 1; }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, unquote
+
+          pairs = [
+              ("SOURCE", os.environ["SOURCE_URL"], "db.jbymooidljfphnxkbhxm.supabase.co"),
+              ("TARGET", os.environ["TARGET_URL"], "ep-restless-butterfly-bdo4ypai"),
+          ]
+          env_path = os.environ["GITHUB_ENV"]
+          with open(env_path, "a", encoding="utf-8") as env:
+              for label, raw, expected_host in pairs:
+                  parsed = urlsplit(raw)
+                  if parsed.scheme not in ("postgres", "postgresql"):
+                      raise SystemExit(f"{label} URL must use PostgreSQL.")
+                  if not parsed.hostname or expected_host not in parsed.hostname:
+                      raise SystemExit(f"{label} host does not match the approved development-preview database.")
+                  if label == "TARGET" and "pooler" in parsed.hostname:
+                      raise SystemExit("Use the direct Neon branch connection for a data import.")
+                  values = {
+                      f"{label}_PGHOST": parsed.hostname,
+                      f"{label}_PGPORT": str(parsed.port or 5432),
+                      f"{label}_PGUSER": unquote(parsed.username or ""),
+                      f"{label}_PGPASSWORD": unquote(parsed.password or ""),
+                      f"{label}_PGDATABASE": unquote(parsed.path.lstrip("/")),
+                  }
+                  if not all(values.values()):
+                      raise SystemExit(f"{label} connection URL is incomplete.")
+                  for key, value in values.items():
+                      if any(ch in value for ch in "\\r\\n"):
+                          raise SystemExit(f"{label} connection value contains an invalid newline.")
+                      env.write(f"{key}={value}\n")
+          PY
+
+      - name: Export source row counts and verify empty Neon target
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_PREVIEW_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          COUNT_SQL="SELECT 'admin_restrictions',count(*) FROM public.admin_restrictions UNION ALL SELECT 'admin_settings',count(*) FROM public.admin_settings UNION ALL SELECT 'audit_logs',count(*) FROM public.audit_logs UNION ALL SELECT 'customer_preferences',count(*) FROM public.customer_preferences UNION ALL SELECT 'customer_profiles',count(*) FROM public.customer_profiles UNION ALL SELECT 'finance_accounts',count(*) FROM public.finance_accounts UNION ALL SELECT 'finance_entries',count(*) FROM public.finance_entries UNION ALL SELECT 'international_transfer_requests',count(*) FROM public.international_transfer_requests UNION ALL SELECT 'ledger_postings',count(*) FROM public.ledger_postings UNION ALL SELECT 'ledger_requests',count(*) FROM public.ledger_requests UNION ALL SELECT 'support_conversations',count(*) FROM public.support_conversations UNION ALL SELECT 'support_messages',count(*) FROM public.support_messages UNION ALL SELECT 'system_wallets',count(*) FROM public.system_wallets UNION ALL SELECT 'transaction_notes',count(*) FROM public.transaction_notes UNION ALL SELECT 'transaction_status_history',count(*) FROM public.transaction_status_history UNION ALL SELECT 'transactions',count(*) FROM public.transactions UNION ALL SELECT 'user_notification_preferences',count(*) FROM public.user_notification_preferences UNION ALL SELECT 'user_notifications',count(*) FROM public.user_notifications UNION ALL SELECT 'vault_access_grants',count(*) FROM public.vault_access_grants UNION ALL SELECT 'vault_credentials',count(*) FROM public.vault_credentials UNION ALL SELECT 'vault_mode_subscriptions',count(*) FROM public.vault_mode_subscriptions UNION ALL SELECT 'vault_preferences',count(*) FROM public.vault_preferences UNION ALL SELECT 'wallet_controls',count(*) FROM public.wallet_controls UNION ALL SELECT 'wallets',count(*) FROM public.wallets ORDER BY 1"
+          export PGHOST="$SOURCE_PGHOST" PGPORT="$SOURCE_PGPORT" PGUSER="$SOURCE_PGUSER" PGPASSWORD="$SOURCE_PGPASSWORD" PGDATABASE="$SOURCE_PGDATABASE" PGSSLMODE=require
+          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --field-separator='|' --command="$COUNT_SQL" > /tmp/source-counts.txt
+          export PGHOST="$TARGET_PGHOST" PGPORT="$TARGET_PGPORT" PGUSER="$TARGET_PGUSER" PGPASSWORD="$TARGET_PGPASSWORD" PGDATABASE="$TARGET_PGDATABASE" PGSSLMODE=require
+          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --command="SELECT 1" >/dev/null
+          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --field-separator='|' --command="$COUNT_SQL" > /tmp/target-counts.txt
+          if awk -F'|' '$2 != 0 { found=1 } END { exit !found }' /tmp/target-counts.txt; then
+            echo "Neon preview target is not empty. Import stopped without modifying it."
+            exit 1
+          fi
+          echo "Source row counts captured; target confirmed empty. No row contents are printed."
+
+      - name: Dump and restore development-preview public data
+        run: |
+          set -euo pipefail
+          export PGSSLMODE=require
+          export PGHOST="$SOURCE_PGHOST" PGPORT="$SOURCE_PGPORT" PGUSER="$SOURCE_PGUSER" PGPASSWORD="$SOURCE_PGPASSWORD" PGDATABASE="$SOURCE_PGDATABASE"
+          pg_dump --no-owner --no-acl --format=custom --data-only --schema=public --exclude-table=public.user_sessions --file=/tmp/dutstar-preview.dump
+          export PGHOST="$TARGET_PGHOST" PGPORT="$TARGET_PGPORT" PGUSER="$TARGET_PGUSER" PGPASSWORD="$TARGET_PGPASSWORD" PGDATABASE="$TARGET_PGDATABASE"
+          TRIGGERS_DISABLED=0
+          restore_triggers() {
+            if [ "$TRIGGERS_DISABLED" = "1" ]; then
+              psql --no-psqlrc --set ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.international_transfer_requests ENABLE TRIGGER dutstar_international_transfer_notification;
+          ALTER TABLE public.transactions ENABLE TRIGGER dutstar_transaction_notification;
+          ALTER TABLE public.users ENABLE TRIGGER dutstar_user_welcome_notification;
+          SQL
+            fi
+          }
+          trap restore_triggers EXIT
+          psql --no-psqlrc --set ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.international_transfer_requests DISABLE TRIGGER dutstar_international_transfer_notification;
+          ALTER TABLE public.transactions DISABLE TRIGGER dutstar_transaction_notification;
+          ALTER TABLE public.users DISABLE TRIGGER dutstar_user_welcome_notification;
+          SQL
+          TRIGGERS_DISABLED=1
+          pg_restore --no-owner --no-acl --data-only --single-transaction --exit-on-error --dbname="$TARGET_PGDATABASE" /tmp/dutstar-preview.dump
+          restore_triggers
+          TRIGGERS_DISABLED=0
+
+      - name: Verify every imported table count
+        run: |
+          set -euo pipefail
+          COUNT_SQL="SELECT 'admin_restrictions',count(*) FROM public.admin_restrictions UNION ALL SELECT 'admin_settings',count(*) FROM public.admin_settings UNION ALL SELECT 'audit_logs',count(*) FROM public.audit_logs UNION ALL SELECT 'customer_preferences',count(*) FROM public.customer_preferences UNION ALL SELECT 'customer_profiles',count(*) FROM public.customer_profiles UNION ALL SELECT 'finance_accounts',count(*) FROM public.finance_accounts UNION ALL SELECT 'finance_entries',count(*) FROM public.finance_entries UNION ALL SELECT 'international_transfer_requests',count(*) FROM public.international_transfer_requests UNION ALL SELECT 'ledger_postings',count(*) FROM public.ledger_postings UNION ALL SELECT 'ledger_requests',count(*) FROM public.ledger_requests UNION ALL SELECT 'support_conversations',count(*) FROM public.support_conversations UNION ALL SELECT 'support_messages',count(*) FROM public.support_messages UNION ALL SELECT 'system_wallets',count(*) FROM public.system_wallets UNION ALL SELECT 'transaction_notes',count(*) FROM public.transaction_notes UNION ALL SELECT 'transaction_status_history',count(*) FROM public.transaction_status_history UNION ALL SELECT 'transactions',count(*) FROM public.transactions UNION ALL SELECT 'user_notification_preferences',count(*) FROM public.user_notification_preferences UNION ALL SELECT 'user_notifications',count(*) FROM public.user_notifications UNION ALL SELECT 'vault_access_grants',count(*) FROM public.vault_access_grants UNION ALL SELECT 'vault_credentials',count(*) FROM public.vault_credentials UNION ALL SELECT 'vault_mode_subscriptions',count(*) FROM public.vault_mode_subscriptions UNION ALL SELECT 'vault_preferences',count(*) FROM public.vault_preferences UNION ALL SELECT 'wallet_controls',count(*) FROM public.wallet_controls UNION ALL SELECT 'wallets',count(*) FROM public.wallets ORDER BY 1"
+          export PGHOST="$TARGET_PGHOST" PGPORT="$TARGET_PGPORT" PGUSER="$TARGET_PGUSER" PGPASSWORD="$TARGET_PGPASSWORD" PGDATABASE="$TARGET_PGDATABASE" PGSSLMODE=require
+          psql --no-psqlrc --set ON_ERROR_STOP=1 --tuples-only --no-align --field-separator='|' --command="$COUNT_SQL" > /tmp/target-counts-after.txt
+          diff -u /tmp/source-counts.txt /tmp/target-counts-after.txt
+          echo "All 24 migrated table row counts match. Session rows were intentionally excluded."
