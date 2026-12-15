@@ -5,7 +5,15 @@
 // Auth identities are provisioned separately in Neon Auth; passwords and sessions
 // are deliberately not copied. public.user_sessions is intentionally excluded.
 
-const { Pool } = require("pg");
+const { Pool, types } = require("pg");
+
+// Preserve PostgreSQL timestamp text verbatim; JS Date conversion can shift wall-clock values.
+const preserveTimestampText = {
+  getTypeParser(oid, format) {
+    if (oid === 1114 || oid === 1184) return value => value;
+    return types.getTypeParser(oid, format);
+  }
+};
 
 const SOURCE_DATABASE_URL = process.env.SOURCE_DATABASE_URL;
 const TARGET_DATABASE_URL = process.env.TARGET_DATABASE_URL;
@@ -38,6 +46,7 @@ async function main() {
 
   const source = new Pool({
     connectionString: SOURCE_DATABASE_URL,
+    types: preserveTimestampText,
     ssl: { rejectUnauthorized: false },
     max: 2,
     connectionTimeoutMillis: 15000,
@@ -45,6 +54,7 @@ async function main() {
   });
   const target = new Pool({
     connectionString: TARGET_DATABASE_URL,
+    types: preserveTimestampText,
     ssl: { rejectUnauthorized: false },
     max: 2,
     connectionTimeoutMillis: 15000,
