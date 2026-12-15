@@ -55,10 +55,10 @@ module.exports = function createDutstarBackend(deps) {
     const [wallets, transactions, profile] = await Promise.all([
       pool.query("SELECT w.id,w.account_no,w.currency,w.balance_cents,w.status,w.daily_limit_cents,w.monthly_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
       pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
-      pool.query("SELECT phone,city,state,country,occupation FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
+      pool.query("SELECT phone,city,state,country,occupation,profile_avatar_key,profile_photo_data FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
     ]);
     res.json({
-      user: { id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,status:req.user.status,accountNo:req.user.account_no },
+      user: { id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,status:req.user.status,accountNo:req.user.account_no,profileAvatarKey:profile.rows[0]?.profile_avatar_key||"default",profilePhotoData:profile.rows[0]?.profile_photo_data||null },
       wallets: wallets.rows.map(w => Object.assign({}, w, { balance:money(w.balance_cents), dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents), monthlyLimit:w.monthly_limit_cents == null ? null : money(w.monthly_limit_cents) })),
       transactions: transactions.rows.map(formatTx),
       profile: profile.rows[0] || {}
