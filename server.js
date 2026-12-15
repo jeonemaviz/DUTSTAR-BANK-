@@ -25,9 +25,13 @@ const DATABASE_URL = AUTH_PROVIDER === "neon"
   ? (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)
   : (process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL);
 if (!DATABASE_URL) throw new Error(AUTH_PROVIDER === "neon" ? "NEON_DATABASE_URL must point directly to the selected Neon branch." : "DATABASE_URL is required. Configure the PostgreSQL connection string in Railway.");
+const postgresSslOptions = () => process.env.PGSSLMODE === "disable"
+  ? false
+  : { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== "false" };
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
+  // Validate PostgreSQL server certificates by default; only explicitly disable for local development.
+  ssl: postgresSslOptions(),
   max: Number(process.env.PG_POOL_MAX || 5),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 15000
@@ -36,7 +40,7 @@ pool.on("error", err => console.error("PostgreSQL pool error:", err.message));
 // Keep a separate low-volume connection to the existing Supabase database during the Neon transition.
 // This pool is for availability checks/rollback readiness only; application writes use the Neon pool.
 const legacySupabasePool = LEGACY_SUPABASE_DATABASE_URL && LEGACY_SUPABASE_DATABASE_URL !== DATABASE_URL
-  ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false }, max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
+  ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: postgresSslOptions(), max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
   : null;
 if (legacySupabasePool) legacySupabasePool.on("error", err => console.error("Supabase standby connection error:", err.message));
 
