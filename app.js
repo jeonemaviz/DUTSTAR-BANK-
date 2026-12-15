@@ -457,7 +457,7 @@ async function settings(section="home"){
   ["walletStylePreference","walletPositionPreference","balanceStylePreference","quickColumnsPreference"].forEach(id=>$("#"+id).value=String(p[({walletStylePreference:"walletStyle",walletPositionPreference:"walletPosition",balanceStylePreference:"balanceStyle",quickColumnsPreference:"quickColumns"})[id]]||$("#"+id).value));
   ["padding","margin","borderWidth","radius","zoom"].forEach(k=>$("#pref_"+k).value=p[k]??({padding:3,margin:3,borderWidth:1,radius:14,zoom:100}[k]));
   ["highContrast","reduceTransparency","underlineLinks","largerTargets"].forEach(k=>$("#pref_"+k).checked=!!p[k]);$("#customColorPreference").value=p.customColor||"#0f766e";document.querySelectorAll("[data-quick-pref]").forEach(el=>{el.checked=(p.quickActions||["transfer","bill","savings","history"]).includes(el.dataset.quickPref);el.onchange=update});
-  $("#resetPreferences").onclick=()=>{state.settings={font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"teal",motion:"normal",darkMode:false};savePreferences();settings("appearance")};
+  $("#resetPreferences").onclick=()=>{state.settings={font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"teal",customColor:"#0f766e",motion:"normal",darkMode:false,padding:3,margin:3,borderWidth:1,radius:14,zoom:100,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",quickColumns:2,quickActions:["transfer","bill","savings","history"],highContrast:false,reduceTransparency:false,underlineLinks:false,largerTargets:false};savePreferences();settings("appearance")};
   $("#settingsBack").onclick=back;return;
  }
  if(section==="notifications"){
