@@ -1613,3 +1613,19 @@ html[data-underlinelinks="true"] a,html[data-underlinelinks="true"] button.link{
 @media(max-width:520px){.profile-avatar-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.profile-avatar-section{align-items:flex-start}.profile-avatar-current{width:66px;height:66px;flex-basis:66px}.profile-avatar-option{padding:8px 3px}.profile-avatar-option>span{width:38px;height:38px;font-size:21px}}
 :root[data-mode="dark"] .profile-avatar-option{background:#17283b;border-color:#31465c;color:#e8eff7}
 :root[data-mode="dark"] .profile-avatar-option.selected{background:#193b39;border-color:#65b8a7}
+
+/* Accessibility preferences — applied consistently across the customer workspace */
+html[data-high-contrast="true"]{--line:#65788b!important;--muted:#3f5062!important}
+html[data-high-contrast="true"] body{color:#101c2b!important}
+html[data-high-contrast="true"] .card,html[data-high-contrast="true"] .settings-card,html[data-high-contrast="true"] .settings-list-card{border-color:#526579!important;box-shadow:0 0 0 1px #526579!important}
+html[data-high-contrast="true"] :is(a,button,input,select,textarea,label,.muted){color:inherit}
+html[data-reduce-transparency="true"] :is(.card,.settings-card,.settings-list-card,.topbar,.sidebar,.modal,.dropdown-menu){backdrop-filter:none!important;-webkit-backdrop-filter:none!important;opacity:1!important}
+html[data-underline-links="true"] :is(a,button.link,[role="link"]){text-decoration:underline!important;text-underline-offset:3px;text-decoration-thickness:1.5px}
+html[data-larger-targets="true"] :is(button,a.btn,.settings-list-row,input:not([type="checkbox"]):not([type="radio"]),select,textarea,[role="button"]){min-height:48px}
+html[data-larger-targets="true"] :is(input[type="checkbox"],input[type="radio"]){width:20px;height:20px}
+html[data-focus-visible="true"] :focus-visible{outline:3px solid #f0a928!important;outline-offset:3px!important;box-shadow:0 0 0 2px #fff!important}
+html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-motion="reduced"] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){html:not([data-motion="normal"]) *,html:not([data-motion="normal"]) *::before,html:not([data-motion="normal"]) *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.accessibility-card{display:grid;align-content:start;gap:8px}
+.accessibility-card .field{margin:4px 0 10px}
+.accessibility-card .notification-preference-row{min-height:54px}
