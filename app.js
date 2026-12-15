@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const $$=s=>Array.from(document.querySelectorAll(s));
-const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:loadPreferences(),dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null,vaultRemembered:false,pageLoadId:0};
+const state={user:null,page:"Overview",dashboard:null,adminData:null,showBalance:true,settings:null,dashboardLoadedAt:0,selectedCurrency:"USD",vaultTimer:null,vaultRemembered:false,pageLoadId:0};
 const currencies=["USD","EUR","GBP"];
 let dutstarRefreshRestore=null;
 try{if(sessionStorage.getItem("dutstar.lastPage"))dutstarRefreshRestore={scrollY:Number(sessionStorage.getItem("dutstar.scrollY")||0),contentScroll:Number(sessionStorage.getItem("dutstar.contentScroll")||0)};}catch{}
@@ -19,6 +19,8 @@ async function installDutstarApp(){
 const DEFAULT_PREFERENCES={font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"teal",motion:"normal",darkMode:false,padding:3,margin:3,borderWidth:1,radius:14,zoom:100,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",quickColumns:2,quickActions:["transfer","bill","savings","history"]};
 function normalizePreferences(raw={}){const p={...DEFAULT_PREFERENCES,...(raw&&typeof raw==="object"?raw:{})};const clamp=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback};p.padding=clamp(p.padding,0,8,3);p.margin=clamp(p.margin,0,8,3);p.borderWidth=clamp(p.borderWidth,0,4,1);p.radius=clamp(p.radius,0,28,14);p.zoom=clamp(p.zoom,80,120,100);p.quickColumns=clamp(p.quickColumns,2,4,2);p.quickActions=Array.isArray(p.quickActions)?p.quickActions.filter(x=>["transfer","bill","savings","history","wallets","profile"].includes(x)):DEFAULT_PREFERENCES.quickActions.slice();for(const k of ["darkMode","highContrast","reduceTransparency","underlineLinks","largerTargets"])p[k]=p[k]===true;return p}
 function loadPreferences(){try{return normalizePreferences(JSON.parse(localStorage.getItem("dutstar.preferences")||"{}"))}catch{return normalizePreferences()}}
+// Initialize after DEFAULT_PREFERENCES has been defined to avoid a startup temporal-dead-zone error.
+state.settings=loadPreferences();
 function applyPreferences(){const p=state.settings,root=document.documentElement;root.dataset.font=p.font||"small";root.dataset.fontFamily=p.fontFamily||"dm-sans";root.dataset.fontStyle=p.fontStyle||"normal";root.dataset.fontWeight=p.fontWeight||"normal";root.dataset.theme=p.theme;root.dataset.motion=p.motion;root.dataset.mode=p.darkMode?"dark":"light";root.dataset.walletStyle=p.walletStyle||"gradient";root.dataset.walletPosition=p.walletPosition||"top";root.dataset.balanceStyle=p.balanceStyle||"prominent";for(const k of ["highContrast","reduceTransparency","underlineLinks","largerTargets"])root.dataset[k]=p[k]?"true":"false";root.dataset.focusVisible=p.focusVisible!==false?"true":"false";for(const [k,v] of Object.entries({padding:(p.padding??3)*4+"px",margin:(p.margin??3)*4+"px",borderWidth:(p.borderWidth??1)+"px",radius:(p.radius??14)+"px",zoom:(p.zoom??100)+"%",customColor:p.customColor||"#0f766e",quickColumns:p.quickColumns||2}))root.style.setProperty("--dutstar-"+k,v);}
 let preferencesSaveTimer=null;
 function savePreferences(){
