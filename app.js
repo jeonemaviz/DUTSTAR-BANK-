@@ -635,13 +635,13 @@ async function settings(section="home"){
   <div class="field"><label for="currentPin">Current transaction PIN</label><input id="currentPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Enter current four-digit PIN"></div>
   <div class="field"><label for="newPin">New transaction PIN</label><input id="newPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Enter new four-digit PIN"></div>
   <div class="field"><label for="confirmPin">Confirm new PIN</label><input id="confirmPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Re-enter new PIN"></div>
-  <div class="field hidden" id="pinOtpField"><label for="pinEmailCode">Email verification code</label><input id="pinEmailCode" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Enter the 8-digit code emailed to you"></div>
+  <div class="field hidden" id="pinOtpField"><label for="pinEmailCode">Email verification code</label><input id="pinEmailCode" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Enter the email code"></div>
   <button class="btn block" id="savePin" type="button">Save transaction PIN</button><p class="field-hint">${p.transaction_pin_configured?"A transaction PIN is configured.":"No transaction PIN configured yet. Leave the current PIN blank for first-time setup."}</p><div class="success" id="pinSaved" aria-live="polite"></div><div class="error" id="pinError" role="alert"></div></section>
   <section class="card settings-card settings-security-card"><div class="settings-title"><span>♧</span><div><h3>Account password</h3><p>Change the password used to sign in to DUTSTAR.</p></div></div>
   <div class="field"><label for="oldpass">Current account password</label><input id="oldpass" type="password" autocomplete="current-password" placeholder="Enter current password"></div>
   <div class="field"><label for="newpass">New password (8+ characters)</label><input id="newpass" type="password" autocomplete="new-password" placeholder="Enter new password"></div>
   <div class="field"><label for="confirmPass">Confirm new password</label><input id="confirmPass" type="password" autocomplete="new-password" placeholder="Re-enter new password"></div>
-  <div class="field hidden" id="passOtpField"><label for="passEmailCode">Email verification code</label><input id="passEmailCode" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Enter the 8-digit code emailed to you"></div>
+  <div class="field hidden" id="passOtpField"><label for="passEmailCode">Email verification code</label><input id="passEmailCode" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Enter the email code"></div>
   <button class="btn block" id="changePass" type="button">Save account password</button><div class="success" id="passSaved" aria-live="polite"></div><div class="error" id="passerr" role="alert"></div></section>`);
   $("#settingsBack").onclick=back;
   const digits=id=>{const el=$("#"+id);el.value=el.value.replace(/\D/g,"").slice(0,4)};
@@ -653,18 +653,18 @@ async function settings(section="home"){
   $("#savePin").onclick=async()=>{if(pinBusy)return;const b=$("#savePin"),currentPin=$("#currentPin").value,newPin=$("#newPin").value,confirmPin=$("#confirmPin").value;$("#pinError").textContent="";$("#pinSaved").textContent="";
    if(!/^\d{4}$/.test(newPin)){$("#pinError").textContent="New transaction PIN must contain exactly four digits.";return}
    if(newPin!==confirmPin){$("#pinError").textContent="The new PIN and confirmation do not match.";$("#confirmPin").focus();return}
-   pinBusy=true;b.disabled=true;try{if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter all eight digits to save your new PIN.";$("#pinEmailCode").focus()}
-   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{8}$/.test(token))throw Error("Enter the complete eight-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
+   pinBusy=true;b.disabled=true;try{if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter the verification code to save your new PIN.";$("#pinEmailCode").focus()}
+   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{6,8}$/.test(token))throw Error("Enter the complete email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
    catch(e){$("#pinError").textContent=e.message}finally{pinBusy=false;b.disabled=false}};
-  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\d{8}$/.test($("#pinEmailCode").value))$("#savePin").click()});
+  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\d{6,8}$/.test($("#pinEmailCode").value))$("#savePin").click()});
   $("#changePass").onclick=async()=>{if(passBusy)return;const b=$("#changePass"),currentPassword=$("#oldpass").value,newPassword=$("#newpass").value,confirmPassword=$("#confirmPass").value;$("#passerr").textContent="";$("#passSaved").textContent="";
    if(!currentPassword){$("#passerr").textContent="Enter your current account password.";return}
    if(newPassword.length<8||newPassword.length>72){$("#passerr").textContent="New password must contain 8–72 characters.";return}
    if(newPassword!==confirmPassword){$("#passerr").textContent="The new password and confirmation do not match.";$("#confirmPass").focus();return}
-   passBusy=true;b.disabled=true;try{if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter all eight digits to save your new password.";$("#passEmailCode").focus()}
-   else{const token=$("#passEmailCode").value.trim();if(!/^\d{8}$/.test(token))throw Error("Enter the complete eight-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
+   passBusy=true;b.disabled=true;try{if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter the verification code to save your new password.";$("#passEmailCode").focus()}
+   else{const token=$("#passEmailCode").value.trim();if(!/^\d{6,8}$/.test(token))throw Error("Enter the complete email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
    catch(e){$("#passerr").textContent=e.message}finally{passBusy=false;b.disabled=false}};
-  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{8}$/.test($("#passEmailCode").value))$("#changePass").click()});
+  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{6,8}$/.test($("#passEmailCode").value))$("#changePass").click()});
  }
 }
 
