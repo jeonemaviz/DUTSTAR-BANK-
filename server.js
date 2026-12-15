@@ -440,7 +440,8 @@ const DEFAULT_CUSTOMER_PREFERENCES = {
 };
 function normalizeCustomerPreferences(raw={}) {
   const input=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
-  const p={...DEFAULT_CUSTOMER_PREFERENCES};
+  // Merge defaults underneath saved values so deployments can add new defaults without resetting customer choices. Preserve unknown keys for forward compatibility.
+  const p={...DEFAULT_CUSTOMER_PREFERENCES,...input};
   const pick=(key,allowed)=>allowed.includes(input[key])?input[key]:p[key];
   const clamp=(value,min,max,fallback)=>{const n=Number(value);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback};
   p.font=pick("font",["small","medium","large","compact","standard"]);
