@@ -115,6 +115,13 @@ async function findPendingSignup(email) {
   return result.rows[0] || null;
 }
 function authReady(res) {
+  if (AUTH_PROVIDER === "neon") {
+    if (!neonAuth || !neonSessionManager || !neonSignupStore) {
+      res.status(503).json({ error: "Neon authentication is not configured. Check NEON_AUTH_BASE_URL." });
+      return false;
+    }
+    return true;
+  }
   if (!supabase) {
     res.status(503).json({ error: "Authentication is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Railway variables." });
     return false;
@@ -270,6 +277,7 @@ function rememberValidatedUser(key, user) {
 }
 async function attachUserContext(req, user) {
   req.user = user;
+  if (AUTH_PROVIDER === "neon") return;
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { transport: WebSocket }
@@ -278,16 +286,24 @@ async function attachUserContext(req, user) {
     access_token: req.session.authAccessToken,
     refresh_token: req.session.authRefreshToken
   });
-  if (sessionResult.error || !sessionResult.data.session) {
-    throw sessionResult.error || new Error("Could not initialize the authenticated Supabase session.");
-  }
+  if (sessionResult.error || !sessionResult.data.session) throw sessionResult.error || new Error("Could not initialize the authenticated Supabase session.");
   req.supabaseUser = client;
-  // Keep the server-side session synchronized if Supabase rotated its tokens.
   req.session.authAccessToken = sessionResult.data.session.access_token;
   req.session.authRefreshToken = sessionResult.data.session.refresh_token;
 }
 async function current(req, res, next) {
   try {
+    if (AUTH_PROVIDER === "neon") {
+      if (!neonSessionManager) return res.status(503).json({ error: "Neon authentication is not configured." });
+      const authenticated = await neonSessionManager.getAuthenticatedUser(req);
+      if (!authenticated) {
+        if (req.session) req.session.destroy(() => {});
+        return res.status(401).json({ error: "Please sign in again." });
+      }
+      req.user = authenticated.localUser;
+      req.neonAuthUser = authenticated.authUser;
+      return next();
+    }
     if (!supabase) return res.status(503).json({ error: "Authentication is not configured." });
     if (!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(401).json({ error: "Please sign in." });
     const initialCacheKey = authCacheKey(req);
@@ -378,14 +394,26 @@ app.post("/api/register", async (req, res) => {
     return res.status(400).json({ error: "Enter a valid name and email. Password must be at least 8 characters." });
   }
   try {
-    await retireExpiredPendingSignups(email);
-    const pending = await findPendingSignup(email);
-    if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
+    if (AUTH_PROVIDER === "neon") {
+      await neonSignupStore.retireExpired(email);
+      const pendingNeon = await neonSignupStore.find(email);
+      if (pendingNeon) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification." });
+    } else {
+      await retireExpiredPendingSignups(email);
+      const pending = await findPendingSignup(email);
+      if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
+    }
     await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
     await query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
     const usernameUsed = await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 LIMIT 1", [username]);
     if (usernameUsed.rowCount) return res.status(409).json({ error: "That username is already in use. Choose another username." });
     const metadata = { username, full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };
+    if (AUTH_PROVIDER === "neon") {
+      await neonSessionManager.signUp(req, { email, password, name });
+      await neonSignupStore.save(email, metadata);
+      // Managed Auth sends the signup verification OTP when send_verification_email_on_sign_up is enabled.
+      return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
+    }
     const result = await supabase.auth.signUp({ email, password, options: { data: metadata } });
     if (result.error) return res.status(400).json({ error: result.error.message });
     if (result.data.session) {
@@ -400,8 +428,17 @@ app.post("/api/verify-otp", async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
   const token = String(req.body.token || "").trim();
-  if (!/^.+@.+\..+$/.test(email) || !/^\d{8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete 8-digit verification code." });
+  if (!/^.+@.+\..+$/.test(email) || !/^\d{6,8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete verification code." });
   try {
+    if (AUTH_PROVIDER === "neon") {
+      const pendingNeon = await neonSignupStore.find(email);
+      if (!pendingNeon) return res.status(410).json({ error: "This signup has expired. Create a new account using the same email address." });
+      const verified = await neonSessionManager.verifyEmailOtp(req, { email, otp: token }, pendingNeon.metadata);
+      if (!verified.authenticated) return res.status(400).json({ error: "Email verification succeeded, but a verified Neon session was not established. Please sign in." });
+      await neonSignupStore.consume(email);
+      const user = verified.authenticated.localUser;
+      return res.json({ verified: true, user: publicUser(user) });
+    }
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
     if (!pending) return res.status(410).json({ error: "This signup has expired because the email was not verified within five minutes. Create a new account using the same email address." });
@@ -418,6 +455,12 @@ app.post("/api/resend-otp", resendOtpLimiter, async (req, res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
   if (!/^.+@.+\..+$/.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
   try {
+    if (AUTH_PROVIDER === "neon") {
+      const pendingNeon = await neonSignupStore.find(email);
+      if (!pendingNeon) return res.status(410).json({ error: "This signup has expired. Please create a new account using the same email address." });
+      await neonAuth.sendVerificationOtp({ email, type: "email-verification" });
+      return res.json({ ok: true, message: "A new verification code has been sent." });
+    }
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
     if (!pending) return res.status(410).json({ error: "This signup has expired. Please create a new account using the same email address." });
@@ -425,6 +468,38 @@ app.post("/api/resend-otp", resendOtpLimiter, async (req, res) => {
     if (result.error) return res.status(400).json({ error: result.error.message });
     res.json({ ok: true, message: "A new verification code has been sent." });
   } catch (error) { res.status(400).json({ error: error.message || "Could not resend verification code." }); }
+});
+const passwordResetSendLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+const passwordResetConfirmLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+app.post("/api/password-reset/send-code", passwordResetSendLimiter, async (req,res) => {
+  if (!authReady(res)) return;
+  const email=String(req.body.email||"").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({error:"Enter a valid email address."});
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
+  try {
+    await neonAuth.sendPasswordResetOtp({email});
+  } catch (error) {
+    // Keep the response identical whether or not an account exists.
+    console.warn("Password reset OTP delivery was not confirmed:", error.status || "unknown");
+  }
+  res.json({ok:true,message:"If this email belongs to a DUTSTAR account, a password reset code has been sent."});
+});
+app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,res) => {
+  if (!authReady(res)) return;
+  const email=String(req.body.email||"").trim().toLowerCase();
+  const otp=String(req.body.otp||"").trim();
+  const password=String(req.body.password||"");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6,8}$/.test(otp) || password.length<8 || password.length>72) {
+    return res.status(400).json({error:"Enter a valid email, verification code and a password of 8–72 characters."});
+  }
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
+  try {
+    await neonAuth.resetPasswordWithOtp({email,otp,password});
+    await neonSessionManager.clearLocalSession(req);
+    res.json({ok:true,message:"Your password has been set. You can now sign in with your email or username."});
+  } catch (error) {
+    res.status(400).json({error:"The code is invalid or expired, or the password could not be updated. Request a new code and try again."});
+  }
 });
 app.post("/api/login", async (req, res) => {
   if (!authReady(res)) return;
@@ -445,6 +520,12 @@ app.post("/api/login", async (req, res) => {
       if (!found.rows[0]) return res.status(401).json({ error: "Email/username or password is incorrect." });
       email = found.rows[0].email;
     }
+    if (AUTH_PROVIDER === "neon") {
+      const authenticated = await neonSessionManager.signIn(req, { email, password });
+      const user = authenticated.localUser;
+      await audit(user.id, "LOGIN", "Authenticated with Neon email/username and password.");
+      return res.json({ user: publicUser(user), session: { expiresIn: 3600 } });
+    }
     const result = await supabase.auth.signInWithPassword({ email, password });
     if (result.error || !result.data.session || !result.data.user) return res.status(401).json({ error: "Email/username or password is incorrect. Check your credentials and try again." });
     if (!result.data.user.email_confirmed_at) return res.status(403).json({ error: "This account still requires email verification. Contact your administrator if it was created for you." });
@@ -457,7 +538,13 @@ app.post("/api/login", async (req, res) => {
     return res.status(401).json({ error: "Sign in could not be completed. Please check your credentials and try again." });
   }
 });
-app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
+app.post("/api/logout", async (req, res, next) => {
+  try {
+    if (AUTH_PROVIDER === "neon") await neonSessionManager.signOut(req);
+    else await new Promise(resolve => req.session.destroy(() => resolve()));
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
 app.get("/api/me", current, (req, res) => res.json({ user: publicUser(req.user) }));
 
 const DEFAULT_CUSTOMER_PREFERENCES = {
@@ -649,6 +736,10 @@ app.post("/api/security/send-code", current, async (req,res) => {
    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
   }
+  if(AUTH_PROVIDER==="neon"){
+   await neonAuth.sendVerificationOtp({email:req.user.email,type:type==="password"?"forget-password":"email-verification"});
+   return res.json({ok:true,message:"A six-digit verification code was sent to your account email."});
+  }
   const result=await req.supabaseUser.auth.reauthenticate();
   if(result.error)return res.status(400).json({error:result.error.message});
   res.json({ok:true,message:"A six-digit verification code was sent to your account email."});
@@ -658,11 +749,34 @@ app.post("/api/security/change", current, async (req,res) => {
  const type=String(req.body.type||""),token=String(req.body.token||"").trim();
  const currentPassword=String(req.body.currentPassword||""),currentPin=String(req.body.currentPin||"").trim();
  const pin=String(req.body.pin||"").trim(),newPassword=String(req.body.newPassword||"");
- if(!/^\d{8}$/.test(token))return res.status(400).json({error:"Enter the complete eight-digit email verification code."});
+ if(!/^\d{6,8}$/.test(token))return res.status(400).json({error:"Enter the complete email verification code."});
  if(!["pin","password"].includes(type))return res.status(400).json({error:"Invalid security update."});
  if(type==="pin"&&!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
  if(type==="password"&&(newPassword.length<8||newPassword.length>72))return res.status(400).json({error:"New password must contain 8–72 characters."});
  try{
+  if(AUTH_PROVIDER==="neon"){
+   const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+   if(type==="pin"){
+    if(!/^\d{4}$/.test(pin))return res.status(400).json({error:"Transaction PIN must contain exactly four digits."});
+    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
+    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
+    const checked=await neonAuth.checkVerificationOtp({email:req.user.email,otp:token,type:"email-verification"});
+    if(!checked.data || checked.data.success!==true)return res.status(400).json({error:"The email verification code is invalid or expired. Request a new code."});
+    const hash=await bcrypt.hash(pin,12);
+    await query("INSERT INTO public.vault_credentials(user_id,transaction_pin_hash) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET transaction_pin_hash=EXCLUDED.transaction_pin_hash,updated_at=now()",[req.user.id,hash]);
+    await audit(req.user.id,"TRANSACTION_PIN_UPDATED","Customer verified email and updated transaction PIN through Neon Auth.");
+    await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Transaction PIN changed","Your transaction PIN was successfully updated.","{}"]);
+    return res.json({ok:true,message:"Transaction PIN updated successfully."});
+   }
+   if(!currentPassword||currentPassword.length>72)return res.status(400).json({error:"Enter your current account password."});
+   try { await neonAuth.signInEmail({email:req.user.email,password:currentPassword}); }
+   catch { return res.status(400).json({error:"Current account password is incorrect."}); }
+   await neonAuth.resetPasswordWithOtp({email:req.user.email,otp:token,password:newPassword});
+   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password through Neon Auth.");
+   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was successfully updated. Please sign in again.","{}"]);
+   await neonSessionManager.signOut(req);
+   return res.json({ok:true,message:"Account password updated successfully. Please sign in again."});
+  }
   if(type==="pin"){
    const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
