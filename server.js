@@ -14,8 +14,17 @@ const fs = require("fs");
 types.setTypeParser(20, value => Number(value));
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const DATABASE_URL = process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL;
-if (!DATABASE_URL) throw new Error("DATABASE_URL is required. Configure the Supabase PostgreSQL connection string in Railway.");
+const AUTH_PROVIDER = String(process.env.AUTH_PROVIDER || "supabase").trim().toLowerCase();
+if (!["supabase", "neon"].includes(AUTH_PROVIDER)) throw new Error("AUTH_PROVIDER must be supabase or neon.");
+// In Neon mode, keep the existing Supabase DATABASE_URL intact as a hot-standby connection.
+// Put the Neon primary connection in NEON_DATABASE_URL; legacy Supabase credentials remain available for rollback.
+const LEGACY_SUPABASE_DATABASE_URL = AUTH_PROVIDER === "neon" && process.env.NEON_DATABASE_URL
+  ? (process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL || "")
+  : "";
+const DATABASE_URL = AUTH_PROVIDER === "neon"
+  ? (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)
+  : (process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL);
+if (!DATABASE_URL) throw new Error(AUTH_PROVIDER === "neon" ? "NEON_DATABASE_URL must point directly to the selected Neon branch." : "DATABASE_URL is required. Configure the PostgreSQL connection string in Railway.");
 const pool = new Pool({
   connectionString: DATABASE_URL,
   ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
@@ -24,6 +33,12 @@ const pool = new Pool({
   connectionTimeoutMillis: 15000
 });
 pool.on("error", err => console.error("PostgreSQL pool error:", err.message));
+// Keep a separate low-volume connection to the existing Supabase database during the Neon transition.
+// This pool is for availability checks/rollback readiness only; application writes use the Neon pool.
+const legacySupabasePool = LEGACY_SUPABASE_DATABASE_URL && LEGACY_SUPABASE_DATABASE_URL !== DATABASE_URL
+  ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false }, max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
+  : null;
+if (legacySupabasePool) legacySupabasePool.on("error", err => console.error("Supabase standby connection error:", err.message));
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
@@ -151,6 +166,19 @@ async function ensureLocalUser(authUser) {
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
   return user;
 }
+
+const neonAuth = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-auth-adapter").createNeonAuthAdapter({
+      baseUrl: process.env.NEON_AUTH_BASE_URL,
+      origin: process.env.NEON_AUTH_ORIGIN || process.env.APP_ORIGIN || ""
+    })
+  : null;
+const neonSignupStore = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-signup-store").createNeonSignupStore({ query, ttlMinutes: 5 })
+  : null;
+const neonSessionManager = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-session-manager").createNeonSessionManager({ auth: neonAuth, ensureLocalUser })
+  : null;
 
 app.disable("x-powered-by");
 app.disable("etag");
