@@ -13,7 +13,7 @@ module.exports = function createDutstarBackend(deps) {
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
   const internationalStatusSchemaReady = pool.query("ALTER TABLE public.international_transfer_requests ALTER COLUMN status SET DEFAULT 'completed'").then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_status_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD CONSTRAINT international_transfer_requests_status_check CHECK (status IN ('completed','pending_review','quoted','approved','rejected','cancelled'))")).then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_destination_currency_check")).then(() => pool.query("ALTER TABLE public.vault_preferences ADD COLUMN IF NOT EXISTS transfer_email_status text NOT NULL DEFAULT 'completed'")).then(() => pool.query("ALTER TABLE public.vault_preferences ADD COLUMN IF NOT EXISTS transfer_email_subject text")).then(() => pool.query("ALTER TABLE public.vault_preferences ADD COLUMN IF NOT EXISTS transfer_email_message text")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_email text")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_notification_status text NOT NULL DEFAULT 'not_requested'")).catch(error => { console.error("International transfer schema update failed:", error.message); throw error; });
 
-  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],SYSTEM_LEDGER_UNAVAILABLE:[503,"The internal sandbox ledger is unavailable for this currency. No debit was posted."], REQUEST_NOT_PENDING:[409,"This ledger request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], RECIPIENT_EMAIL_MODE_REQUIRED:[403,"Recipient email notifications require an active Vault Mode 3 or Mode 4."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
+  const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available balance."],SYSTEM_LEDGER_UNAVAILABLE:[503,"This currency wallet is temporarily unavailable. No debit was made."], REQUEST_NOT_PENDING:[409,"This request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], RECIPIENT_EMAIL_MODE_REQUIRED:[403,"Recipient email notifications require an active Vault Mode 3 or Mode 4."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
   const money = cents => (Number(cents || 0) / 100).toFixed(2);
   const toCents = value => Math.round(Number(value) * 100);
   const validAmount = value => Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
@@ -52,13 +52,15 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/dashboard", current, wrap(async (req, res) => {
     await ensureWalletAccountNumbers();
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
     const [wallets, transactions, profile] = await Promise.all([
       pool.query("SELECT w.id,w.account_no,w.currency,w.balance_cents,w.status,w.daily_limit_cents,w.monthly_limit_cents,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE w.user_id=$1 ORDER BY w.currency", [req.user.id]),
       pool.query(txRow + " WHERE t.from_user_id=$1 OR t.to_user_id=$1 ORDER BY t.id DESC LIMIT 20", [req.user.id]),
-      pool.query("SELECT phone,city,state,country,occupation FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
+      pool.query("SELECT phone,city,state,country,occupation,profile_avatar_key,profile_photo_data FROM public.customer_profiles WHERE user_id=$1", [req.user.id])
     ]);
     res.json({
-      user: { id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,status:req.user.status,accountNo:req.user.account_no },
+      user: { id:req.user.id,name:req.user.name,email:req.user.email,role:req.user.role,status:req.user.status,accountNo:req.user.account_no,profileAvatarKey:profile.rows[0]?.profile_avatar_key||"default",profilePhotoData:profile.rows[0]?.profile_photo_data||null },
       wallets: wallets.rows.map(w => Object.assign({}, w, { balance:money(w.balance_cents), dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents), monthlyLimit:w.monthly_limit_cents == null ? null : money(w.monthly_limit_cents) })),
       transactions: transactions.rows.map(formatTx),
       profile: profile.rows[0] || {}
@@ -104,7 +106,8 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/profile", current, wrap(async (req, res) => {
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
-    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.username,p.profile_photo_data FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text");
+    const r = await pool.query("SELECT u.name,u.email,u.account_no,u.created_at,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.username,p.profile_photo_data,p.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id WHERE u.id=$1", [req.user.id]);
     res.json(r.rows[0]);
   }));
 
@@ -136,7 +139,17 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true,message:"Profile photo updated."});
   }));
 
-  router.put("/profile", current, wrap(async (req, res) => {
+  router.put("/profile/avatar", current, wrap(async (req,res) => {
+    const avatar=String(req.body.avatar||"");
+    const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon"]);
+    if(!allowed.has(avatar))return fail(res,400,"Choose an avatar from the available gallery.");
+    await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text");
+    await pool.query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,profile_photo_data,updated_at) VALUES($1,$2,NULL,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
+    await audit(pool,req.user.id,"CUSTOMER_PROFILE_AVATAR_UPDATED","Customer selected a profile avatar.");
+    res.json({ok:true,message:"Profile avatar saved."});
+  }));
+
+router.put("/profile", current, wrap(async (req, res) => {
     const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country||"Nigeria",80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
     if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
     await tx(async db=>{
@@ -188,9 +201,9 @@ module.exports = function createDutstarBackend(deps) {
         await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,'Internal ledger transfer posted')", [inserted.rows[0].id,req.user.id]);
         await audit(db,req.user.id,"INTERNAL_TRANSFER_POSTED",currency+" "+money(value)+" to "+account+" ref "+ref);
       });
-      res.json({ ok:true, message:"Internal ledger transfer completed.", reference:ref, settlement:"internal_only" });
+      res.json({ ok:true, message:"Transfer recorded in your DUTSTAR account.", reference:ref, settlement:"internal_only" });
     } catch (e) {
-      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],MONTHLY_LIMIT:[400,"This transfer exceeds your configured monthly wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
+      const errors = {TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],RECIPIENT_UNAVAILABLE:[404,"Recipient account was not found or is inactive."],SELF_TRANSFER:[400,"You cannot transfer to your own account."],SOURCE_WALLET_DISABLED:[403,"This wallet is frozen or transfers are disabled."],INSUFFICIENT_BALANCE:[400,"Insufficient available balance."],DAILY_LIMIT:[400,"This transfer exceeds your configured daily wallet limit."],MONTHLY_LIMIT:[400,"This transfer exceeds your configured monthly wallet limit."],VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."],PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
       if (errors[e.message]) return fail(res,errors[e.message][0],errors[e.message][1]);
       throw e;
     }
@@ -226,11 +239,11 @@ module.exports = function createDutstarBackend(deps) {
         await addPosting(db,inserted.id,null,system.id,"credit",value);
         await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,'Bill-payment sandbox ledger entry recorded; no external biller contacted or paid.')",[inserted.id,req.user.id]);
         await audit(db,req.user.id,"BILL_PAYMENT_SANDBOX_POSTED",currency+" "+money(value)+" "+category+" "+provider+" ref "+ref+"; external settlement=false.");
-        await db.query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"transaction","Bill-payment record created","Your "+category+" bill-payment entry was recorded in the DUTSTAR internal sandbox. No external biller was paid.",JSON.stringify({reference:ref,amount:money(value),currency})]);
+        await db.query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"transaction","Bill-payment record created","Your "+category+" payment record was created in DUTSTAR. The service provider has not been paid.",JSON.stringify({reference:ref,amount:money(value),currency})]);
       });
-      res.status(201).json({ok:true,reference:ref,status:"completed",settlement:"internal_only",message:"Bill-payment entry recorded in the DUTSTAR internal sandbox. No external provider was contacted and no bill was settled."});
+      res.status(201).json({ok:true,reference:ref,status:"completed",settlement:"internal_only",message:"Bill payment record created in DUTSTAR. The service provider has not been paid and the service account has not been credited."});
     }catch(e){
-      const errors={WALLET_RESTRICTED:[403,"Wallet access is restricted on this account."],SOURCE_WALLET_DISABLED:[403,"The selected wallet is disabled or unavailable."],PIN_NOT_CONFIGURED:[428,"Set up your transaction PIN in Dashboard Settings before paying bills."],PIN_INVALID:[401,"The transaction PIN is incorrect."],INSUFFICIENT_BALANCE:[400,"Insufficient available ledger balance."],SYSTEM_WALLET_UNAVAILABLE:[503,"The internal ledger wallet for this currency is unavailable."],DAILY_LIMIT:[400,"This payment exceeds your configured daily wallet limit."],MONTHLY_LIMIT:[400,"This payment exceeds your configured monthly wallet limit."]};
+      const errors={WALLET_RESTRICTED:[403,"Wallet access is restricted on this account."],SOURCE_WALLET_DISABLED:[403,"The selected wallet is disabled or unavailable."],PIN_NOT_CONFIGURED:[428,"Set up your transaction PIN in Dashboard Settings before paying bills."],PIN_INVALID:[401,"The transaction PIN is incorrect."],INSUFFICIENT_BALANCE:[400,"Insufficient available balance."],SYSTEM_WALLET_UNAVAILABLE:[503,"The internal ledger wallet for this currency is unavailable."],DAILY_LIMIT:[400,"This payment exceeds your configured daily wallet limit."],MONTHLY_LIMIT:[400,"This payment exceeds your configured monthly wallet limit."]};
       if(errors[e.message])return fail(res,errors[e.message][0],errors[e.message][1]);
       throw e;
     }
@@ -271,7 +284,7 @@ module.exports = function createDutstarBackend(deps) {
       pool.query("SELECT email_alerts,receipt_emails,require_vault_for_transfer,transfer_email_status,transfer_email_subject,transfer_email_message FROM public.vault_preferences WHERE user_id=$1",[req.user.id]),
       pool.query("SELECT restriction_type,reason FROM public.admin_restrictions WHERE user_id=$1 AND active=true AND restriction_type IN ('vault_access','wallet_access')",[req.user.id])
     ]);
-    res.json({accountNo:req.user.account_no,name:req.user.name,email:req.user.email,wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),security:credential.rows[0] || {passcode_configured:false,transaction_pin_configured:false},preferences:prefs.rows[0] || {email_alerts:true,receipt_emails:true,require_vault_for_transfer:false,transfer_email_status:"completed"},restrictions:restrictions.rows,sessionUnlocked:!!req.session.vaultUnlockedAt,note:"Private Vault controls protect DUTSTAR application records. They do not custody funds or initiate external payments."});
+    res.json({accountNo:req.user.account_no,name:req.user.name,email:req.user.email,wallets:wallets.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents)})),security:credential.rows[0] || {passcode_configured:false,transaction_pin_configured:false},preferences:prefs.rows[0] || {email_alerts:true,receipt_emails:true,require_vault_for_transfer:false,transfer_email_status:"completed"},restrictions:restrictions.rows,sessionUnlocked:!!req.session.vaultUnlockedAt,note:"Private Vault controls protect your DUTSTAR account activity. They do not hold funds at a bank or initiate external payments."});
   }));
 
   router.post("/vault/passcode/setup", current, wrap(async (req,res) => {
@@ -334,7 +347,7 @@ module.exports = function createDutstarBackend(deps) {
 
   router.get("/wallets", current, wrap(async (req,res) => {
     await ensureWalletAccountNumbers();
-    const r = await pool.query("SELECT id,account_no,currency,balance_cents,status,daily_limit_cents,monthly_limit_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[req.user.id]);
+    const r = await pool.query("SELECT id,account_no,currency,balance_cents,status,daily_limit_cents,monthly_limit_cents FROM public.wallets w WHERE w.user_id=$1 ORDER BY w.currency",[req.user.id]);
     res.json(r.rows.map(w=>Object.assign({},w,{balance:money(w.balance_cents),dailyLimit:w.daily_limit_cents == null ? null : money(w.daily_limit_cents),monthlyLimit:w.monthly_limit_cents == null ? null : money(w.monthly_limit_cents)})));
   }));
 
@@ -542,12 +555,12 @@ module.exports = function createDutstarBackend(deps) {
       await db.query("INSERT INTO public.transaction_status_history(transaction_id,old_status,new_status,changed_by,note) VALUES($1,NULL,'completed',$2,$3)",[tr.id,req.user.id,reason]);
       await audit(db,req.user.id,"LEDGER_ADJUSTMENT",direction+" "+currency+" "+money(value)+" for "+account+"; "+reason);
     });
-    res.json({ok:true,message:"Auditable internal ledger adjustment posted.",reference:ref});
+    res.json({ok:true,message:"Account balance adjustment recorded.",reference:ref});
   }));
 
   router.post("/ledger-requests", current, wrap(async (req,res) => {
     const currency=clean(req.body.currency,3).toUpperCase(), amount=req.body.amount, type=clean(req.body.type,20), description=clean(req.body.description,240);
-    if (!currencies.includes(currency) || !validAmount(amount) || !["credit_review","debit_review"].includes(type)) return fail(res,400,"Enter a valid ledger review request.");
+    if (!currencies.includes(currency) || !validAmount(amount) || !["credit_review","debit_review"].includes(type)) return fail(res,400,"Enter a valid balance adjustment request.");
     const r=await pool.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[reference(),req.user.id,currency,toCents(amount),type,description]);
     await audit(pool,req.user.id,"LEDGER_REVIEW_REQUESTED",type+" "+currency+" "+money(toCents(amount)));
     res.status(201).json(r.rows[0]);
@@ -892,7 +905,7 @@ module.exports = function createDutstarBackend(deps) {
       let transactionId=null,transactionRef=null,row;
       const walletLocked=(await client.query("SELECT id,balance_cents FROM public.wallets WHERE user_id=$1 AND currency=$2 AND status='active' FOR UPDATE",[req.user.id,currency])).rows[0];
       const system=(await client.query("SELECT * FROM public.system_wallets WHERE currency=$1 FOR UPDATE",[currency])).rows[0];
-      if(!walletLocked||!system){await client.query("ROLLBACK");return fail(res,404,"The selected sandbox ledger or active wallet is unavailable.");}
+      if(!walletLocked||!system){await client.query("ROLLBACK");return fail(res,404,"The selected currency wallet is unavailable.");}
       if(!credit&&Number(walletLocked.balance_cents)<=0){await client.query("ROLLBACK");return fail(res,409,"Your selected wallet has no positive available balance to debit.");}
       if(!credit&&Number(walletLocked.balance_cents)<value){await client.query("ROLLBACK");return fail(res,409,"The debit amount exceeds your available wallet balance.");}
       const txRef=reference();
@@ -1130,7 +1143,7 @@ module.exports = function createDutstarBackend(deps) {
       await pool.query("UPDATE public.international_transfer_requests SET recipient_notification_status=$1,updated_at=now() WHERE reference=$2",[notificationStatus,ref]);
     }
     const notice=notificationStatus==="sent"?" Recipient notification email sent.":notificationStatus==="not_configured"?" Recipient email saved, but email delivery is not configured; set RESEND_API_KEY and RESEND_FROM_EMAIL in Railway.":notificationStatus==="failed"?" Recipient email saved, but delivery failed; check the email provider configuration and logs.":"";
-    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_sandbox",sourceCurrency:sc,sourceAmount:Number(amount),destinationCurrency:dc,recipientAmount:Number((recipientAmountCents/100).toFixed(2)),quotedRate:fx.rate,rateDate:fx.date,rateSource:fx.source,recipientEmail:recipientEmail||null,notificationStatus,message:"International transfer recorded in the DUTSTAR internal sandbox. Your source wallet was debited and transaction history updated. No external bank payment or settlement occurred."+notice});
+    res.status(201).json({ok:true,reference:ref,status:"completed",completionScope:"dutstar_internal_sandbox",sourceCurrency:sc,sourceAmount:Number(amount),destinationCurrency:dc,recipientAmount:Number((recipientAmountCents/100).toFixed(2)),quotedRate:fx.rate,rateDate:fx.date,rateSource:fx.source,recipientEmail:recipientEmail||null,notificationStatus,message:"International transfer instruction recorded in DUTSTAR and the source wallet was debited. No external bank payment or settlement occurred."+notice});
   }));
   router.get("/admin/international-transfers",current,admin,wrap(async(req,res)=>{
     const rows=await pool.query("SELECT r.*,u.name AS customer_name,u.email AS customer_email FROM public.international_transfer_requests r JOIN public.users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT 300");
@@ -1152,6 +1165,79 @@ module.exports = function createDutstarBackend(deps) {
     if(!found)return fail(res,404,"International transfer request not found.");
     res.json({ok:true,status,message:"Internal review status updated only; no external payment was initiated."});
   }));
+
+
+  // Internal savings and investment ledger. No external provider or return is implied.
+  router.get("/finance", current, wrap(async (req,res) => {
+    const [accounts,entries,wallets]=await Promise.all([
+      pool.query("SELECT id,account_type,name,currency,target_cents,target_date,balance_cents,status,created_at FROM public.finance_accounts WHERE user_id=$1 ORDER BY status,created_at DESC",[req.user.id]),
+      pool.query("SELECT e.id,e.reference,e.account_id,e.entry_type,e.currency,e.amount_cents,e.description,e.created_at,a.name AS account_name,a.account_type FROM public.finance_entries e JOIN public.finance_accounts a ON a.id=e.account_id WHERE e.user_id=$1 ORDER BY e.id DESC LIMIT 30",[req.user.id]),
+      pool.query("SELECT id,currency,balance_cents,status,COALESCE(c.transfer_enabled,true) AS transfer_enabled FROM public.wallets w LEFT JOIN public.wallet_controls c ON c.wallet_id=w.id WHERE user_id=$1 ORDER BY currency",[req.user.id])
+    ]);
+    res.json({
+      accounts:accounts.rows.map(a=>({...a,target: a.target_cents==null?null:money(a.target_cents),balance:money(a.balance_cents)})),
+      entries:entries.rows.map(e=>({...e,amount:money(e.amount_cents)})),
+      wallets:wallets.rows.map(w=>({...w,balance:money(w.balance_cents)}))
+    });
+  }));
+  router.post("/finance/accounts", current, wrap(async (req,res) => {
+    const type=clean(req.body.accountType,16),name=clean(req.body.name,80),currency=clean(req.body.currency,3).toUpperCase();
+    const target=req.body.targetAmount==null||req.body.targetAmount===""?null:req.body.targetAmount;
+    const targetDate=clean(req.body.targetDate,10)||null;
+    if(!["savings","investment"].includes(type)||name.length<2||!currencies.includes(currency))return fail(res,400,"Enter a name, type and supported currency.");
+    if(target!==null&&!validAmount(target))return fail(res,400,"Enter a valid savings target.");
+    if(targetDate&&!/^\d{4}-\d{2}-\d{2}$/.test(targetDate))return fail(res,400,"Choose a valid target date.");
+    const row=(await pool.query("INSERT INTO public.finance_accounts(user_id,account_type,name,currency,target_cents,target_date) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,account_type,name,currency,target_cents,target_date,balance_cents,status,created_at",[req.user.id,type,name,currency,target===null?null:toCents(target),targetDate])).rows[0];
+    await audit(pool,req.user.id,"FINANCE_ACCOUNT_CREATED",type+" account "+name+" · "+currency);
+    res.status(201).json({ok:true,account:{...row,target:row.target_cents==null?null:money(row.target_cents),balance:money(row.balance_cents)},message:type==="savings"?"Savings goal created.":"Investment allocation created."});
+  }));
+  const financeMove=async(req,res,direction)=>{
+    const accountId=Number(req.params.id),amount=req.body.amount,pin=String(req.body.transactionPin||"");
+    if(!Number.isSafeInteger(accountId)||accountId<=0||!validAmount(amount))return fail(res,400,"Enter a valid amount.");
+    if(!/^[0-9]{4}$/.test(pin))return fail(res,428,"Enter your four-digit transaction PIN.");
+    const value=toCents(amount),ref=reference();
+    try{
+      await tx(async db=>{
+        if(await activeRestriction(db,req.user.id,"wallet_access"))throw new Error("FINANCE_RESTRICTED");
+        const account=(await db.query("SELECT * FROM public.finance_accounts WHERE id=$1 AND user_id=$2 AND status='active' FOR UPDATE",[accountId,req.user.id])).rows[0];
+        if(!account)throw new Error("FINANCE_ACCOUNT_NOT_FOUND");
+        const wallet=await getWallet(db,req.user.id,account.currency,true);
+        if(!wallet||wallet.status!=="active")throw new Error("FINANCE_WALLET_UNAVAILABLE");
+        if(direction==="contribution"){
+          if(await activeRestriction(db,req.user.id,"transfers"))throw new Error("TRANSFER_RESTRICTED");
+          if(!wallet.transfer_enabled)throw new Error("SOURCE_WALLET_DISABLED");
+          const daily=(await db.query("SELECT COALESCE((SELECT SUM(amount_cents) FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type IN ('internal_transfer','bill_payment','international_transfer') AND created_at>=date_trunc('day',now())),0)+COALESCE((SELECT SUM(amount_cents) FROM public.finance_entries WHERE user_id=$1 AND currency=$2 AND entry_type='contribution' AND created_at>=date_trunc('day',now())),0) AS total",[req.user.id,account.currency])).rows[0].total;
+          const monthly=(await db.query("SELECT COALESCE((SELECT SUM(amount_cents) FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type IN ('internal_transfer','bill_payment','international_transfer') AND created_at>=date_trunc('month',now())),0)+COALESCE((SELECT SUM(amount_cents) FROM public.finance_entries WHERE user_id=$1 AND currency=$2 AND entry_type='contribution' AND created_at>=date_trunc('month',now())),0) AS total",[req.user.id,account.currency])).rows[0].total;
+          if(wallet.daily_limit_cents!=null&&Number(daily)+value>Number(wallet.daily_limit_cents))throw new Error("DAILY_LIMIT");
+          if(wallet.monthly_limit_cents!=null&&Number(monthly)+value>Number(wallet.monthly_limit_cents))throw new Error("MONTHLY_LIMIT");
+          const prefs=(await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
+          if(prefs&&prefs.require_vault_for_transfer&&(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>600000))throw new Error("VAULT_LOCKED");
+        }
+        const creds=(await db.query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
+        if(!creds||!creds.transaction_pin_hash)throw new Error("PIN_NOT_CONFIGURED");
+        if(!(await bcrypt.compare(pin,creds.transaction_pin_hash)))throw new Error("PIN_INVALID");
+        if(direction==="contribution"){
+          const debit=await db.query("UPDATE public.wallets SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2 AND balance_cents >= $1",[value,wallet.id]);
+          if(debit.rowCount!==1)throw new Error("INSUFFICIENT_BALANCE");
+          await db.query("UPDATE public.finance_accounts SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[value,account.id]);
+        }else{
+          const debit=await db.query("UPDATE public.finance_accounts SET balance_cents=balance_cents-$1,updated_at=now() WHERE id=$2 AND balance_cents >= $1",[value,account.id]);
+          if(debit.rowCount!==1)throw new Error("FINANCE_INSUFFICIENT_BALANCE");
+          await db.query("UPDATE public.wallets SET balance_cents=balance_cents+$1,updated_at=now() WHERE id=$2",[value,wallet.id]);
+        }
+        await db.query("INSERT INTO public.finance_entries(user_id,account_id,wallet_id,reference,entry_type,currency,amount_cents,description,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",[req.user.id,account.id,wallet.id,ref,direction,account.currency,value,(direction==="contribution"?"Added to ":"Withdrawn from ")+account.name,JSON.stringify({channel:"dutstar_internal_ledger",external_settlement:false,investment_execution:false})]);
+        await audit(db,req.user.id,direction==="contribution"?"FINANCE_CONTRIBUTION":"FINANCE_WITHDRAWAL",account.name+" · "+money(value)+" "+account.currency+" · "+ref+" · internal ledger only");
+        await db.query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"wallet",direction==="contribution"?"Funds added":"Funds withdrawn",(direction==="contribution"?"Added ":"Withdrew ")+money(value)+" "+account.currency+" "+(direction==="contribution"?"to ":"from ")+account.name+".",JSON.stringify({reference:ref,accountId:account.id,amount:money(value),currency:account.currency})]);
+      });
+      res.json({ok:true,reference:ref,message:direction==="contribution"?"Funds added to your DUTSTAR account.":"Funds returned to your DUTSTAR wallet.",externalSettlement:false});
+    }catch(e){
+      const errors={FINANCE_RESTRICTED:[403,"Wallet access is restricted on this account."],TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],FINANCE_ACCOUNT_NOT_FOUND:[404,"Savings or investment account not found."],FINANCE_WALLET_UNAVAILABLE:[403,"The matching currency wallet is unavailable."],SOURCE_WALLET_DISABLED:[403,"Transfers are disabled for this wallet."],DAILY_LIMIT:[400,"This contribution exceeds your daily wallet limit."],MONTHLY_LIMIT:[400,"This contribution exceeds your monthly wallet limit."],INSUFFICIENT_BALANCE:[400,"Insufficient wallet balance."],FINANCE_INSUFFICIENT_BALANCE:[400,"Insufficient available balance in this account."],VAULT_LOCKED:[423,"Unlock your Private Vault before adding funds."],PIN_NOT_CONFIGURED:[428,"Set up a transaction PIN in Dashboard Settings before continuing."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
+      if(errors[e.message])return fail(res,errors[e.message][0],errors[e.message][1]);
+      throw e;
+    }
+  };
+  router.post("/finance/accounts/:id/contribute",current,wrap(async(req,res)=>financeMove(req,res,"contribution")));
+  router.post("/finance/accounts/:id/withdraw",current,wrap(async(req,res)=>financeMove(req,res,"withdrawal")));
 
   return router;
 };
