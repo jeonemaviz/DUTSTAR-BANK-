@@ -48,3 +48,11 @@ Do not point Railway at Neon or remove the current Supabase environment variable
 - Added a session-manager verification method that persists any session cookie returned after email OTP verification and then checks whether Managed Auth has established a verified session.
 - Expanded the mock test suite to 11 tests. All 11 pass locally. The added OTP tests validate request URL and payload shapes only; they do not send real email or exercise the actual Neon branch.
 - The new helpers remain intentionally unwired. The Express routes, frontend's existing eight-digit OTP expectations, local profile metadata persistence, username uniqueness reservation, req.supabaseUser dependencies, admin identity management, and profile-photo storage still require coordinated integration before the provider flag can safely be enabled.
+
+
+## Signup-intent preparation
+
+- Added `lib/neon-signup-store.js`, a DUTSTAR-owned PostgreSQL store for short-lived pending signup metadata. It replaces the need to inspect or delete rows in Supabase's private `auth.users` schema when Neon is selected.
+- The store keeps only signup profile metadata (such as name, username and contact fields); it never stores passwords, OTPs, authentication cookies, tokens, or credential hashes. Pending entries expire after five minutes by default and can be consumed once after successful verification.
+- Added `test/neon-signup-store.test.js` for metadata storage, email normalization, one-time consumption, and validation. These tests have been authored but have not yet been executed in the repository runtime.
+- This module is not yet connected to the Express routes. The current signup/login/session routes remain Supabase-specific. The next integration step must use the store and session manager together, then add route-level tests for signup, OTP verification, login, `/api/me`, and logout before enabling `AUTH_PROVIDER=neon`.
