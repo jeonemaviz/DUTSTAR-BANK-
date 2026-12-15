@@ -244,7 +244,17 @@ app.use("/api", rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeader
 app.get("/health", async (req, res) => {
   try {
     await query("SELECT 1");
-    res.status(200).json({ status: "ok", database: "postgresql", service: "dutstar-bank" });
+    let supabaseStandby = "not_configured";
+    if (legacySupabasePool) {
+      try {
+        await legacySupabasePool.query("SELECT 1");
+        supabaseStandby = "connected";
+      } catch (standbyError) {
+        supabaseStandby = "unavailable";
+        console.error("Supabase standby health check failed:", standbyError.message);
+      }
+    }
+    res.status(200).json({ status: "ok", database: "postgresql", service: "dutstar-bank", supabaseStandby });
   } catch (error) {
     res.status(503).json({ status: "error", database: "unavailable" });
   }
@@ -916,7 +926,8 @@ if (typeof pendingSignupCleanup.unref === "function") pendingSignupCleanup.unref
 async function shutdown() {
   clearInterval(pendingSignupCleanup);
   server.close(() => {
-    pool.end().then(() => process.exit(0)).catch(() => process.exit(1));
+    Promise.all([pool.end(), legacySupabasePool ? legacySupabasePool.end() : Promise.resolve()])
+      .then(() => process.exit(0)).catch(() => process.exit(1));
   });
 }
 process.on("SIGTERM", shutdown);
