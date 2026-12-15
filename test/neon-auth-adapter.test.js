@@ -91,3 +91,30 @@ test("sends and checks password-reset OTP using the documented Email OTP endpoin
   assert.deepEqual(JSON.parse(calls[1].init.body), { email: "user@example.test", otp: "123456", type: "forget-password" });
   assert.deepEqual(JSON.parse(calls[2].init.body), { email: "user@example.test", otp: "123456", password: "new-test-password" });
 });
+
+test("exposes authenticated Neon Auth administration endpoints without leaking cookie values", async () => {
+  const calls = [];
+  const auth = createNeonAuthAdapter({
+    baseUrl: "https://auth.example.test/neondb/auth",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return response({ body: { id: "managed-user-id" } });
+    }
+  });
+  const cookies = ["__Secure-neon-auth.session_token=opaque"];
+  await auth.adminCreateUser(cookies, { email: "new@example.test", password: "test-password", name: "New User", role: "user" });
+  await auth.adminUpdateUser(cookies, { userId: "managed-user-id", data: { name: "Updated User" } });
+  await auth.adminSetUserRole(cookies, { userId: "managed-user-id", role: "admin" });
+  await auth.adminBanUser(cookies, { userId: "managed-user-id", banReason: "test" });
+  await auth.adminUnbanUser(cookies, { userId: "managed-user-id" });
+  await auth.adminRemoveUser(cookies, { userId: "managed-user-id" });
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
+    "/neondb/auth/admin/create-user",
+    "/neondb/auth/admin/update-user",
+    "/neondb/auth/admin/set-role",
+    "/neondb/auth/admin/ban-user",
+    "/neondb/auth/admin/unban-user",
+    "/neondb/auth/admin/remove-user"
+  ]);
+  assert.ok(calls.every(call => call.init.headers.cookie === cookies[0]));
+});
