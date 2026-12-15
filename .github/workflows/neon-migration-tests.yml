@@ -3,7 +3,7 @@ name: Neon migration branch checks
 on:
   push:
     branches:
-      - neon-development-preview-migration
+      - neon-production-integration-20261215
   pull_request:
     branches:
       - neon-development-preview-migration
