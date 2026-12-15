@@ -654,17 +654,17 @@ async function settings(section="home"){
    if(!/^\d{4}$/.test(newPin)){$("#pinError").textContent="New transaction PIN must contain exactly four digits.";return}
    if(newPin!==confirmPin){$("#pinError").textContent="The new PIN and confirmation do not match.";$("#confirmPin").focus();return}
    pinBusy=true;b.disabled=true;try{if(!pinOtpPending){await requestCode("pin",{currentPin,newPin});pinOtpPending=true;$("#pinOtpField").classList.remove("hidden");$("#pinSaved").textContent="Verification code sent. Enter the verification code to save your new PIN.";$("#pinEmailCode").focus()}
-   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{8}$/.test(token))throw Error("Enter the complete eight-digit email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
+   else{const token=$("#pinEmailCode").value.trim();if(!/^\d{6,8}$/.test(token))throw Error("Enter the complete email verification code.");await finish("pin",token,{currentPin,pin:newPin});pinOtpPending=false;$("#currentPin").value=$("#newPin").value=$("#confirmPin").value=$("#pinEmailCode").value="";$("#pinOtpField").classList.add("hidden");b.textContent="Save transaction PIN";$("#pinSaved").textContent="Transaction PIN updated successfully."}}
    catch(e){$("#pinError").textContent=e.message}finally{pinBusy=false;b.disabled=false}};
-  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\d{8}$/.test($("#pinEmailCode").value))$("#savePin").click()});
+  $("#pinEmailCode").addEventListener("input",()=>{if(pinOtpPending&&/^\d{6,8}$/.test($("#pinEmailCode").value))$("#savePin").click()});
   $("#changePass").onclick=async()=>{if(passBusy)return;const b=$("#changePass"),currentPassword=$("#oldpass").value,newPassword=$("#newpass").value,confirmPassword=$("#confirmPass").value;$("#passerr").textContent="";$("#passSaved").textContent="";
    if(!currentPassword){$("#passerr").textContent="Enter your current account password.";return}
    if(newPassword.length<8||newPassword.length>72){$("#passerr").textContent="New password must contain 8–72 characters.";return}
    if(newPassword!==confirmPassword){$("#passerr").textContent="The new password and confirmation do not match.";$("#confirmPass").focus();return}
    passBusy=true;b.disabled=true;try{if(!passOtpPending){await requestCode("password",{});passOtpPending=true;$("#passOtpField").classList.remove("hidden");$("#passSaved").textContent="Verification code sent. Enter the verification code to save your new password.";$("#passEmailCode").focus()}
-   else{const token=$("#passEmailCode").value.trim();if(!/^\d{8}$/.test(token))throw Error("Enter the complete eight-digit email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
+   else{const token=$("#passEmailCode").value.trim();if(!/^\d{6,8}$/.test(token))throw Error("Enter the complete email verification code.");await finish("password",token,{currentPassword,newPassword});passOtpPending=false;$("#oldpass").value=$("#newpass").value=$("#confirmPass").value=$("#passEmailCode").value="";$("#passOtpField").classList.add("hidden");b.textContent="Save account password";$("#passSaved").textContent="Account password updated successfully."}}
    catch(e){$("#passerr").textContent=e.message}finally{passBusy=false;b.disabled=false}};
-  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{8}$/.test($("#passEmailCode").value))$("#changePass").click()});
+  $("#passEmailCode").addEventListener("input",()=>{if(passOtpPending&&/^\d{6,8}$/.test($("#passEmailCode").value))$("#changePass").click()});
  }
 }
 
