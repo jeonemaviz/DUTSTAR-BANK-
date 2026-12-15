@@ -74,7 +74,7 @@ Do not point Railway at Neon or remove the current Supabase environment variable
 - Admin-created authentication identities and admin email changes/deletion remain unavailable because Supabase service-role admin APIs are deliberately disabled in Neon mode.
 - Supabase Storage profile-photo upload is unavailable in Neon mode; avatar selection and profile data stored in PostgreSQL remain available.
 - Existing Supabase password hashes and Supabase sessions are not migrated. Customers need a secure password reset/re-enrolment in Neon Auth.
-- These route changes have not been deployed to Railway and have not been exercised against the live Neon Auth branch. Mock tests and syntax checks are present, but this response did not receive a completed GitHub Actions run.
+- These route changes have not been deployed to Railway and have not been exercised against the live Neon Auth branch. GitHub Actions run 4 completed successfully: all 19 mock/unit and JavaScript syntax tests passed. The passing tests do not verify live Neon endpoint, email delivery, or database behavior.
 
 ## Preview cutover requirements
 
