@@ -1734,3 +1734,6 @@ td{font-size:12px}
  .form-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Customer transaction history interaction */
+.transaction-click-row{cursor:pointer;transition:background-color .16s ease}.transaction-click-row:hover,.transaction-click-row:focus-visible{background:rgba(15,118,110,.07);outline:2px solid rgba(15,118,110,.28);outline-offset:-2px}.transaction-click-row:focus-visible{border-radius:8px}.transaction-detail-card{scroll-margin-top:90px}.transaction-detail-card .actions{display:flex;flex-wrap:wrap;gap:8px}
