@@ -338,7 +338,27 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
     return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
   }
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
-  if (!supabaseAdmin) return res.status(503).json({ error: AUTH_PROVIDER === "neon" ? "Administrator-managed identity creation is not yet available with Neon Auth. Use the customer signup and verification flow." : "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
+  if (AUTH_PROVIDER === "neon") {
+    try {
+      const created = await neonAuth.adminCreateUser(req.session.neonAuthCookies || [], { email, password, name, role: "user" });
+      const authUser = created.data && (created.data.user || created.data);
+      if (!authUser || !authUser.id) return res.status(502).json({ error: "Neon Auth did not return the new customer identity." });
+      if (authUser.emailVerified === true) {
+        const user = await ensureLocalUser({ id: authUser.id, email: authUser.email || email, user_metadata: { full_name: authUser.name || name } });
+        await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created customer account " + user.id + " (" + email + ") through Neon Auth.");
+        return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created successfully." });
+      }
+      await neonSignupStore.save(email, { full_name: name });
+      await neonAuth.sendVerificationOtp({ email, type: "email-verification" });
+      await audit(req.user.id, "ADMIN_CUSTOMER_CREATED_PENDING", "Created a customer identity awaiting email verification (" + email + ").");
+      return res.status(202).json({ ok: true, verificationRequired: true, email, message: "Customer identity created. The customer must verify the email code before the account becomes active." });
+    } catch (error) {
+      console.error("Neon admin customer creation failed:", error.message);
+      const status = error.status === 403 ? 403 : error.status === 409 ? 409 : error.status === 404 ? 503 : 400;
+      return res.status(status).json({ error: status === 503 ? "Neon Auth administrator user management is unavailable on this branch." : error.message || "Customer account could not be created." });
+    }
+  }
+  if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
   try {
     const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
     if (created.error || !created.data.user) {
@@ -355,7 +375,7 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
 });
 
 // DUTSTAR-owned backend modules: independent implementation, no imported GLOBUS server code.
-app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies, supabaseAdmin }));
+app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies, supabaseAdmin, neonAuth }));
 async function getWallet(uid, currency, runner) {
   const result = await (runner || pool).query("SELECT * FROM public.wallets WHERE user_id=$1 AND currency=$2", [uid, currency]);
   return result.rows[0];
