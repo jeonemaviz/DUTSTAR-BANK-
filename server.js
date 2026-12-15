@@ -186,6 +186,13 @@ const neonSignupStore = AUTH_PROVIDER === "neon"
 const neonSessionManager = AUTH_PROVIDER === "neon"
   ? require("./lib/neon-session-manager").createNeonSessionManager({ auth: neonAuth, ensureLocalUser })
   : null;
+const neonAuthWebhook = AUTH_PROVIDER === "neon"
+  ? require("./lib/neon-auth-webhook").createNeonAuthWebhookHandler({
+      neonAuthBaseUrl: process.env.NEON_AUTH_BASE_URL,
+      resendApiKey: process.env.RESEND_API_KEY,
+      resendFromEmail: process.env.RESEND_FROM_EMAIL
+    })
+  : null;
 
 app.disable("x-powered-by");
 app.disable("etag");
@@ -206,6 +213,10 @@ app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "2mb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false }));
+app.post("/api/neon-auth/webhook", rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false }), (req, res) => {
+  if (!neonAuthWebhook) return res.status(503).json({ error: "Neon Auth email webhook is not enabled in this environment." });
+  return neonAuthWebhook(req, res);
+});
 app.use(session({
   name: "dutstar.sid",
   store: new PgSession({
