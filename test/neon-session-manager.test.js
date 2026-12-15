@@ -69,3 +69,27 @@ test("logout revokes the upstream session and destroys the local session", async
   assert.equal(revoked, true);
   assert.equal(req.session.destroyed, true);
 });
+
+
+test("email OTP verification persists the rotated session cookie and restores the local user", async () => {
+  const req = mockRequest();
+  const auth = {
+    async verifyEmailOtp({ email, otp }) {
+      assert.equal(email, "user@example.test");
+      assert.equal(otp, "123456");
+      return { data: { success: true }, cookies: ["session=verified-cookie"] };
+    },
+    async getSession(cookies) {
+      assert.deepEqual(cookies, ["session=verified-cookie"]);
+      return { data: { user: { id: "neon-id", email: "user@example.test", emailVerified: true, name: "Preview User" } }, cookies: [] };
+    }
+  };
+  const manager = createNeonSessionManager({
+    auth,
+    ensureLocalUser: async user => ({ id: 12, email: user.email, role: "customer" })
+  });
+  const result = await manager.verifyEmailOtp(req, { email: "user@example.test", otp: "123456" });
+  assert.equal(result.verified, true);
+  assert.equal(result.authenticated.localUser.id, 12);
+  assert.deepEqual(req.session.neonAuthCookies, ["session=verified-cookie"]);
+});
