@@ -1,0 +1,149 @@
+name: DUTSTAR Neon migration data import
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_target_branch:
+        description: Type the exact Neon branch name to confirm the destination
+        required: true
+        type: string
+      confirm_target_branch_id:
+        description: Type the exact Neon branch ID to confirm the destination
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import-public-data:
+    name: Import Supabase public data into isolated Neon branch
+    runs-on: ubuntu-latest
+    container:
+      image: postgres:18
+    env:
+      SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+      NEON_MIGRATION_DATABASE_URL: ${{ secrets.NEON_MIGRATION_DATABASE_URL }}
+      EXPECTED_BRANCH: dutstar-migration
+      EXPECTED_BRANCH_ID: br-withered-base-bd8ooo3f
+    steps:
+      - name: Validate manual destination confirmation and secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ inputs.confirm_target_branch }}" = "$EXPECTED_BRANCH"
+          test "${{ inputs.confirm_target_branch_id }}" = "$EXPECTED_BRANCH_ID"
+          test -n "$SUPABASE_DATABASE_URL"
+          test -n "$NEON_MIGRATION_DATABASE_URL"
+          echo "Destination confirmation accepted."
+
+      - name: Verify source and isolated Neon target are ready
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_auth=$(psql "$SUPABASE_DATABASE_URL" -X -Atc "SELECT COUNT(*) FROM auth.users")
+          target_auth=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM neon_auth."user"')
+          target_verified=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM neon_auth."user" WHERE "emailVerified"')
+          target_passwords=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM neon_auth.account WHERE "password" IS NOT NULL')
+          target_users=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.users')
+          target_wallets=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.wallets')
+          target_transactions=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.transactions')
+          target_audit=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.audit_logs')
+          test "$source_auth" = "8"
+          test "$target_auth" = "$source_auth"
+          test "$target_verified" = "$target_auth"
+          test "$target_passwords" = "0"
+          test "$target_users" = "0"
+          test "$target_wallets" = "0"
+          test "$target_transactions" = "0"
+          test "$target_audit" = "0"
+          echo "Source auth accounts: $source_auth"
+          echo "Pre-created Neon Auth accounts: $target_auth (verified: $target_verified)"
+          echo "Neon password credentials: $target_passwords (existing Supabase passwords are not transferable)"
+          echo "Application target is empty and ready."
+
+      - name: Export Supabase public data without sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_dump --format=custom --data-only --schema=public \
+            --exclude-table=public.user_sessions \
+            --no-owner --no-acl \
+            --file="$RUNNER_TEMP/dutstar-public-data.dump" \
+            "$SUPABASE_DATABASE_URL"
+          test -s "$RUNNER_TEMP/dutstar-public-data.dump"
+          echo "Public data export created. Session rows were deliberately excluded."
+
+      - name: Restore data and remap application users to Neon Auth
+        shell: bash
+        run: |
+          set -euo pipefail
+          enable_app_triggers() {
+            psql "$NEON_MIGRATION_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.users ENABLE TRIGGER dutstar_user_welcome_notification;
+          ALTER TABLE public.transactions ENABLE TRIGGER dutstar_transaction_notification;
+          ALTER TABLE public.international_transfer_requests ENABLE TRIGGER dutstar_international_transfer_notification;
+          ALTER TABLE public.wallets ENABLE TRIGGER dutstar_wallet_account_no_generate;
+          SQL
+          }
+          trap enable_app_triggers EXIT
+
+          psql "$NEON_MIGRATION_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE public.users DISABLE TRIGGER dutstar_user_welcome_notification;
+          ALTER TABLE public.transactions DISABLE TRIGGER dutstar_transaction_notification;
+          ALTER TABLE public.international_transfer_requests DISABLE TRIGGER dutstar_international_transfer_notification;
+          ALTER TABLE public.wallets DISABLE TRIGGER dutstar_wallet_account_no_generate;
+          SQL
+
+          pg_restore --dbname="$NEON_MIGRATION_DATABASE_URL" \
+            --data-only --no-owner --no-acl --exit-on-error --single-transaction \
+            "$RUNNER_TEMP/dutstar-public-data.dump"
+
+          enable_app_triggers
+          trap - EXIT
+
+          psql "$NEON_MIGRATION_DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          UPDATE public.users AS u
+          SET auth_user_id = n.id::text
+          FROM neon_auth."user" AS n
+          WHERE lower(u.email) = lower(n.email)
+            AND u.auth_user_id IS DISTINCT FROM n.id::text;
+
+          DO $$
+          BEGIN
+            IF EXISTS (SELECT 1 FROM public.users WHERE auth_user_id IS NULL) THEN
+              RAISE EXCEPTION 'Some DUTSTAR application users have no Neon Auth mapping';
+            END IF;
+          END $$;
+          SQL
+          echo "Public data restored and application-user auth IDs remapped."
+
+      - name: Reconcile every application table
+        shell: bash
+        run: |
+          set -euo pipefail
+          tables=(
+            admin_restrictions admin_settings audit_logs customer_preferences
+            customer_profiles finance_accounts finance_entries
+            international_transfer_requests ledger_postings ledger_requests
+            support_conversations support_messages system_wallets transaction_notes
+            transaction_status_history transactions user_notification_preferences
+            user_notifications users vault_access_grants vault_credentials
+            vault_mode_subscriptions vault_preferences wallet_controls wallets
+          )
+          for table in "${tables[@]}"; do
+            source_count=$(psql "$SUPABASE_DATABASE_URL" -X -Atc "SELECT COUNT(*) FROM public.\"$table\"")
+            target_count=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc "SELECT COUNT(*) FROM public.\"$table\"")
+            if [ "$source_count" != "$target_count" ]; then
+              echo "Count mismatch for $table: source=$source_count target=$target_count"
+              exit 1
+            fi
+            echo "$table: $target_count rows"
+          done
+          target_sessions=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.user_sessions')
+          mapped_users=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.users WHERE auth_user_id IS NOT NULL')
+          neon_auth_users=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM neon_auth."user"')
+          test "$target_sessions" = "0"
+          test "$mapped_users" = "6"
+          test "$neon_auth_users" = "8"
+          echo "Reconciliation passed. No Supabase sessions were imported."
