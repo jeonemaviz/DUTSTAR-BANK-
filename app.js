@@ -33,12 +33,34 @@ function savePreferences(){
    const userId=String(state.user.id),snapshot=serialized;
    preferencesSaveTimer=setTimeout(()=>{
     api("/preferences",{method:"PUT",body:JSON.stringify({preferences:JSON.parse(snapshot)}),silentToast:true})
-     .then(()=>{if(String(state.user?.id)===userId){const status=$("#settingsSaved")||$("#accessibilitySaved");if(status)status.textContent="Synced to your account across your devices.";}})
+     .then(data=>{state.preferencesUpdatedAt=data.updatedAt;if(String(state.user?.id)===userId){const status=$("#settingsSaved")||$("#accessibilitySaved");if(status)status.textContent="Synced to your account across your devices.";}})
      .catch(error=>{console.warn("DUTSTAR account preference sync failed:",error.message);if(String(state.user?.id)===userId){const status=$("#settingsSaved")||$("#accessibilitySaved");if(status)status.textContent="Saved on this device. Account sync will retry when connected."; }});
    },450);
   }
   return true;
  }catch(e){console.warn("DUTSTAR preferences could not be saved",e);return false}
+}
+let customerPreferencesWatchTimer=null;
+async function refreshCustomerPreferencesFromAccount(){
+ const userId=String(state.user?.id||"");
+ if(!userId||document.hidden||preferencesSaveTimer)return;
+ const active=document.activeElement;
+ if(active?.closest?.(".settings-card"))return;
+ try{
+  const data=await api("/preferences");
+  if(!data.preferences||!data.updatedAt||data.updatedAt===state.preferencesUpdatedAt)return;
+  state.settings=normalizePreferences(data.preferences);
+  state.preferencesUpdatedAt=data.updatedAt;
+  const serialized=JSON.stringify(state.settings);
+  localStorage.setItem("dutstar.preferences",serialized);
+  localStorage.setItem("dutstar.preferences."+userId,serialized);
+  applyPreferences();
+ }catch(error){console.warn("Account preference refresh failed:",error.message)}
+}
+function watchCustomerPreferences(){
+ if(customerPreferencesWatchTimer)clearInterval(customerPreferencesWatchTimer);
+ customerPreferencesWatchTimer=setInterval(refreshCustomerPreferencesFromAccount,25000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshCustomerPreferencesFromAccount()});
 }
 async function syncCustomerPreferences(){
  const userId=String(state.user?.id||"");if(!userId)return;
@@ -49,12 +71,14 @@ async function syncCustomerPreferences(){
   }else{
    let scoped=null;try{scoped=localStorage.getItem("dutstar.preferences."+userId)}catch{}
    state.settings=normalizePreferences(scoped?JSON.parse(scoped):DEFAULT_PREFERENCES);
-   await api("/preferences",{method:"PUT",body:JSON.stringify({preferences:state.settings}),silentToast:true});
+   const saved=await api("/preferences",{method:"PUT",body:JSON.stringify({preferences:state.settings}),silentToast:true});state.preferencesUpdatedAt=saved.updatedAt;
   }
+  if(data.updatedAt)state.preferencesUpdatedAt=data.updatedAt;
   const serialized=JSON.stringify(state.settings);
   localStorage.setItem("dutstar.preferences",serialized);
   localStorage.setItem("dutstar.preferences."+userId,serialized);
   applyPreferences();
+  watchCustomerPreferences();
  }catch(error){
   console.warn("Could not load account preferences:",error.message);
   try{state.settings=normalizePreferences(JSON.parse(localStorage.getItem("dutstar.preferences."+userId)||"{}"));applyPreferences()}catch{}
