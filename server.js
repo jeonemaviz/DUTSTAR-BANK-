@@ -197,8 +197,7 @@ const neonAuthWebhook = AUTH_PROVIDER === "neon"
 app.disable("x-powered-by");
 app.disable("etag");
 // Disable browser and intermediary caching for all application responses.
-app.use((req, res, next) => {
-  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
+app.use((req, res, next) => {  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
   res.setHeader("Surrogate-Control", "no-store");
@@ -397,8 +396,7 @@ async function getWallet(uid, currency, runner) {
 function validAmount(value) {
   return Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 1000000000;
 }
-async function insertTransaction(runner, data) {
-  return runner.query(
+async function insertTransaction(runner, data) {  return runner.query(
     "INSERT INTO public.transactions(reference,from_user_id,to_user_id,currency,amount_cents,type,status,description,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     [data.reference, data.from_user_id, data.to_user_id, data.currency, data.amount_cents, data.type, data.status, data.description, data.created_by]
   );
@@ -597,8 +595,7 @@ function normalizeCustomerPreferences(raw={}) {
   for(const key of ["highContrast","reduceTransparency","underlineLinks","largerTargets"])p[key]=input[key]===true;
   p.focusVisible=input.focusVisible!==false;
   p.customColor=typeof input.customColor==="string"&&/^#[0-9a-fA-F]{6}$/.test(input.customColor)?input.customColor:"#0f766e";
-  p.baseCurrency=["USD","EUR","GBP"].includes(input.baseCurrency)?input.baseCurrency:"USD";
-  return p;
+  p.baseCurrency=["USD","EUR","GBP"].includes(input.baseCurrency)?input.baseCurrency:"USD";  return p;
 }
 
 let profilePhotoSchemaReady;
@@ -793,12 +790,11 @@ app.post("/api/security/change", current, async (req,res) => {
    try { await neonAuth.signInEmail({email:req.user.email,password:currentPassword}); }
    catch { return res.status(400).json({error:"Current account password is incorrect."}); }
    await neonAuth.resetPasswordWithOtp({email:req.user.email,otp:token,password:newPassword});
-   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password through Neon Auth.");
-   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was successfully updated. Please sign in again.","{}"]);
-   await neonSessionManager.signOut(req);
-   return res.json({ok:true,message:"Account password updated successfully. Please sign in again."});
-  }
-  if(type==="pin"){
+   await neonSessionManager.signInAfterPasswordReset(req,{email:req.user.email,password:newPassword});
+   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password through Neon Auth; other active sessions were revoked and this session was renewed.");
+   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was updated. Other active sessions were signed out; this device remains signed in.","{}"]);
+   return res.json({ok:true,message:"Account password updated successfully. Other active sessions have been signed out; you remain signed in."});
+  }  if(type==="pin"){
    const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
    else if(currentPin)return res.status(400).json({error:"No current transaction PIN is configured. Leave the current PIN blank for first-time setup."});
