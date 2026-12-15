@@ -1173,14 +1173,14 @@ module.exports = function createDutstarBackend(deps) {
     const targetDate=clean(req.body.targetDate,10)||null;
     if(!["savings","investment"].includes(type)||name.length<2||!currencies.includes(currency))return fail(res,400,"Enter a name, type and supported currency.");
     if(target!==null&&!validAmount(target))return fail(res,400,"Enter a valid savings target.");
-    if(targetDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(targetDate))return fail(res,400,"Choose a valid target date.");
+    if(targetDate&&!/^\d{4}-\d{2}-\d{2}$/.test(targetDate))return fail(res,400,"Choose a valid target date.");
     const row=(await pool.query("INSERT INTO public.finance_accounts(user_id,account_type,name,currency,target_cents,target_date) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,account_type,name,currency,target_cents,target_date,balance_cents,status,created_at",[req.user.id,type,name,currency,target===null?null:toCents(target),targetDate])).rows[0];
     await audit(pool,req.user.id,"FINANCE_ACCOUNT_CREATED",type+" account "+name+" · "+currency);
     res.status(201).json({ok:true,account:{...row,target:row.target_cents==null?null:money(row.target_cents),balance:money(row.balance_cents)},message:type==="savings"?"Savings goal created.":"Investment allocation created."});
   }));
   const financeMove=async(req,res,direction)=>{
     const accountId=Number(req.params.id),amount=req.body.amount,pin=String(req.body.transactionPin||"");
-    if(!Number.isSafeInteger(accountId)||accountId<=0||!validAmount(amount)||!/^\\d{4}$/.test(pin))return fail(res,400,"Enter a valid amount and four-digit transaction PIN.");
+    if(!Number.isSafeInteger(accountId)||accountId<=0||!validAmount(amount)||!/^\d{4}$/.test(pin))return fail(res,400,"Enter a valid amount and four-digit transaction PIN.");
     const value=toCents(amount),ref=reference();
     try{
       await tx(async db=>{
