@@ -49,6 +49,32 @@ jobs:
           target_wallets=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.wallets')
           target_transactions=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.transactions')
           target_audit=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT COUNT(*) FROM public.audit_logs')
+          target_public_rows=$(psql "$NEON_MIGRATION_DATABASE_URL" -X -Atc 'SELECT
+            (SELECT COUNT(*) FROM public.admin_restrictions) +
+            (SELECT COUNT(*) FROM public.admin_settings) +
+            (SELECT COUNT(*) FROM public.audit_logs) +
+            (SELECT COUNT(*) FROM public.customer_preferences) +
+            (SELECT COUNT(*) FROM public.customer_profiles) +
+            (SELECT COUNT(*) FROM public.finance_accounts) +
+            (SELECT COUNT(*) FROM public.finance_entries) +
+            (SELECT COUNT(*) FROM public.international_transfer_requests) +
+            (SELECT COUNT(*) FROM public.ledger_postings) +
+            (SELECT COUNT(*) FROM public.ledger_requests) +
+            (SELECT COUNT(*) FROM public.support_conversations) +
+            (SELECT COUNT(*) FROM public.support_messages) +
+            (SELECT COUNT(*) FROM public.system_wallets) +
+            (SELECT COUNT(*) FROM public.transaction_notes) +
+            (SELECT COUNT(*) FROM public.transaction_status_history) +
+            (SELECT COUNT(*) FROM public.transactions) +
+            (SELECT COUNT(*) FROM public.user_notification_preferences) +
+            (SELECT COUNT(*) FROM public.user_notifications) +
+            (SELECT COUNT(*) FROM public.users) +
+            (SELECT COUNT(*) FROM public.vault_access_grants) +
+            (SELECT COUNT(*) FROM public.vault_credentials) +
+            (SELECT COUNT(*) FROM public.vault_mode_subscriptions) +
+            (SELECT COUNT(*) FROM public.vault_preferences) +
+            (SELECT COUNT(*) FROM public.wallet_controls) +
+            (SELECT COUNT(*) FROM public.wallets)')
           test "$source_auth" = "8"
           test "$target_auth" = "$source_auth"
           test "$target_verified" = "$target_auth"
@@ -57,6 +83,7 @@ jobs:
           test "$target_wallets" = "0"
           test "$target_transactions" = "0"
           test "$target_audit" = "0"
+          test "$target_public_rows" = "0"
           echo "Source auth accounts: $source_auth"
           echo "Pre-created Neon Auth accounts: $target_auth (verified: $target_verified)"
           echo "Neon password credentials: $target_passwords (existing Supabase passwords are not transferable)"
