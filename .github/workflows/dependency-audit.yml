@@ -9,7 +9,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   dependency-audit:
@@ -21,18 +21,6 @@ jobs:
           node-version: 22
       - name: Resolve exact dependency tree
         run: npm install --package-lock-only --ignore-scripts --no-audit
-      - name: Commit generated lockfile on branch pushes
-        if: github.event_name == 'push'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if git diff --cached --quiet; then
-            echo "Lockfile is already current."
-          else
-            git commit -m "Add reproducible dependency lockfile"
-            git push
-          fi
       - name: Run npm security audit
         shell: bash
         run: |
