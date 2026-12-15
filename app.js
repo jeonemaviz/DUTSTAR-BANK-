@@ -232,7 +232,10 @@ function saveCurrentPageDraft(){const root=$("#view");if(!root||!state.user||!st
 function restorePageDraft(){const root=$("#view");if(!root||!state.user||!state.page)return;let draft;try{draft=JSON.parse(sessionStorage.getItem(draftStorageKey(state.page))||"null")}catch{}if(!draft||Date.now()-Number(draft.savedAt||0)>604800000)return;const fields=[...root.querySelectorAll("input,textarea,select")].filter(el=>{const t=(el.type||"").toLowerCase();return !["password","file","hidden","submit","button","reset"].includes(t)&&!el.disabled&&!/pin|passcode|password|token|otp|secret/i.test((el.name||"")+" "+(el.id||""))});draft.fields?.forEach(item=>{const el=item.key?.startsWith("#")?root.querySelector(item.key):item.key?root.querySelector(item.key):fields[item.index];if(!el)return;if(el.type==="checkbox"||el.type==="radio")el.checked=!!item.value;else if(item.value!==undefined)el.value=item.value})}
 function bindDraftRecovery(){const root=$("#view");if(!root)return;let timer;const save=()=>{clearTimeout(timer);timer=setTimeout(saveCurrentPageDraft,250)};root.addEventListener("input",save);root.addEventListener("change",save)}
 async function loadPage(page,fromBack=false){
+ // Ignore duplicate requests for the same page while its current render is still active.
+ if(state.loadingPage===page&&$("#view")?.getAttribute("aria-busy")==="true")return;
  const loadId=++state.pageLoadId;
+ state.loadingPage=page;
  if(!fromBack){saveCurrentPageDraft();const stack=readNavStack();if(!stack.length||stack[stack.length-1]!==state.page)stack.push(state.page||page);if(stack[stack.length-1]!==page)stack.push(page);writeNavStack(stack);window.history.pushState({dutstarPage:page},"",window.location.href)}else{const stack=readNavStack();if(stack[stack.length-1]!==page){stack.push(page);writeNavStack(stack)}}
  if(page!=="Private Vault"){if(state.vaultTimer)clearTimeout(state.vaultTimer);state.vaultTimer=null;if(state.page==="Private Vault"&&!state.vaultRemembered){api("/vault/lock",{method:"POST"}).catch(()=>{});state.vaultRemembered=false}$("#app").classList.remove("vault-mode")}
  state.page=page;try{sessionStorage.setItem("dutstar.lastPage",page)}catch{}
@@ -270,6 +273,7 @@ async function loadPage(page,fromBack=false){
   if(dutstarRefreshRestore&&page===sessionStorage.getItem("dutstar.lastPage")){const saved=dutstarRefreshRestore;dutstarRefreshRestore=null;requestAnimationFrame(()=>{window.scrollTo(0,saved.scrollY);const content=document.querySelector(".content");if(content)content.scrollTop=saved.contentScroll;});}
  }catch(e){
   if(loadId!==state.pageLoadId)return;
+  $("#view")?.setAttribute("aria-busy","false");state.loadingPage=null;
   setView(`<div class="notice" role="alert">${esc(e.message)}<div style="margin-top:14px"><button class="btn" id="retryPage">Try again</button></div></div>`);
   $("#retryPage")?.addEventListener("click",()=>loadPage(page));
  }
