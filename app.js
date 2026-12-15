@@ -752,14 +752,46 @@ function showPwaInstallPrompt(){
 window.addEventListener("appinstalled",()=>{dutstarInstallPrompt=null;document.getElementById("dutstarInstallPrompt")?.remove()});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(e=>console.warn("PWA worker unavailable",e)));
 async function watchDeploymentVersion(){
- let current=null,updateNoticeShown=false;const check=async()=>{try{const r=await fetch("/app-version",{cache:"no-store",credentials:"same-origin"});if(!r.ok)return;const d=await r.json();if(current===null){current=d.version;return}if(d.version&&d.version!==current){
-   // Never force-reload an authenticated workspace during a deployment.
-   // The PostgreSQL-backed session remains active; the new bundle loads on the next manual/fresh launch.
-   if(state.user){try{sessionStorage.setItem("dutstar.pendingVersion",String(d.version))}catch{}if(!updateNoticeShown){updateNoticeShown=true;toast("A DUTSTAR update is available. Your session is being kept active; refresh when convenient.")}return}
+ let current=null,pendingVersion=null,lastActivity=Date.now(),reloadTimer=null;
+ const noteActivity=()=>{lastActivity=Date.now()};
+ ["pointerdown","keydown","touchstart","input","change"].forEach(type=>window.addEventListener(type,noteActivity,{passive:true,capture:true}));
+ const safeToRefresh=()=>{
+  if(document.hidden)return false;
+  const active=document.activeElement;
+  if(active&&(/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)||active.isContentEditable))return false;
+  if(Date.now()-lastActivity<30000)return false;
+  if(document.querySelector('[role="dialog"][aria-modal="true"],.modal.open,.modal.is-open'))return false;
+  return true;
+ };
+ const tryRefresh=()=>{
+  if(!pendingVersion)return;
+  if(safeToRefresh()){
+   try{sessionStorage.setItem("dutstar.pendingVersion",String(pendingVersion));sessionStorage.setItem("dutstar.lastAutoRefresh",String(Date.now()))}catch{}
    location.reload();
-  }}catch{}};
- await check();setInterval(check,45000);
+   return;
+  }
+  if(!reloadTimer)reloadTimer=setTimeout(()=>{reloadTimer=null;tryRefresh()},10000);
+ };
+ const check=async()=>{
+  try{
+   const r=await fetch("/app-version",{cache:"no-store",credentials:"same-origin"});
+   if(!r.ok)return;
+   const d=await r.json();
+   if(!d.version)return;
+   if(current===null){current=d.version;return}
+   if(d.version!==current&&!pendingVersion){
+    pendingVersion=d.version;
+    if(state.user)toast("DUTSTAR has been updated. Your session will refresh automatically when it is safe.");
+    tryRefresh();
+   }
+  }catch{}
+ };
+ await check();
+ setInterval(check,45000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)tryRefresh()});
+ window.addEventListener("focus",tryRefresh);
 }
+
 watchDeploymentVersion();
 
   
