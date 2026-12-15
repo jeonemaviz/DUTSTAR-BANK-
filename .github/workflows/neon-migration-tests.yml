@@ -6,6 +6,7 @@ on:
       - neon-production-integration-20261215
   pull_request:
     branches:
+      - main
       - neon-development-preview-migration
 
 jobs:
