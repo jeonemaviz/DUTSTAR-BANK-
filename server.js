@@ -14,8 +14,10 @@ const fs = require("fs");
 types.setTypeParser(20, value => Number(value));
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const DATABASE_URL = process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL;
-if (!DATABASE_URL) throw new Error("DATABASE_URL is required. Configure the Supabase PostgreSQL connection string in Railway.");
+const AUTH_PROVIDER = String(process.env.AUTH_PROVIDER || "supabase").trim().toLowerCase();
+if (!["supabase", "neon"].includes(AUTH_PROVIDER)) throw new Error("AUTH_PROVIDER must be supabase or neon.");
+const DATABASE_URL = AUTH_PROVIDER === "neon" ? process.env.DATABASE_URL : (process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL);
+if (!DATABASE_URL) throw new Error(AUTH_PROVIDER === "neon" ? "DATABASE_URL must point directly to the selected Neon branch." : "DATABASE_URL is required. Configure the PostgreSQL connection string in Railway.");
 const pool = new Pool({
   connectionString: DATABASE_URL,
   ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
@@ -25,18 +27,16 @@ const pool = new Pool({
 });
 pool.on("error", err => console.error("PostgreSQL pool error:", err.message));
 
-const AUTH_PROVIDER = String(process.env.AUTH_PROVIDER || "supabase").trim().toLowerCase();
-if (!["supabase", "neon"].includes(AUTH_PROVIDER)) throw new Error("AUTH_PROVIDER must be supabase or neon.");
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-const supabase = SUPABASE_URL && SUPABASE_KEY
+const supabase = AUTH_PROVIDER === "supabase" && SUPABASE_URL && SUPABASE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       realtime: { transport: WebSocket }
     })
   : null;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const supabaseAdmin = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
+const supabaseAdmin = AUTH_PROVIDER === "supabase" && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
 const adminEmail = (process.env.ADMIN_EMAIL || "offixiatoolz@gmail.com").trim().toLowerCase();
 const staffEmails = new Set((process.env.STAFF_EMAIL_ALLOWLIST || "bg.offixia@gmail.com").split(",").map(v => v.trim().toLowerCase()).filter(Boolean));
 const currencies = ["USD", "EUR", "GBP"];
