@@ -1,0 +1,70 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createNeonAuthAdapter } = require("../lib/neon-auth-adapter");
+
+function response({ status = 200, body = {}, cookies = [] } = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { getSetCookie: () => cookies },
+    text: async () => JSON.stringify(body)
+  };
+}
+
+test("requires a Managed Auth base URL", () => {
+  assert.throws(() => createNeonAuthAdapter({}), /NEON_AUTH_BASE_URL/);
+});
+
+test("sign-in sends credentials to the documented endpoint and captures cookie pairs", async () => {
+  let captured;
+  const auth = createNeonAuthAdapter({
+    baseUrl: "https://auth.example.test/neondb/auth/",
+    origin: "https://preview.example.test",
+    fetchImpl: async (url, init) => {
+      captured = { url, init };
+      return response({
+        body: { user: { id: "neon-user-id", email: "test@example.test" }, token: "redacted-in-test" },
+        cookies: ["__Secure-neon-auth.session_token=opaque; Path=/; HttpOnly; Secure; SameSite=None"]
+      });
+    }
+  });
+
+  const result = await auth.signInEmail({ email: "test@example.test", password: "test-only-password" });
+  assert.equal(captured.url, "https://auth.example.test/neondb/auth/sign-in/email");
+  assert.equal(captured.init.method, "POST");
+  assert.equal(captured.init.headers.origin, "https://preview.example.test");
+  assert.deepEqual(JSON.parse(captured.init.body), {
+    email: "test@example.test",
+    password: "test-only-password"
+  });
+  assert.deepEqual(result.cookies, ["__Secure-neon-auth.session_token=opaque"]);
+});
+
+test("getSession forwards the stored cookie jar without exposing it in output", async () => {
+  let captured;
+  const auth = createNeonAuthAdapter({
+    baseUrl: "https://auth.example.test/neondb/auth",
+    fetchImpl: async (url, init) => {
+      captured = { url, init };
+      return response({ body: { user: { id: "neon-user-id" }, session: { id: "session-id" } } });
+    }
+  });
+  const result = await auth.getSession(["__Secure-neon-auth.session_token=opaque"]);
+  assert.equal(captured.url, "https://auth.example.test/neondb/auth/get-session");
+  assert.equal(captured.init.headers.cookie, "__Secure-neon-auth.session_token=opaque");
+  assert.equal(result.data.user.id, "neon-user-id");
+  assert.deepEqual(result.cookies, []);
+});
+
+test("rejects failed auth responses without logging or returning credentials", async () => {
+  const auth = createNeonAuthAdapter({
+    baseUrl: "https://auth.example.test",
+    fetchImpl: async () => response({ status: 401, body: { message: "Invalid credentials", code: "INVALID_CREDENTIALS" } })
+  });
+  await assert.rejects(
+    auth.signInEmail({ email: "test@example.test", password: "not-a-real-secret" }),
+    error => error.status === 401 && error.code === "INVALID_CREDENTIALS" && error.message === "Invalid credentials"
+  );
+});
