@@ -35,7 +35,7 @@ function makeDb() {
 test("stores only signup metadata and normalizes email", async () => {
   const db = makeDb();
   const store = createNeonSignupStore({ query: db.query });
-  const saved = await store.save(" USER@example.test ", { username: "preview1", full_name: "Preview User" });
+  const saved = await store.save(" USER@example.test ", { username: "preview1", full_name: "Preview User", password: "must-not-persist", otp: "123456", access_token: "secret" });
   assert.equal(saved.email, "user@example.test");
   assert.deepEqual(saved.metadata, { username: "preview1", full_name: "Preview User" });
   assert.equal(db.calls.some(call => /password|otp|token|cookie/i.test(call.sql)), false);
