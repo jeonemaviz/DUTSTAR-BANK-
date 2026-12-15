@@ -434,7 +434,7 @@ app.get("/api/me", current, (req, res) => res.json({ user: publicUser(req.user) 
 
 const DEFAULT_CUSTOMER_PREFERENCES = {
   font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"teal",motion:"normal",darkMode:false,
-  padding:3,margin:3,borderWidth:1,radius:14,zoom:100,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",
+  padding:3,margin:3,borderWidth:1,radius:14,zoom:89,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",
   quickColumns:2,quickActions:["transfer","bill","savings","history"],highContrast:false,reduceTransparency:false,
   underlineLinks:false,largerTargets:false,focusVisible:true,customColor:"#0f766e",baseCurrency:"USD"
 };
