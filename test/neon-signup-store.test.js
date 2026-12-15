@@ -25,9 +25,7 @@ function makeDb() {
         rows.delete(params[0]);
         return { rowCount: row ? 1 : 0, rows: row ? [row] : [] };
       }
-      const row = rows.get(params[0]);
-      if (row) rows.delete(params[0]);
-      return { rowCount: row ? 1 : 0, rows: [] };
+      return { rowCount: 0, rows: [] };
     }
     throw new Error("Unexpected SQL in test: " + sql);
   }
