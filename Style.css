@@ -1855,3 +1855,22 @@ td{font-size:12px}
 .vault-gate-modern .vault-footnote{border-top:1px solid #edf1f4;padding-top:13px;margin-top:18px;text-align:center;font-size:10px}
 @media(max-width:420px){.vault-gate-modern{width:calc(100% - 22px);padding:21px 18px;border-radius:18px}.vault-gate-brand{margin-bottom:16px}.vault-gate-form{margin-top:20px}}
 @media(prefers-reduced-motion:reduce){.vault-gate-modern *{transition:none!important}}
+
+/* Responsive transfer form sizing */
+.transfer-card,.intl-wizard{width:100%;max-width:760px;margin-inline:auto;box-sizing:border-box}
+.transfer-card .field,.intl-wizard .field{min-width:0;margin:0 0 13px}
+.transfer-card .field label,.intl-wizard .field label{display:block;font-size:12px;line-height:1.35;font-weight:750;margin:0 0 6px;color:#29435b}
+.transfer-card input,.transfer-card select,.transfer-card textarea,.intl-wizard input,.intl-wizard select,.intl-wizard textarea,.intl-wizard .country-picker-trigger{width:100%;max-width:100%;min-width:0;min-height:46px;box-sizing:border-box;padding:11px 13px;font-size:14px;line-height:1.4;border-radius:11px}
+.transfer-card textarea,.intl-wizard textarea{min-height:84px;resize:vertical}
+.transfer-card .field-hint,.intl-wizard .field-hint{display:block;font-size:11px;line-height:1.45;margin-top:5px}
+.transfer-card .transfer-submit,.intl-wizard #ixNext{width:100%;min-height:48px;border-radius:12px;font-size:14px;font-weight:800}
+.intl-wizard .transfer-steps{display:flex;align-items:center;gap:7px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.intl-wizard .transfer-steps::-webkit-scrollbar{display:none}
+.intl-wizard .transfer-steps>span{display:flex;align-items:center;gap:5px;font-size:11px;flex:0 0 auto}
+.intl-wizard .transfer-steps small{font-size:10px}
+.intl-wizard .country-picker-panel{z-index:30;max-width:100%;box-sizing:border-box}
+.intl-wizard .country-picker-list{max-height:min(42vh,320px);overflow:auto;overscroll-behavior:contain}
+.transfer-card .amount-input{display:flex;align-items:center;gap:9px;min-width:0}
+.transfer-card .amount-input input{flex:1;min-width:0}
+@media(max-width:600px){.transfer-page-title{align-items:flex-start;flex-wrap:wrap;gap:4px}.transfer-page-title p{width:100%;font-size:11px}.transfer-card,.intl-wizard{padding:13px;border-radius:14px}.transfer-card .field,.intl-wizard .field{margin-bottom:11px}.transfer-card input,.transfer-card select,.transfer-card textarea,.intl-wizard input,.intl-wizard select,.intl-wizard textarea,.intl-wizard .country-picker-trigger{min-height:45px;font-size:14px;padding:10px 11px}.transfer-card textarea,.intl-wizard textarea{min-height:76px}.intl-wizard .transfer-steps{gap:5px;margin-bottom:12px}.intl-wizard .transfer-steps>span{font-size:10px}.intl-wizard .transfer-steps small{font-size:9px}.transfer-card .actions,.intl-wizard .actions{display:grid;grid-template-columns:1fr;gap:8px}.transfer-card .actions .btn,.intl-wizard .actions .btn{width:100%;min-height:44px}}
+@media(max-width:360px){.transfer-card,.intl-wizard{padding:11px}.transfer-card input,.transfer-card select,.transfer-card textarea,.intl-wizard input,.intl-wizard select,.intl-wizard textarea{font-size:13px}}
