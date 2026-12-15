@@ -392,9 +392,6 @@ app.post("/api/register", async (req, res) => {
       const pending = await findPendingSignup(email);
       if (pending) return res.status(409).json({ error: "A signup for this email is already awaiting verification. Check your inbox or use Recover email verification. Unverified signups are retired after five minutes." });
     }
-    /* LEGACY_PENDING_CHECK_REMOVED */
-    const pendingLegacyUnused = AUTH_PROVIDER === "neon" ? null : null;
-    }
     await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
     await query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
     const usernameUsed = await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 LIMIT 1", [username]);
@@ -420,7 +417,7 @@ app.post("/api/verify-otp", async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
   const token = String(req.body.token || "").trim();
-  if (!/^.+@.+\..+$/.test(email) || !/^\d{8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete 8-digit verification code." });
+  if (!/^.+@.+\..+$/.test(email) || !/^\d{6,8}$/.test(token)) return res.status(400).json({ error: "Enter a valid email and the complete verification code." });
   try {
     if (AUTH_PROVIDER === "neon") {
       const pendingNeon = await neonSignupStore.find(email);
