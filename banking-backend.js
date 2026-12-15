@@ -1180,7 +1180,8 @@ module.exports = function createDutstarBackend(deps) {
   }));
   const financeMove=async(req,res,direction)=>{
     const accountId=Number(req.params.id),amount=req.body.amount,pin=String(req.body.transactionPin||"");
-    if(!Number.isSafeInteger(accountId)||accountId<=0||!validAmount(amount)||!/^\d{4}$/.test(pin))return fail(res,400,"Enter a valid amount and four-digit transaction PIN.");
+    if(!Number.isSafeInteger(accountId)||accountId<=0||!validAmount(amount))return fail(res,400,"Enter a valid amount.");
+    if(!/^[0-9]{4}$/.test(pin))return fail(res,428,"Enter your four-digit transaction PIN.");
     const value=toCents(amount),ref=reference();
     try{
       await tx(async db=>{
@@ -1192,6 +1193,10 @@ module.exports = function createDutstarBackend(deps) {
         if(direction==="contribution"){
           if(await activeRestriction(db,req.user.id,"transfers"))throw new Error("TRANSFER_RESTRICTED");
           if(!wallet.transfer_enabled)throw new Error("SOURCE_WALLET_DISABLED");
+          const daily=(await db.query("SELECT COALESCE((SELECT SUM(amount_cents) FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type IN ('internal_transfer','bill_payment','international_transfer') AND created_at>=date_trunc('day',now())),0)+COALESCE((SELECT SUM(amount_cents) FROM public.finance_entries WHERE user_id=$1 AND currency=$2 AND entry_type='contribution' AND created_at>=date_trunc('day',now())),0) AS total",[req.user.id,account.currency])).rows[0].total;
+          const monthly=(await db.query("SELECT COALESCE((SELECT SUM(amount_cents) FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND type IN ('internal_transfer','bill_payment','international_transfer') AND created_at>=date_trunc('month',now())),0)+COALESCE((SELECT SUM(amount_cents) FROM public.finance_entries WHERE user_id=$1 AND currency=$2 AND entry_type='contribution' AND created_at>=date_trunc('month',now())),0) AS total",[req.user.id,account.currency])).rows[0].total;
+          if(wallet.daily_limit_cents!=null&&Number(daily)+value>Number(wallet.daily_limit_cents))throw new Error("DAILY_LIMIT");
+          if(wallet.monthly_limit_cents!=null&&Number(monthly)+value>Number(wallet.monthly_limit_cents))throw new Error("MONTHLY_LIMIT");
           const prefs=(await db.query("SELECT require_vault_for_transfer FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0];
           if(prefs&&prefs.require_vault_for_transfer&&(!req.session.vaultUnlockedAt||Date.now()-req.session.vaultUnlockedAt>600000))throw new Error("VAULT_LOCKED");
         }
@@ -1213,7 +1218,7 @@ module.exports = function createDutstarBackend(deps) {
       });
       res.json({ok:true,reference:ref,message:direction==="contribution"?"Funds moved into your DUTSTAR internal ledger account.":"Funds returned to your DUTSTAR wallet.",externalSettlement:false});
     }catch(e){
-      const errors={FINANCE_RESTRICTED:[403,"Wallet access is restricted on this account."],TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],FINANCE_ACCOUNT_NOT_FOUND:[404,"Savings or investment account not found."],FINANCE_WALLET_UNAVAILABLE:[403,"The matching currency wallet is unavailable."],SOURCE_WALLET_DISABLED:[403,"Transfers are disabled for this wallet."],INSUFFICIENT_BALANCE:[400,"Insufficient wallet balance."],FINANCE_INSUFFICIENT_BALANCE:[400,"Insufficient available balance in this account."],VAULT_LOCKED:[423,"Unlock your Private Vault before adding funds."],PIN_NOT_CONFIGURED:[428,"Set up a transaction PIN in Dashboard Settings before continuing."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
+      const errors={FINANCE_RESTRICTED:[403,"Wallet access is restricted on this account."],TRANSFER_RESTRICTED:[403,"Transfers are restricted on this account."],FINANCE_ACCOUNT_NOT_FOUND:[404,"Savings or investment account not found."],FINANCE_WALLET_UNAVAILABLE:[403,"The matching currency wallet is unavailable."],SOURCE_WALLET_DISABLED:[403,"Transfers are disabled for this wallet."],DAILY_LIMIT:[400,"This contribution exceeds your daily wallet limit."],MONTHLY_LIMIT:[400,"This contribution exceeds your monthly wallet limit."],INSUFFICIENT_BALANCE:[400,"Insufficient wallet balance."],FINANCE_INSUFFICIENT_BALANCE:[400,"Insufficient available balance in this account."],VAULT_LOCKED:[423,"Unlock your Private Vault before adding funds."],PIN_NOT_CONFIGURED:[428,"Set up a transaction PIN in Dashboard Settings before continuing."],PIN_INVALID:[401,"The transaction PIN is incorrect."]};
       if(errors[e.message])return fail(res,errors[e.message][0],errors[e.message][1]);
       throw e;
     }
