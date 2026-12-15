@@ -179,7 +179,7 @@ async function navigateFromButton(page,button){
  if(button){button.dataset.navigating="true";button.setAttribute("aria-busy","true");button.classList.add("is-navigating")}
  try{await loadPage(page)}finally{if(button){button.dataset.navigating="false";button.removeAttribute("aria-busy");button.classList.remove("is-navigating")}}
 }
-async function loadHeaderProfilePhoto(){try{const p=await api("/profile");if(state.user){state.user.profile_photo_data=p.profile_photo_data||null;state.user.profile_avatar_key=p.profile_avatar_key||"default"}const h=$("#headerProfile");if(h)h.innerHTML=avatarContent(state.user||{name:p.name})}catch{}}
+async function loadHeaderProfilePhoto(){try{const p=await api("/profile");if(state.user){state.user.profile_photo_data=p.profile_photo_data||null;state.user.profile_avatar_key=p.profile_avatar_key||"default"}const h=$("#headerProfile");if(h)h.innerHTML=avatarContent(state.user||{name:p.name});if(state.user)document.querySelectorAll(".profile-avatar-current").forEach(el=>el.innerHTML=avatarContent(state.user))}catch{}}
 function closeMobileMore(){const panel=$("#mobileMorePanel"),backdrop=$("#mobileMoreBackdrop"),button=$("#mobileMore");if(panel)panel.hidden=true;if(backdrop)backdrop.hidden=true;if(button){button.setAttribute("aria-expanded","false");button.classList.remove("menu-open")}if(window.__dutstarOverlay==="more")window.__dutstarOverlay=null}
 function renderMobileTools(){
  const adminMode=isAdmindashboard(),primary=adminMode?["Admin Dashboard","Users","All Transactions"]:["Overview","Wallets","Transfer","Transactions"],panel=$("#mobileMorePanel"),mobile=$("#mobileTools");
