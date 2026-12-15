@@ -398,7 +398,7 @@ app.post("/api/register", async (req, res) => {
     if (AUTH_PROVIDER === "neon") {
       await neonSessionManager.signUp(req, { email, password, name });
       await neonSignupStore.save(email, metadata);
-      await neonAuth.sendVerificationOtp({ email, type: "email-verification" });
+      // Managed Auth sends the signup verification OTP when send_verification_email_on_sign_up is enabled.
       return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
     }
     const result = await supabase.auth.signUp({ email, password, options: { data: metadata } });
