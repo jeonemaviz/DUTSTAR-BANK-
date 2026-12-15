@@ -1832,3 +1832,26 @@ td{font-size:12px}
  .admin-topbar{flex-wrap:wrap}
  .admin-topbar .global-return-btn{order:0}
 }
+
+/* Refined private vault passcode screen */
+.vault-gate-modern{width:min(100% - 28px,460px);margin:clamp(18px,5vh,54px) auto;padding:clamp(22px,5vw,34px);text-align:left;border:1px solid #e0e9ef;border-radius:22px;background:linear-gradient(155deg,#fff 0%,#fbfdff 100%);box-shadow:0 18px 50px rgba(16,43,80,.09)}
+.vault-gate-brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.vault-gate-shield{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:15px;background:#eaf4f3;color:#087f87;font-size:27px}
+.vault-gate-modern .vault-kicker{letter-spacing:1.6px;font-size:9px}
+.vault-gate-modern h1{font-size:clamp(22px,5vw,27px);line-height:1.2;margin:0 0 8px}
+.vault-gate-intro{margin:0;color:#78889a;font-size:13px;line-height:1.55}
+.vault-gate-form{margin-top:24px}
+.vault-gate-modern .field{margin:0 0 7px}
+.vault-gate-modern .field label{font-size:12px;font-weight:750;color:#29435b}
+.vault-gate-modern .field input{min-height:52px;border-radius:13px;letter-spacing:.22em;font-size:19px;padding:12px 15px}
+.vault-gate-hint{display:block;color:#8a97a4;font-size:10px;line-height:1.5;margin:7px 2px 16px}
+.vault-gate-modern .vault-remember-row{display:flex;align-items:flex-start;gap:10px;padding:13px;border:1px solid #e7edf2;border-radius:13px;background:#f7f9fb;margin:15px 0}
+.vault-gate-modern .vault-remember-row input{width:18px;height:18px;flex:0 0 18px;margin:2px 0 0;accent-color:#087f87}
+.vault-gate-modern .vault-remember-row b{display:block;font-size:12px;color:#263e55}
+.vault-gate-modern .vault-remember-row small{display:block;font-size:10px;line-height:1.45;color:#84919e;margin-top:3px}
+.vault-gate-submit{min-height:49px;border-radius:13px;font-weight:800;margin-top:12px}
+.vault-gate-modern .error{min-height:0;margin-top:10px;font-size:12px}
+.vault-gate-modern .vault-back{display:block;margin:20px auto 0;text-align:center;font-weight:750}
+.vault-gate-modern .vault-footnote{border-top:1px solid #edf1f4;padding-top:13px;margin-top:18px;text-align:center;font-size:10px}
+@media(max-width:420px){.vault-gate-modern{width:calc(100% - 22px);padding:21px 18px;border-radius:18px}.vault-gate-brand{margin-bottom:16px}.vault-gate-form{margin-top:20px}}
+@media(prefers-reduced-motion:reduce){.vault-gate-modern *{transition:none!important}}
