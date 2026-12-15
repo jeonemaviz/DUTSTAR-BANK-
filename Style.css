@@ -1488,3 +1488,82 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  color:#8492a1!important;
  opacity:.38!important;
 }
+
+
+/* DUTSTAR internal savings and investment — compact mobile-first workspace */
+.finance-page{display:grid;gap:14px;max-width:980px;margin:0 auto}
+.finance-notice{display:grid;gap:3px;padding:11px 13px;border:1px solid #d9e5ee;border-radius:12px;background:#f1f6fa;color:#25445e}
+.finance-notice b{font-size:12px}.finance-notice span{font-size:11px;line-height:1.45;color:#64778a}
+.finance-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.finance-summary article{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--white)}
+.finance-summary small{font-size:9px;letter-spacing:.07em;font-weight:800;color:var(--muted)}
+.finance-summary b{font-size:21px;line-height:1.1;color:var(--ink)}
+.finance-create{border:1px solid var(--line);border-radius:14px;background:var(--white);overflow:hidden}
+.finance-create>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;cursor:pointer;list-style:none}
+.finance-create>summary::-webkit-details-marker{display:none}
+.finance-create>summary>span:first-child{display:grid;gap:3px}
+.finance-create>summary b{font-size:13px;color:var(--ink)}
+.finance-create>summary small{font-size:10px;color:var(--muted)}
+.finance-create>summary>span:last-child{font-size:19px;color:var(--muted)}
+.finance-create[open]>summary{border-bottom:1px solid var(--line)}
+.finance-create-form{display:grid;gap:10px;padding:13px}
+.finance-section{display:grid;gap:9px}
+.finance-section-head{display:flex;align-items:center;justify-content:space-between}
+.finance-section-head h2{font-size:16px;margin:0;color:var(--ink)}
+.finance-section-head small{display:block;margin-top:3px;font-size:10px;color:var(--muted)}
+.finance-account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.finance-account-card{display:grid;gap:8px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--white)}
+.finance-account-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.finance-type-tag,.finance-currency-tag{font-size:9px;font-weight:850;padding:4px 8px;border-radius:30px;background:#edf3f7;color:#42627d}
+.finance-account-card.investment .finance-type-tag{background:#f4f0e6;color:#81652b}
+.finance-account-card h3{font-size:14px;margin:0;overflow-wrap:anywhere;color:var(--ink)}
+.finance-balance{font-size:23px;line-height:1.1;letter-spacing:-.03em;color:var(--ink);overflow-wrap:anywhere}
+.finance-balance-label{font-size:10px;color:var(--muted);margin-top:-5px}
+.finance-progress-meta{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted)}
+.finance-progress{height:6px;background:#e9eef3;border-radius:20px;overflow:hidden}
+.finance-progress i{display:block;height:100%;border-radius:20px;background:#4b9187}
+.finance-target-copy{font-size:9px;color:var(--muted)}
+.finance-card-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:2px}
+.finance-card-actions .btn{min-width:0;padding:9px 8px;font-size:11px}
+.finance-move-form{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.finance-move-form[hidden]{display:none}
+.finance-move-form .field{margin:0}
+.finance-move-form .field label{font-size:10px}
+.finance-move-form .field input{min-height:40px;padding:9px 10px;font-size:13px}
+.finance-move-hint{font-size:10px;line-height:1.4;color:var(--muted)}
+.finance-move-actions{display:flex;gap:7px}
+.finance-move-actions .btn{flex:1;padding:9px 8px;font-size:11px}
+.finance-activity{display:grid;border:1px solid var(--line);border-radius:14px;background:var(--white);overflow:hidden}
+.finance-activity-row{display:flex;align-items:center;gap:9px;padding:10px 12px;border-bottom:1px solid var(--line);min-width:0}
+.finance-activity-row:last-child{border-bottom:0}
+.finance-activity-icon{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:9px;font-weight:800;background:#e9f4ef;color:#31745b}
+.finance-activity-icon.out{background:#f3edf0;color:#92596a}
+.finance-activity-main{display:grid;gap:3px;min-width:0;flex:1}
+.finance-activity-main b{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.finance-activity-main small{font-size:9px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.finance-activity-row>strong{font-size:11px;white-space:nowrap}
+.finance-activity-row>strong.in{color:#31745b}.finance-activity-row>strong.out{color:#92596a}
+.finance-empty{display:grid;justify-items:center;gap:7px;padding:23px 14px;text-align:center;border:1px dashed var(--line);border-radius:14px;background:var(--white);color:var(--ink)}
+.finance-empty>span{font-size:25px;color:#4b9187}
+.finance-empty b{font-size:13px}
+.finance-empty small{font-size:10px;color:var(--muted);line-height:1.4}
+.finance-empty.compact{padding:15px}
+@media(max-width:640px){
+ .finance-page{gap:11px}
+ .finance-summary{gap:6px}
+ .finance-summary article{padding:10px 9px;border-radius:11px}
+ .finance-summary small{font-size:8px;letter-spacing:.03em}
+ .finance-summary b{font-size:18px}
+ .finance-account-grid{grid-template-columns:1fr;gap:8px}
+ .finance-account-card{padding:12px;gap:7px}
+ .finance-balance{font-size:22px}
+ .finance-create-form{padding:11px}
+}
+:root[data-mode="dark"] .finance-notice{background:#17283b;border-color:#30465d;color:#e5edf6}
+:root[data-mode="dark"] .finance-notice span{color:#a8b8c9}
+:root[data-mode="dark"] .finance-type-tag,:root[data-mode="dark"] .finance-currency-tag{background:#263a50;color:#d5e2ef}
+:root[data-mode="dark"] .finance-account-card.investment .finance-type-tag{background:#3c3527;color:#e3cc91}
+:root[data-mode="dark"] .finance-progress{background:#2a3b50}
+:root[data-mode="dark"] .finance-move-form{background:#0e1b2c}
+:root[data-mode="dark"] .finance-activity-icon{background:#203d37;color:#9bd1bb}
+:root[data-mode="dark"] .finance-activity-icon.out{background:#3b2b35;color:#e3aabb}
