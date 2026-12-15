@@ -461,7 +461,7 @@ const passwordResetConfirmLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit:
 app.post("/api/password-reset/send-code", passwordResetSendLimiter, async (req,res) => {
   if (!authReady(res)) return;
   const email=String(req.body.email||"").trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({error:"Enter a valid email address."});
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({error:"Enter a valid email address."});
   if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
   try {
     await neonAuth.sendPasswordResetOtp({email});
@@ -476,7 +476,7 @@ app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,
   const email=String(req.body.email||"").trim().toLowerCase();
   const otp=String(req.body.otp||"").trim();
   const password=String(req.body.password||"");
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^\\d{6,8}$/.test(otp) || password.length<8 || password.length>72) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6,8}$/.test(otp) || password.length<8 || password.length>72) {
     return res.status(400).json({error:"Enter a valid email, verification code and a password of 8–72 characters."});
   }
   if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
