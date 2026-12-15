@@ -114,3 +114,14 @@ The migration CI installs dependencies with `npm install` (not `npm ci`) because
 - Supabase Storage objects/profile-photo files are not included in a PostgreSQL dump. Their bucket and object migration must be completed separately before claiming profile-photo migration is complete.
 - Neon Auth is currently using Neon's shared SMTP sender `auth@mail.myneon.app`. The desired `infomail.click` sender is not configured on Neon; custom SMTP credentials and a delivery test are still required for that sender.
 - Do not switch the existing Supabase-backed preview or production to Neon until the data import is reconciled and the missing authentication, password/PIN, admin, and storage workflows have passed end-to-end tests.
+
+
+## Live preview deployment verification (latest)
+
+- The separate Neon migration service has a Railway `/health` healthcheck configured with a 60-second timeout. The latest deployment `706d3ca3-9bd2-4514-9c2f-00c88b4aa12f` reached `SUCCESS`; Railway reports `Online`, one running replica, zero warnings, and the runtime log confirms the `/health` check succeeded.
+- The application connected to the Neon branch and created `public.neon_signup_intents`; the table exists and is empty.
+- The latest GitHub Actions run for commit `40b8a9bc8c3c71822e128b19549a894848d2f267` completed successfully.
+- A fresh identity count shows eight verified Neon Auth identities already exist on the branch, while Supabase development-preview has one verified Auth identity. The configured preview administrator email is present in both providers. The seven other Neon identities were not deleted or changed; they remain unmapped until reconciled.
+- The public DUTSTAR data tables remain empty on Neon. The Neon branch has zero local users, wallets, transactions, ledger postings, pending signup intents, and Neon Auth sessions. No customer data import has been run.
+- A temporary, empty Railway data-runner service was created while evaluating a single secure dump/restore path, then removed before it received a source, variables, or deployment. No data was transferred. The bulk-import execution was blocked by safety checks; do not work around that restriction by exporting rows through SQL results or splitting the copy into smaller calls.
+- Neon Auth still uses the shared Neon sender. The requested `NOTIFICATION <account-confirmation@infomail.click>` sender has not been configured or tested. The password/PIN update routes, admin identity lifecycle, and Supabase Storage profile-photo migration remain unavailable in Neon mode.
