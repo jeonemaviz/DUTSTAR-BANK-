@@ -1467,3 +1467,24 @@ button:disabled,.btn:disabled{cursor:wait;opacity:.62}
  .admin-filter-row{flex-direction:column!important}
  .admin-filter-row select{width:100%!important}
 }
+
+
+/* Transfer inputs: quieter placeholders and concise helper text */
+.transfer-card input::placeholder,
+.transfer-card textarea::placeholder,
+.intl-wizard input::placeholder,
+.intl-wizard textarea::placeholder,
+#transferContent input::placeholder,
+#transferContent textarea::placeholder{
+ color:#8492a1!important;
+ opacity:.38!important;
+}
+.transfer-card input::-webkit-input-placeholder,
+.transfer-card textarea::-webkit-input-placeholder,
+.intl-wizard input::-webkit-input-placeholder,
+.intl-wizard textarea::-webkit-input-placeholder,
+#transferContent input::-webkit-input-placeholder,
+#transferContent textarea::-webkit-input-placeholder{
+ color:#8492a1!important;
+ opacity:.38!important;
+}
