@@ -93,3 +93,45 @@ test("email OTP verification persists the rotated session cookie and restores th
   assert.equal(result.authenticated.localUser.id, 12);
   assert.deepEqual(req.session.neonAuthCookies, ["session=verified-cookie"]);
 });
+
+
+test("signup stores the Neon upstream cookie in the server-side Express session", async () => {
+  const req = mockRequest();
+  const auth = {
+    async signUpEmail({ email, password, name }) {
+      assert.equal(email, "new@example.test");
+      assert.equal(password, "test-password");
+      assert.equal(name, "New Customer");
+      return { data: { user: { id: "neon-new" } }, cookies: ["signup-session=opaque"] };
+    },
+    async getSession() { throw new Error("Signup must not require a verified session before OTP confirmation."); }
+  };
+  const manager = createNeonSessionManager({
+    auth,
+    ensureLocalUser: async () => { throw new Error("Local account creation must wait until email verification."); }
+  });
+  await manager.signUp(req, { email: "new@example.test", password: "test-password", name: "New Customer" });
+  assert.deepEqual(req.session.neonAuthCookies, ["signup-session=opaque"]);
+});
+
+test("verified signup metadata is merged before local customer provisioning", async () => {
+  const req = mockRequest();
+  let captured;
+  const auth = {
+    async verifyEmailOtp() { return { data: { success: true }, cookies: ["session=verified"] }; },
+    async getSession() {
+      return { data: { user: { id: "neon-id", email: "new@example.test", emailVerified: true, name: "New Customer" } }, cookies: [] };
+    }
+  };
+  const manager = createNeonSessionManager({
+    auth,
+    ensureLocalUser: async user => { captured = user; return { id: 13, email: user.email, role: "customer" }; }
+  });
+  await manager.verifyEmailOtp(req, { email: "new@example.test", otp: "123456" }, {
+    username: "newuser1", phone_number: "123456", country: "Nigeria", address_line: "Test Street"
+  });
+  assert.equal(captured.user_metadata.username, "newuser1");
+  assert.equal(captured.user_metadata.phone_number, "123456");
+  assert.equal(captured.user_metadata.country, "Nigeria");
+  assert.equal(captured.user_metadata.address_line, "Test Street");
+});
