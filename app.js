@@ -818,9 +818,18 @@ async function adminSupport(){
  $("#supportSearch").oninput=applySupportFilters;$("#supportFilter").onchange=applySupportFilters;
  document.querySelectorAll("[data-support-id]").forEach(b=>b.onclick=()=>openSupport(b.dataset.supportId,b.dataset.currentStatus));
 }
+function startSupportLivePolling(id,host){
+ if(window.__dutstarSupportPoll)clearInterval(window.__dutstarSupportPoll);
+ let count=host.querySelectorAll(".support-messages > *").length;
+ window.__dutstarSupportPoll=setInterval(async()=>{
+  if(!host.isConnected){clearInterval(window.__dutstarSupportPoll);window.__dutstarSupportPoll=null;return}
+  try{const rows=await api("/support/conversations/"+id+"/messages");if(rows.length===count)return;const box=host.querySelector(".support-messages");if(!box)return;const nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;box.innerHTML=rows.map(m=>'<p class="support-message"><strong>'+esc(m.sender_name)+' · '+esc(m.sender_role||"support")+'</strong><br>'+esc(m.message)+'<br><small>'+esc(m.created_at)+'</small></p>').join("");count=rows.length;if(nearBottom)box.scrollTop=box.scrollHeight}catch{}
+ },5000);
+}
 async function openSupport(id,currentStatus="open"){
  const rows=await api("/support/conversations/"+id+"/messages");
  $("#supportDetail").innerHTML=`<div class="card" style="margin-top:16px"><h3>Conversation #${esc(id)}</h3><div class="support-messages">${rows.map(m=>`<p><strong>${esc(m.sender_name)}:</strong> ${esc(m.message)} <small>${esc(m.created_at)}</small></p>`).join("")}</div><div class="field"><label>Reply</label><textarea id="supportReply" maxlength="4000"></textarea></div><button class="btn" id="sendSupportReply">Send reply</button> <select id="supportStatus"><option value="open" ${currentStatus==="open"?"selected":""}>Open</option><option value="pending" ${currentStatus==="pending"?"selected":""}>Pending</option><option value="closed" ${currentStatus==="closed"?"selected":""}>Closed</option></select><small id="supportStatusSaved" class="field-hint">Status saves automatically on selection.</small></div>`;
+ startSupportLivePolling(id,$("#supportDetail"));
  $("#sendSupportReply").onclick=async()=>{try{await api("/support/conversations/"+id+"/messages",{method:"POST",body:JSON.stringify({message:$("#supportReply").value})});openSupport(id)}catch(e){alert(e.message)}};
  $("#supportStatus").addEventListener("change",async()=>{try{await api("/admin/support/conversations/"+id,{method:"PATCH",body:JSON.stringify({status:$("#supportStatus").value})});$("#supportStatusSaved").textContent="Status saved automatically."}catch(e){$("#supportStatusSaved").textContent=e.message}});
 }
@@ -849,6 +858,7 @@ async function customerSupportThread(id){
  const rows=await api("/support/conversations/"+id+"/messages"),host=$("#customerThread");if(!host)return;
  const messages=rows.map(m=>'<p class="support-message"><strong>'+esc(m.sender_name)+' · '+esc(m.sender_role)+'</strong><br>'+esc(m.message)+'<br><small>'+esc(m.created_at)+'</small></p>').join("");
  host.innerHTML='<div class="card" style="margin-top:16px"><h3>Conversation #'+esc(id)+'</h3><div class="support-messages">'+(messages||'<p class="muted">No messages yet.</p>')+'</div><div class="field"><label>Reply</label><textarea id="customerSupportReply" maxlength="4000" placeholder="Write a reply..."></textarea></div><div class="error" id="customerReplyError"></div><button class="btn" id="sendCustomerReply">Send reply</button></div>';
+ startSupportLivePolling(id,host);
  $("#sendCustomerReply").onclick=async()=>{const message=$("#customerSupportReply").value.trim();if(!message){$("#customerReplyError").textContent="Enter a message.";return}try{await api("/support/conversations/"+id+"/messages",{method:"POST",body:JSON.stringify({message})});await customerSupportThread(id)}catch(e){$("#customerReplyError").textContent=e.message}};
 }
 
