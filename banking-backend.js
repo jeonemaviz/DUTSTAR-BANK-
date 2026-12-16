@@ -3,6 +3,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const rateLimit = require("express-rate-limit");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -693,6 +694,45 @@ router.put("/profile", current, wrap(async (req, res) => {
     res.json(r.rows);
   }));
 
+
+  // Public guest support: email recipients can start and continue a conversation without a DUTSTAR account.
+  const publicSupportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
+  const supportTokenHash = token => crypto.createHash("sha256").update(String(token)).digest("hex");
+  router.post("/support/public/conversations", publicSupportLimiter, wrap(async (req,res) => {
+    const name=clean(req.body.name,100), email=clean(req.body.email,254).toLowerCase();
+    const subject=clean(req.body.subject,120), message=clean(req.body.message,4000);
+    if(name.length<2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || subject.length<3 || message.length<1)
+      return fail(res,400,"Enter your name, a valid email address, subject and message.");
+    const token=crypto.randomBytes(32).toString("base64url");
+    const conversation=await tx(async db=>{
+      const c=(await db.query("INSERT INTO public.support_conversations(user_id,subject,guest_name,guest_email,guest_access_token_hash) VALUES(NULL,$1,$2,$3,$4) RETURNING id,subject,status,created_at,last_message_at",[subject,name,email,supportTokenHash(token)])).rows[0];
+      await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,sender_label,message) VALUES($1,NULL,$2,$3)",[c.id,"Guest · "+name,message]);
+      return c;
+    });
+    res.status(201).json({ok:true,conversation,accessToken:token,message:"Your support conversation is open. Keep this secure link to return to it."});
+  }));
+  router.get("/support/public/conversations/:id/messages", publicSupportLimiter, wrap(async(req,res)=>{
+    const id=Number(req.params.id),token=String(req.get("x-support-token")||"");
+    if(!Number.isSafeInteger(id)||id<=0||token.length<32)return fail(res,404,"Support conversation not found.");
+    const c=(await pool.query("SELECT id,subject,status,created_at,last_message_at FROM public.support_conversations WHERE id=$1 AND user_id IS NULL AND guest_access_token_hash=$2",[id,supportTokenHash(token)])).rows[0];
+    if(!c)return fail(res,404,"Support conversation not found.");
+    const messages=await pool.query("SELECT m.id,m.message,m.created_at,COALESCE(m.sender_label,u.name,'DUTSTAR Support') AS sender_name,COALESCE(u.role,'guest') AS sender_role FROM public.support_messages m LEFT JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
+    res.json({conversation:c,messages:messages.rows});
+  }));
+  router.post("/support/public/conversations/:id/messages", publicSupportLimiter, wrap(async(req,res)=>{
+    const id=Number(req.params.id),token=String(req.get("x-support-token")||""),message=clean(req.body.message,4000);
+    if(!Number.isSafeInteger(id)||id<=0||token.length<32)return fail(res,404,"Support conversation not found.");
+    if(!message)return fail(res,400,"Enter a message before sending.");
+    const c=(await pool.query("SELECT id FROM public.support_conversations WHERE id=$1 AND user_id IS NULL AND guest_access_token_hash=$2 AND status<>'closed'",[id,supportTokenHash(token)])).rows[0];
+    if(!c)return fail(res,404,"This conversation is unavailable or closed.");
+    const saved=await tx(async db=>{
+      const m=(await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,sender_label,message) VALUES($1,NULL,'Guest',$2) RETURNING id,message,created_at,sender_label AS sender_name",[id,message])).rows[0];
+      await db.query("UPDATE public.support_conversations SET last_message_at=now(),status='pending' WHERE id=$1",[id]);
+      return m;
+    });
+    res.status(201).json(saved);
+  }));
+
   router.get("/support/conversations", current, wrap(async (req,res) => {
     const r=await pool.query("SELECT c.*, (SELECT message FROM public.support_messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message FROM public.support_conversations c WHERE c.user_id=$1 ORDER BY c.last_message_at DESC",[req.user.id]);
     res.json(r.rows);
@@ -714,7 +754,7 @@ router.put("/profile", current, wrap(async (req, res) => {
     const id=Number(req.params.id);
     const c=(await pool.query("SELECT id,user_id FROM public.support_conversations WHERE id=$1",[id])).rows[0];
     if(!c || (c.user_id!==req.user.id && !["super_admin","staff_admin"].includes(req.user.role))) return fail(res,404,"Conversation not found.");
-    const r=await pool.query("SELECT m.*,u.name AS sender_name,u.role AS sender_role FROM public.support_messages m JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
+    const r=await pool.query("SELECT m.*,COALESCE(m.sender_label,u.name,'DUTSTAR Support') AS sender_name,COALESCE(u.role,'guest') AS sender_role FROM public.support_messages m LEFT JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
     res.json(r.rows);
   }));
 
@@ -733,7 +773,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
   router.get("/admin/support/conversations", current, admin, wrap(async (req,res) => {
-    const r=await pool.query("SELECT c.*,u.name AS customer_name,u.email,u.account_no FROM public.support_conversations c JOIN public.users u ON u.id=c.user_id ORDER BY c.last_message_at DESC LIMIT 500");
+    const r=await pool.query("SELECT c.*,COALESCE(u.name,c.guest_name,'Guest visitor') AS customer_name,COALESCE(u.email,c.guest_email) AS email,u.account_no FROM public.support_conversations c LEFT JOIN public.users u ON u.id=c.user_id ORDER BY c.last_message_at DESC LIMIT 500");
     res.json(r.rows);
   }));
 
