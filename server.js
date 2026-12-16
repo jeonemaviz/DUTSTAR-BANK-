@@ -16,15 +16,18 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const AUTH_PROVIDER = String(process.env.AUTH_PROVIDER || "supabase").trim().toLowerCase();
 if (!["supabase", "neon"].includes(AUTH_PROVIDER)) throw new Error("AUTH_PROVIDER must be supabase or neon.");
-// In Neon mode, keep the existing Supabase DATABASE_URL intact as a hot-standby connection.
-// Put the Neon primary connection in NEON_DATABASE_URL; legacy Supabase credentials remain available for rollback.
-const LEGACY_SUPABASE_DATABASE_URL = AUTH_PROVIDER === "neon" && process.env.NEON_DATABASE_URL
+// Database and identity providers are independent so Neon data can be cut over while
+// Supabase continues validating existing customer sessions and passwords.
+const DATABASE_PROVIDER = String(process.env.DATABASE_PROVIDER || AUTH_PROVIDER).trim().toLowerCase();
+if (!["supabase", "neon"].includes(DATABASE_PROVIDER)) throw new Error("DATABASE_PROVIDER must be supabase or neon.");
+// Keep Supabase available for the existing session store and rollback while Neon serves app data.
+const LEGACY_SUPABASE_DATABASE_URL = DATABASE_PROVIDER === "neon" && process.env.NEON_DATABASE_URL
   ? (process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL || "")
   : "";
-const DATABASE_URL = AUTH_PROVIDER === "neon"
-  ? (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)
+const DATABASE_URL = DATABASE_PROVIDER === "neon"
+  ? (process.env.NEON_DATABASE_URL || "")
   : (process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL);
-if (!DATABASE_URL) throw new Error(AUTH_PROVIDER === "neon" ? "NEON_DATABASE_URL must point directly to the selected Neon branch." : "DATABASE_URL is required. Configure the PostgreSQL connection string in Railway.");
+if (!DATABASE_URL) throw new Error(DATABASE_PROVIDER === "neon" ? "NEON_DATABASE_URL must point directly to the selected Neon branch." : "DATABASE_URL is required. Configure the PostgreSQL connection string in Railway.");
 const postgresSslOptions = ({ supabase = false } = {}) => {
   if (process.env.PGSSLMODE === "disable") return false;
   const options = { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== "false" };
@@ -37,7 +40,7 @@ const postgresSslOptions = ({ supabase = false } = {}) => {
 const pool = new Pool({
   connectionString: DATABASE_URL,
   // Validate PostgreSQL server certificates by default; only explicitly disable for local development.
-  ssl: postgresSslOptions({ supabase: AUTH_PROVIDER !== "neon" }),
+  ssl: postgresSslOptions({ supabase: DATABASE_PROVIDER !== "neon" }),
   max: Number(process.env.PG_POOL_MAX || 5),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 15000
@@ -49,6 +52,10 @@ const legacySupabasePool = LEGACY_SUPABASE_DATABASE_URL && LEGACY_SUPABASE_DATAB
   ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: postgresSslOptions({ supabase: true }), max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
   : null;
 if (legacySupabasePool) legacySupabasePool.on("error", err => console.error("Supabase standby connection error:", err.message));
+const sessionStorePool = AUTH_PROVIDER === "supabase" && DATABASE_PROVIDER === "neon"
+  ? legacySupabasePool
+  : pool;
+if (!sessionStorePool) throw new Error("The Supabase session store is required when Neon data is used with Supabase authentication.");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
@@ -229,7 +236,8 @@ app.post("/api/neon-auth/webhook", rateLimit({ windowMs: 60 * 1000, limit: 60, s
 app.use(session({
   name: "dutstar.sid",
   store: new PgSession({
-    pool,
+    // Keep the existing signed DUTSTAR sessions in Supabase during the database-only cutover.
+    pool: sessionStorePool,
     tableName: "user_sessions",
     createTableIfMissing: true,
     schemaName: "public"
