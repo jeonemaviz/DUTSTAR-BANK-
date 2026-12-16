@@ -832,9 +832,9 @@ app.post("/api/security/change", current, async (req,res) => {
    catch { return res.status(400).json({error:"Current account password is incorrect."}); }
    await neonAuth.resetPasswordWithOtp({email:req.user.email,otp:token,password:newPassword});
    await neonSessionManager.signInAfterPasswordReset(req,{email:req.user.email,password:newPassword});
-   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password through Neon Auth; other active sessions were revoked and this session was renewed.");
-   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was updated. Other active sessions were signed out; this device remains signed in.","{}"]);
-   return res.json({ok:true,message:"Account password updated successfully. Other active sessions have been signed out; you remain signed in."});
+   await audit(req.user.id,"PASSWORD_CHANGED","Customer verified email and updated account password through Neon Auth; other device sessions were retained and this session was renewed.");
+   await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"security","Account password changed","Your DUTSTAR sign-in password was updated. Other active sessions on other devices remain signed in.","{}"]);
+   return res.json({ok:true,message:"Account password updated successfully. Other active sessions remain signed in; this device remains signed in."});
   }  if(type==="pin"){
    const stored=(await query("SELECT transaction_pin_hash FROM public.vault_credentials WHERE user_id=$1",[req.user.id])).rows[0];
    if(stored?.transaction_pin_hash){if(!/^\d{4}$/.test(currentPin)||!await bcrypt.compare(currentPin,stored.transaction_pin_hash))return res.status(400).json({error:"Current transaction PIN is incorrect."});}
