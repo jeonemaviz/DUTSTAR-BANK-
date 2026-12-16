@@ -80,9 +80,9 @@ test("migrated password enrolment verifies Neon before replacing the current Sup
   };
   const manager = createNeonSessionManager({
     auth,
-    ensureLocalUser: async user => ({ id: 7, email: user.email, authUserId: user.id, role: "customer" })
+    ensureLocalUser: async (user, options) => { assert.equal(options.expectedUserId, 7); return { id: 7, email: user.email, authUserId: user.id, role: "customer" }; }
   });
-  const result = await manager.convertLegacySession(req, { email: "user@example.test", password: "new-password" });
+  const result = await manager.convertLegacySession(req, { email: "user@example.test", password: "new-password" }, 7);
   assert.equal(result.localUser.id, 7);
   assert.equal(destroyed, false);
   assert.equal(req.sessionID, "existing-customer-session");
