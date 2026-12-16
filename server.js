@@ -636,7 +636,7 @@ app.post("/api/auth/migration/confirm", current, passwordResetConfirmLimiter, as
   const localUserId = req.user.id;
   try {
     await neonAuth.resetPasswordWithOtp({ email: req.user.email, otp, password });
-    const authenticated = await neonSessionManager.convertLegacySession(req, { email: req.user.email, password });
+    const authenticated = await neonSessionManager.convertLegacySession(req, { email: req.user.email, password }, localUserId);
     if (!authenticated.localUser || String(authenticated.localUser.id) !== String(localUserId)) {
       return res.status(409).json({ error: "The migrated identity could not be matched to this customer account. Contact support before signing out." });
     }
