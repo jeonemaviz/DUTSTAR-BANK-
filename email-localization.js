@@ -91,6 +91,7 @@ async function translateTransferNotification(country, content) {
   if (language === "en") return { language, ...content };
   const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
   if (apiKey) {
+    try {
     const entries = Object.entries(content);
     const translated = await Promise.all(entries.map(async ([key, value]) => {
       if (!value) return [key, value];
@@ -105,6 +106,7 @@ async function translateTransferNotification(country, content) {
       return [key, text];
     }));
     return { language, ...Object.fromEntries(translated) };
+    } catch (error) { console.error("Transfer email translation failed; using safe fallback:", error.message); }
   }
   const dictionary = PHRASES[language] || null;
   if (!dictionary) return { language: "en", ...content, translationFallback: true };
