@@ -1,0 +1,56 @@
+name: DUTSTAR dependency security audit
+
+on:
+  push:
+    branches:
+      - neon-production-integration-20261215
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve exact dependency tree
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Run npm security audit
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities || {};
+          console.log('Dependency audit summary:', JSON.stringify(counts));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable
+            }));
+          }
+          if ((counts.high || 0) > 0 || (counts.critical || 0) > 0) {
+            console.error('High or critical dependency vulnerabilities require remediation.');
+            process.exitCode = 1;
+          }
+          NODE
+      - name: Preserve audit report and generated lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dutstar-dependency-audit
+          path: |
+            npm-audit.json
+            package-lock.json
+          if-no-files-found: warn
+          retention-days: 14
