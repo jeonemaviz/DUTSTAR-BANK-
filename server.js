@@ -188,6 +188,9 @@ async function ensureLocalUser(authUser, options = {}) {
     [authUser.id, email]
   );
   let user = result.rows[0];
+  if (options.expectedUserId !== undefined && (!user || String(user.id) !== String(options.expectedUserId))) {
+    throw new Error("The authenticated identity does not match the existing customer record.");
+  }
   if (user) {
     await query(
       "UPDATE public.users SET auth_user_id=CASE WHEN $1 THEN auth_user_id ELSE $2 END,email=$3,name=$4,role=$5 WHERE id=$6",
