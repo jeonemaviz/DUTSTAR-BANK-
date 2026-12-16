@@ -94,9 +94,9 @@ async function translateTransferNotification(country, content) {
     const entries = Object.entries(content);
     const translated = await Promise.all(entries.map(async ([key, value]) => {
       if (!value) return [key, value];
-      const response = await fetch("https://translation.googleapis.com/language/translate/v2", {
+      const response = await fetch("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(apiKey), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: value, source: "en", target: language, format: "text", key: apiKey })
+        body: JSON.stringify({ q: value, source: "en", target: language, format: "text" })
       });
       if (!response.ok) throw new Error("Translation provider returned HTTP " + response.status);
       const payload = await response.json();
