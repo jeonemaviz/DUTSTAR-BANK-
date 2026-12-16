@@ -303,7 +303,15 @@ app.get("/health", async (req, res) => {
         console.error("Supabase standby health check failed:", standbyError.message);
       }
     }
-    res.status(200).json({ status: "ok", database: "postgresql", service: "dutstar-bank", supabaseStandby });
+    res.status(200).json({
+      status: "ok",
+      database: "postgresql",
+      databaseProvider: DATABASE_PROVIDER,
+      authProvider: AUTH_PROVIDER,
+      sessionStore: legacySupabasePool && sessionStorePool === legacySupabasePool ? "supabase" : DATABASE_PROVIDER,
+      service: "dutstar-bank",
+      supabaseStandby
+    });
   } catch (error) {
     res.status(503).json({ status: "error", database: "unavailable" });
   }
@@ -411,6 +419,29 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
     return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
   }
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
+  if (AUTH_PROVIDER === "neon") {
+    if (!neonAuth || !neonSignupStore) return res.status(503).json({ error: "Neon account creation is not configured." });
+    try {
+      await neonSignupStore.retireExpired(email);
+      if (await neonSignupStore.find(email)) return res.status(409).json({ error: "A signup for this email is already awaiting verification." });
+      const existing = await query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) LIMIT 1", [email]);
+      if (existing.rowCount) return res.status(409).json({ error: "A customer account already exists for this email." });
+      await neonSignupStore.save(email, { username: "", full_name: name, phone_number: "", country: "", address_line: "", date_of_birth: "" });
+      try {
+        // Use Neon Auth directly so the new customer's cookie is never written
+        // into the administrator's existing Express session.
+        await neonAuth.signUpEmail({ email, password, name });
+      } catch (signupError) {
+        try { await neonSignupStore.consume(email); } catch {}
+        throw signupError;
+      }
+      await audit(req.user.id, "ADMIN_CUSTOMER_SIGNUP_STARTED", "Started verified Neon signup for a new customer.");
+      return res.status(202).json({ ok: true, verificationRequired: true, email, message: "A verification code has been sent. The customer must verify their email before signing in." });
+    } catch (error) {
+      console.error("Admin customer signup via Neon failed:", error.message);
+      return res.status(400).json({ error: error.message || "Customer signup could not be started." });
+    }
+  }
   if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
   try {
     const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
