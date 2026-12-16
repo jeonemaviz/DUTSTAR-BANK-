@@ -115,8 +115,18 @@ async function createWallets(uid, client) {
   }
 }
 async function retireExpiredPendingSignups(email) {
-  const params = email ? [String(email).trim().toLowerCase()] : [];
-  const emailClause = email ? " AND lower(email)=$1" : "";
+  const normalized = email ? String(email).trim().toLowerCase() : null;
+  if (DATABASE_PROVIDER === "neon") {
+    await query("CREATE TABLE IF NOT EXISTS public.pending_supabase_signups (email text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())");
+    const result = await query(
+      "DELETE FROM public.pending_supabase_signups WHERE created_at <= NOW() - INTERVAL '5 minutes'" + (normalized ? " AND lower(email)=$1" : "") + " RETURNING email",
+      normalized ? [normalized] : []
+    );
+    if (result.rowCount) console.log("Retired " + result.rowCount + " expired unverified signup(s).");
+    return result.rowCount;
+  }
+  const params = normalized ? [normalized] : [];
+  const emailClause = normalized ? " AND lower(email)=$1" : "";
   const result = await query(
     "DELETE FROM auth.users WHERE email_confirmed_at IS NULL AND created_at <= NOW() - INTERVAL '5 minutes'" + emailClause + " RETURNING id",
     params
@@ -125,6 +135,11 @@ async function retireExpiredPendingSignups(email) {
   return result.rowCount;
 }
 async function findPendingSignup(email) {
+  if (DATABASE_PROVIDER === "neon") {
+    await query("CREATE TABLE IF NOT EXISTS public.pending_supabase_signups (email text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now())");
+    const result = await query("SELECT email, created_at FROM public.pending_supabase_signups WHERE lower(email)=$1 AND created_at > NOW() - INTERVAL '5 minutes' ORDER BY created_at DESC LIMIT 1", [String(email).trim().toLowerCase()]);
+    return result.rows[0] || null;
+  }
   const result = await query(
     "SELECT id, created_at FROM auth.users WHERE lower(email)=$1 AND email_confirmed_at IS NULL ORDER BY created_at DESC LIMIT 1",
     [String(email).trim().toLowerCase()]
@@ -458,6 +473,9 @@ app.post("/api/register", async (req, res) => {
       await persistAuth(req, result.data.session);
       return res.json({ verified: true, user: publicUser(user) });
     }
+    if (DATABASE_PROVIDER === "neon") {
+      await query("INSERT INTO public.pending_supabase_signups(email,created_at) VALUES($1,now()) ON CONFLICT(email) DO UPDATE SET created_at=now()", [email]);
+    }
     return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
   } catch (error) { res.status(400).json({ error: error.message || "Signup could not be completed." }); }
 });
@@ -483,6 +501,7 @@ app.post("/api/verify-otp", async (req, res) => {
     if (result.error || !result.data.session) return res.status(400).json({ error: (result.error && result.error.message) || "Verification failed. Request a new code." });
     const user = await ensureLocalUser(result.data.user);
     await persistAuth(req, result.data.session);
+    if (DATABASE_PROVIDER === "neon") await query("DELETE FROM public.pending_supabase_signups WHERE lower(email)=$1", [email]);
     res.json({ verified: true, user: publicUser(user) });
   } catch (error) { res.status(400).json({ error: error.message || "Verification failed." }); }
 });
