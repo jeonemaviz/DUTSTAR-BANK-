@@ -426,7 +426,7 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
       if (await neonSignupStore.find(email)) return res.status(409).json({ error: "A signup for this email is already awaiting verification." });
       const existing = await query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) LIMIT 1", [email]);
       if (existing.rowCount) return res.status(409).json({ error: "A customer account already exists for this email." });
-      await neonSignupStore.save(email, { username: "", full_name: name, phone_number: "", country: "", address_line: "", date_of_birth: "" });
+      await neonSignupStore.save(email, { username: null, full_name: name, phone_number: "", country: "", address_line: "", date_of_birth: "" });
       try {
         // Use Neon Auth directly so the new customer's cookie is never written
         // into the administrator's existing Express session.
