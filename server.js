@@ -188,6 +188,9 @@ async function ensureLocalUser(authUser, options = {}) {
     [authUser.id, email]
   );
   let user = result.rows[0];
+  if (options.expectedUserId !== undefined && (!user || String(user.id) !== String(options.expectedUserId))) {
+    throw new Error("The authenticated identity does not match the existing customer record.");
+  }
   if (user) {
     await query(
       "UPDATE public.users SET auth_user_id=CASE WHEN $1 THEN auth_user_id ELSE $2 END,email=$3,name=$4,role=$5 WHERE id=$6",
@@ -606,6 +609,47 @@ app.post("/api/logout", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 app.get("/api/me", current, (req, res) => res.json({ user: publicUser(req.user) }));
+
+// Existing Supabase sessions can securely enrol a Neon password without signing out.
+// The verified legacy session is required, and the same Express session is upgraded
+// only after Neon confirms the new password and returns a valid authenticated session.
+app.get("/api/auth/migration/status", current, (req, res) => {
+  const required = AUTH_PROVIDER === "neon" && Boolean(req.session.authAccessToken && req.session.authRefreshToken);
+  res.json({ required, provider: AUTH_PROVIDER });
+});
+app.post("/api/auth/migration/send-code", current, passwordResetSendLimiter, async (req, res) => {
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({ error: "Neon password enrolment is not active in this environment." });
+  if (!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(409).json({ error: "This session does not require migrated-password setup." });
+  try {
+    await neonAuth.sendPasswordResetOtp({ email: req.user.email });
+    return res.json({ ok: true, message: "A one-time code was sent to your verified account email." });
+  } catch (error) {
+    console.warn("Neon password enrolment code delivery was not confirmed:", error.status || "unknown");
+    return res.status(400).json({ error: "The verification code could not be sent. Please try again shortly." });
+  }
+});
+app.post("/api/auth/migration/confirm", current, passwordResetConfirmLimiter, async (req, res) => {
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({ error: "Neon password enrolment is not active in this environment." });
+  if (!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(409).json({ error: "This session does not require migrated-password setup." });
+  const otp = String(req.body.otp || "").trim();
+  const password = String(req.body.password || "");
+  if (!/^\d{6,8}$/.test(otp) || password.length < 8 || password.length > 72) {
+    return res.status(400).json({ error: "Enter the complete email code and a password of 8–72 characters." });
+  }
+  const localUserId = req.user.id;
+  try {
+    await neonAuth.resetPasswordWithOtp({ email: req.user.email, otp, password });
+    const authenticated = await neonSessionManager.convertLegacySession(req, { email: req.user.email, password }, localUserId);
+    if (!authenticated.localUser || String(authenticated.localUser.id) !== String(localUserId)) {
+      return res.status(409).json({ error: "The migrated identity could not be matched to this customer account. Contact support before signing out." });
+    }
+    await audit(localUserId, "NEON_PASSWORD_ENROLLED", "Customer verified email and established Neon sign-in credentials from an existing Supabase session.");
+    return res.json({ ok: true, message: "Your Neon sign-in password is set. This device remains signed in." });
+  } catch (error) {
+    console.warn("Neon password enrolment failed:", error.message);
+    return res.status(400).json({ error: "The code is invalid or expired, or the password could not be set. Request a new code and try again." });
+  }
+});
 
 const DEFAULT_CUSTOMER_PREFERENCES = {
   font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"teal",motion:"normal",darkMode:false,
