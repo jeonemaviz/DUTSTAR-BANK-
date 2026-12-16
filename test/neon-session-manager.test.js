@@ -58,6 +58,57 @@ test("session restoration rejects unverified or missing identities", async () =>
   assert.equal(await manager.getAuthenticatedUser(req), null);
 });
 
+test("migrated password enrolment verifies Neon before replacing the current Supabase session", async () => {
+  const req = mockRequest();
+  req.session.authAccessToken = "legacy-access";
+  req.session.authRefreshToken = "legacy-refresh";
+  req.sessionID = "existing-customer-session";
+  let destroyed = false;
+  let saved = 0;
+  req.session.destroy = callback => { destroyed = true; callback(null); };
+  req.session.save = callback => { saved += 1; callback(null); };
+  const auth = {
+    async signInEmail({ email, password }) {
+      assert.equal(email, "user@example.test");
+      assert.equal(password, "new-password");
+      return { cookies: ["neon-session=enrolled"] };
+    },
+    async getSession(cookies) {
+      assert.deepEqual(cookies, ["neon-session=enrolled"]);
+      return { data: { user: { id: "neon-id", email: "user@example.test", emailVerified: true, name: "Preview User" }, session: { id: "neon-session-id" } }, cookies: ["neon-session=rotated"] };
+    }
+  };
+  const manager = createNeonSessionManager({
+    auth,
+    ensureLocalUser: async user => ({ id: 7, email: user.email, authUserId: user.id, role: "customer" })
+  });
+  const result = await manager.convertLegacySession(req, { email: "user@example.test", password: "new-password" });
+  assert.equal(result.localUser.id, 7);
+  assert.equal(destroyed, false);
+  assert.equal(req.sessionID, "existing-customer-session");
+  assert.equal(saved, 1);
+  assert.equal(req.session.authAccessToken, undefined);
+  assert.equal(req.session.authRefreshToken, undefined);
+  assert.deepEqual(req.session.neonAuthCookies, ["neon-session=rotated"]);
+});
+
+test("failed Neon enrolment leaves the working Supabase session untouched", async () => {
+  const req = mockRequest();
+  req.session.authAccessToken = "legacy-access";
+  req.session.authRefreshToken = "legacy-refresh";
+  const manager = createNeonSessionManager({
+    auth: {
+      async signInEmail() { return { cookies: ["neon-session=bad"] }; },
+      async getSession() { return { data: { user: { id: "neon-id", email: "user@example.test", emailVerified: false } }, cookies: [] }; }
+    },
+    ensureLocalUser: async () => { throw new Error("must not be called"); }
+  });
+  await assert.rejects(() => manager.convertLegacySession(req, { email: "user@example.test", password: "new-password" }), /could not be verified/i);
+  assert.equal(req.session.authAccessToken, "legacy-access");
+  assert.equal(req.session.authRefreshToken, "legacy-refresh");
+  assert.deepEqual(req.session.neonAuthCookies, []);
+});
+
 test("password reset converts only the current Express session and keeps it alive", async () => {
   const req = mockRequest(["legacy=opaque"]);
   req.session.authAccessToken = "legacy-access";
