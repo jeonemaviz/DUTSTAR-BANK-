@@ -4,6 +4,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const rateLimit = require("express-rate-limit");
+const { translateTransferNotification } = require("./email-localization");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -1190,7 +1191,21 @@ router.put("/profile", current, wrap(async (req, res) => {
       const customMessage=renderTemplate(senderPrefs.transfer_email_message).slice(0,1200);
       if(apiKey&&from){
         try{
-          const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[recipientEmail],subject:customSubject||("DUTSTAR transfer notification · "+ref),html:"<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20364b'><h2>DUTSTAR BANK transfer notification</h2><p>A transfer instruction has been recorded for you by "+escapeHtml(req.user.name||"a DUTSTAR customer")+".</p>"+(customMessage?"<p style='white-space:pre-wrap'>"+escapeHtml(customMessage)+"</p>":"")+"<table cellpadding='8' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><td>Reference</td><td><b>"+escapeHtml(ref)+"</b></td></tr><tr><td>Recipient</td><td>"+escapeHtml(name)+"</td></tr><tr><td>Destination</td><td>"+escapeHtml(country)+"</td></tr><tr><td>Beneficiary bank</td><td>"+escapeHtml(bank)+"</td></tr><tr><td>Amount</td><td>"+escapeHtml(money(recipientAmountCents)+" "+dc)+"</td></tr><tr><td>Status</td><td><b>"+escapeHtml(emailStatusLabel)+"</b></td></tr></table><div style='margin:24px 0;padding:18px 20px;border-radius:12px;background:#edf4fc;border:1px solid #cbdcf0;text-align:center'><p style='margin:0 0 10px;color:#173b61;font-size:15px;font-weight:700'>Need help with this transfer?</p><a href='https://dutstar.online/support?reference="+encodeURIComponent(ref)+"&amp;email="+encodeURIComponent(recipientEmail)+"' style='display:inline-block;background:#12345a;color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:8px'>Start a support conversation</a><p style='margin:10px 0 0;color:#5e7187;font-size:12px'>No DUTSTAR account or sign-in is required.</p></div><p style='font-size:11px;color:#667'>This notification confirms a transaction recorded in DUTSTAR; it does not confirm external bank settlement.</p></div>"})});
+          const localized=await translateTransferNotification(country,{
+            reference:ref,sender:req.user.name||"a DUTSTAR customer",
+            subject:customSubject||("DUTSTAR transfer notification · "+ref),
+            heading:"DUTSTAR BANK transfer notification",
+            intro:"A transfer instruction has been recorded for you by "+(req.user.name||"a DUTSTAR customer")+".",
+            referenceLabel:"Reference",recipientLabel:"Recipient",destinationLabel:"Destination",
+            bankLabel:"Beneficiary bank",amountLabel:"Amount",statusLabel:"Status",
+            help:"Need help with this transfer?",cta:"Support & inquiries",
+            noAccount:"No DUTSTAR account or sign-in is required.",
+            disclaimer:"This notification confirms a transaction recorded in DUTSTAR; it does not confirm external bank settlement.",
+            customMessage
+          });
+          const rtl=["ar","fa","he","ur"].includes(localized.language);
+          const emailHtml="<div lang='"+escapeHtml(localized.language)+"' dir='"+(rtl?"rtl":"ltr")+"' style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20364b;text-align:"+(rtl?"right":"left")+"'><h2>"+escapeHtml(localized.heading)+"</h2><p>"+escapeHtml(localized.intro)+"</p>"+(localized.customMessage?"<p style='white-space:pre-wrap'>"+escapeHtml(localized.customMessage)+"</p>":"")+"<table cellpadding='8' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><td>"+escapeHtml(localized.referenceLabel)+"</td><td><b>"+escapeHtml(ref)+"</b></td></tr><tr><td>"+escapeHtml(localized.recipientLabel)+"</td><td>"+escapeHtml(name)+"</td></tr><tr><td>"+escapeHtml(localized.destinationLabel)+"</td><td>"+escapeHtml(country)+"</td></tr><tr><td>"+escapeHtml(localized.bankLabel)+"</td><td>"+escapeHtml(bank)+"</td></tr><tr><td>"+escapeHtml(localized.amountLabel)+"</td><td>"+escapeHtml(money(recipientAmountCents)+" "+dc)+"</td></tr><tr><td>"+escapeHtml(localized.statusLabel)+"</td><td><b>"+escapeHtml(emailStatusLabel)+"</b></td></tr></table><div style='margin:24px 0;padding:18px 20px;border-radius:12px;background:#edf4fc;border:1px solid #cbdcf0;text-align:center'><p style='margin:0 0 10px;color:#173b61;font-size:15px;font-weight:700'>"+escapeHtml(localized.help)+"</p><a href='https://dutstar.online/support?reference="+encodeURIComponent(ref)+"&amp;email="+encodeURIComponent(recipientEmail)+"' style='display:inline-block;background:#12345a;color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:8px'>Support &amp; inquiries</a><p style='margin:10px 0 0;color:#5e7187;font-size:12px'>"+escapeHtml(localized.noAccount)+"</p></div><p style='font-size:11px;color:#667'>"+escapeHtml(localized.disclaimer)+"</p></div>";
+          const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[recipientEmail],subject:localized.subject||customSubject||("DUTSTAR transfer notification · "+ref),html:emailHtml})});
           if(!emailResponse.ok)throw new Error("Email provider returned HTTP "+emailResponse.status);
           notificationStatus="sent";
         }catch(emailError){console.error("International recipient notification failed:",emailError.message);notificationStatus="failed";}
