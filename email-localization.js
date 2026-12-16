@@ -108,7 +108,7 @@ async function translateTransferNotification(country, content) {
     return { language, ...Object.fromEntries(translated) };
     } catch (error) { console.error("Transfer email translation failed; using safe fallback:", error.message); }
   }
-  const dictionary = PHRASES[language] || null;
+  const dictionary = PHRASES[language] || PHRASES[language.split("-")[0]] || null;
   if (!dictionary) return { language: "en", ...content, translationFallback: true };
   const replace = (template, values) => String(template || "").replace(/\{(reference|sender)\}/g, (_, key) => values[key] || "");
   return {
