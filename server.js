@@ -52,14 +52,16 @@ const legacySupabasePool = LEGACY_SUPABASE_DATABASE_URL && LEGACY_SUPABASE_DATAB
   ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: postgresSslOptions({ supabase: true }), max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
   : null;
 if (legacySupabasePool) legacySupabasePool.on("error", err => console.error("Supabase standby connection error:", err.message));
-const sessionStorePool = AUTH_PROVIDER === "supabase" && DATABASE_PROVIDER === "neon"
+const sessionStorePool = DATABASE_PROVIDER === "neon" && legacySupabasePool
   ? legacySupabasePool
   : pool;
 if (!sessionStorePool) throw new Error("The Supabase session store is required when Neon data is used with Supabase authentication.");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-const supabase = AUTH_PROVIDER === "supabase" && SUPABASE_URL && SUPABASE_KEY
+// Keep a Supabase Auth client available during the transition so existing Supabase
+// session tokens can still be validated after Neon Auth is enabled for new sign-ins.
+const supabase = SUPABASE_URL && SUPABASE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       realtime: { transport: WebSocket }
@@ -330,7 +332,8 @@ function rememberValidatedUser(key, user) {
 }
 async function attachUserContext(req, user) {
   req.user = user;
-  if (AUTH_PROVIDER === "neon") return;
+  if (!req.session.authAccessToken || !req.session.authRefreshToken) return;
+  if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error("Supabase Auth compatibility is not configured for this session.");
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { transport: WebSocket }
@@ -346,45 +349,45 @@ async function attachUserContext(req, user) {
 }
 async function current(req, res, next) {
   try {
+    // Existing Supabase sessions remain valid during the Neon Auth transition.
+    // Check their original tokens first; do not destroy or rewrite them merely
+    // because the application has switched its new-login provider.
+    if (req.session.authAccessToken && req.session.authRefreshToken) {
+      if (!supabase) return res.status(503).json({ error: "Supabase session compatibility is not configured." });
+      const initialCacheKey = authCacheKey(req);
+      const cached = authValidationCache.get(initialCacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        await attachUserContext(req, cached.user);
+        return next();
+      }
+      if (cached) authValidationCache.delete(initialCacheKey);
+      let result = await supabase.auth.getUser(req.session.authAccessToken);
+      if (result.error) {
+        const refreshed = await supabase.auth.refreshSession({ refresh_token: req.session.authRefreshToken });
+        if (refreshed.error || !refreshed.data.session) {
+          return res.status(401).json({ error: "Your existing session needs a fresh sign-in. Your account and session record have not been deleted." });
+        }
+        await persistAuth(req, refreshed.data.session);
+        result = await supabase.auth.getUser(refreshed.data.session.access_token);
+      }
+      if (result.error || !result.data.user) {
+        return res.status(401).json({ error: "Your existing session could not be validated. Your session record has been retained." });
+      }
+      const localUser = await ensureLocalUser(result.data.user);
+      rememberValidatedUser(authCacheKey(req), localUser);
+      await attachUserContext(req, localUser);
+      return next();
+    }
+
     if (AUTH_PROVIDER === "neon") {
       if (!neonSessionManager) return res.status(503).json({ error: "Neon authentication is not configured." });
       const authenticated = await neonSessionManager.getAuthenticatedUser(req);
-      if (!authenticated) {
-        if (req.session) req.session.destroy(() => {});
-        return res.status(401).json({ error: "Please sign in again." });
-      }
+      if (!authenticated) return res.status(401).json({ error: "Please sign in again." });
       req.user = authenticated.localUser;
       req.neonAuthUser = authenticated.authUser;
       return next();
     }
-    if (!supabase) return res.status(503).json({ error: "Authentication is not configured." });
-    if (!req.session.authAccessToken || !req.session.authRefreshToken) return res.status(401).json({ error: "Please sign in." });
-    const initialCacheKey = authCacheKey(req);
-    const cached = authValidationCache.get(initialCacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      await attachUserContext(req, cached.user);
-      return next();
-    }
-    if (cached) authValidationCache.delete(initialCacheKey);
-    let result = await supabase.auth.getUser(req.session.authAccessToken);
-    if (result.error && req.session.authRefreshToken) {
-      const refreshed = await supabase.auth.refreshSession({ refresh_token: req.session.authRefreshToken });
-      if (refreshed.error || !refreshed.data.session) {
-        req.session.destroy(() => {});
-        return res.status(401).json({ error: "Your session expired. Please sign in again." });
-      }
-      await persistAuth(req, refreshed.data.session);
-      result = await supabase.auth.getUser(refreshed.data.session.access_token);
-    }
-    if (result.error || !result.data.user) {
-      req.session.destroy(() => {});
-      return res.status(401).json({ error: "Please sign in again." });
-    }
-    const localUser = await ensureLocalUser(result.data.user);
-    const validatedCacheKey = authCacheKey(req);
-    rememberValidatedUser(validatedCacheKey, localUser);
-    await attachUserContext(req, localUser);
-    next();
+    return res.status(401).json({ error: "Please sign in." });
   } catch (error) { next(error); }
 }
 function admin(req, res, next) {
