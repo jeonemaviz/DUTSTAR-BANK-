@@ -58,6 +58,36 @@ test("session restoration rejects unverified or missing identities", async () =>
   assert.equal(await manager.getAuthenticatedUser(req), null);
 });
 
+test("password reset converts only the current Express session and keeps it alive", async () => {
+  const req = mockRequest(["legacy=opaque"]);
+  req.session.authAccessToken = "legacy-access";
+  req.session.authRefreshToken = "legacy-refresh";
+  req.sessionID = "current-device-session";
+  let destroyed = false;
+  let saved = 0;
+  req.session.destroy = callback => { destroyed = true; callback(null); };
+  req.session.save = callback => { saved += 1; callback(null); };
+  const auth = {
+    async signInEmail() { return { data: {}, cookies: ["neon-session=new-cookie"] }; },
+    async getSession(cookies) {
+      assert.deepEqual(cookies, ["neon-session=new-cookie"]);
+      return { data: { user: { id: "neon-id", email: "user@example.test", emailVerified: true, name: "Preview User" } }, cookies: [] };
+    }
+  };
+  const manager = createNeonSessionManager({
+    auth,
+    ensureLocalUser: async user => ({ id: 7, email: user.email, role: "customer" })
+  });
+  const result = await manager.signInAfterPasswordReset(req, { email: "user@example.test", password: "new-password" });
+  assert.equal(destroyed, false);
+  assert.equal(req.sessionID, "current-device-session");
+  assert.equal(saved, 2);
+  assert.equal(req.session.authAccessToken, undefined);
+  assert.equal(req.session.authRefreshToken, undefined);
+  assert.deepEqual(req.session.neonAuthCookies, ["neon-session=new-cookie"]);
+  assert.equal(result.localUser.id, 7);
+});
+
 test("logout revokes the upstream session and destroys the local session", async () => {
   const req = mockRequest(["session=opaque"]);
   let revoked = false;
