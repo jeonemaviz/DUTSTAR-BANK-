@@ -19,6 +19,7 @@ const SOURCE_DATABASE_URL = process.env.SOURCE_DATABASE_URL;
 const TARGET_DATABASE_URL = process.env.TARGET_DATABASE_URL;
 const SOURCE_ENV = String(process.env.SOURCE_ENV || "");
 const TARGET_BRANCH_ID = String(process.env.TARGET_BRANCH_ID || "");
+const SUPABASE_SSL_CA = process.env.SUPABASE_SSL_CA || "";
 const APPLY = process.argv.includes("--apply");
 const ALLOW_PRODUCTION = process.argv.includes("--allow-production");
 
@@ -38,6 +39,7 @@ function normalizeEmail(value) {
 async function main() {
   assert(SOURCE_DATABASE_URL, "SOURCE_DATABASE_URL is required.");
   assert(TARGET_DATABASE_URL, "TARGET_DATABASE_URL is required.");
+  assert(SUPABASE_SSL_CA.trim(), "SUPABASE_SSL_CA is required to verify the Supabase source certificate.");
   assert(TARGET_BRANCH_ID, "TARGET_BRANCH_ID is required.");
   assert(["development-preview", "production"].includes(SOURCE_ENV), "SOURCE_ENV must be development-preview or production.");
   assert(SOURCE_ENV !== "production" || ALLOW_PRODUCTION, "Production source is blocked unless --allow-production is explicitly supplied.");
@@ -47,7 +49,7 @@ async function main() {
   const source = new Pool({
     connectionString: SOURCE_DATABASE_URL,
     types: preserveTimestampText,
-    ssl: { rejectUnauthorized: false },
+    ssl: { rejectUnauthorized: true, ca: SUPABASE_SSL_CA.replace(/\\n/g, "\n") },
     max: 2,
     connectionTimeoutMillis: 15000,
     application_name: "dutstar-supabase-neon-migration-source"
@@ -55,7 +57,7 @@ async function main() {
   const target = new Pool({
     connectionString: TARGET_DATABASE_URL,
     types: preserveTimestampText,
-    ssl: { rejectUnauthorized: false },
+    ssl: { rejectUnauthorized: true },
     max: 2,
     connectionTimeoutMillis: 15000,
     application_name: "dutstar-supabase-neon-migration-target"
