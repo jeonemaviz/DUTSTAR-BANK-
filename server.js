@@ -172,7 +172,8 @@ function roleFor(email) {
   if (staffEmails.has(normalized)) return "staff_admin";
   return "customer";
 }
-async function ensureLocalUser(authUser) {
+async function ensureLocalUser(authUser, options = {}) {
+  const preserveAuthUserId = options.preserveAuthUserId === true;
   await ensureCustomerProfileUsername();
   const email = String(authUser.email || "").trim().toLowerCase();
   if (!email) throw new Error("Verified email address is required.");
@@ -189,16 +190,16 @@ async function ensureLocalUser(authUser) {
   let user = result.rows[0];
   if (user) {
     await query(
-      "UPDATE public.users SET auth_user_id=$1,email=$2,name=$3,role=$4 WHERE id=$5",
-      [authUser.id, email, String((authUser.user_metadata && authUser.user_metadata.full_name) || user.name || email.split("@")[0]).slice(0, 80), role, user.id]
+      "UPDATE public.users SET auth_user_id=CASE WHEN $1 THEN auth_user_id ELSE $2 END,email=$3,name=$4,role=$5 WHERE id=$6",
+      [preserveAuthUserId, authUser.id, email, String((authUser.user_metadata && authUser.user_metadata.full_name) || user.name || email.split("@")[0]).slice(0, 80), role, user.id]
     );
     user = (await query("SELECT * FROM public.users WHERE id=$1", [user.id])).rows[0];
   } else {
     const name = String((authUser.user_metadata && authUser.user_metadata.full_name) || email.split("@")[0]).slice(0, 80);
     const placeholder = bcrypt.hashSync(require("crypto").randomBytes(32).toString("hex"), 12);
     user = (await query(
-      "INSERT INTO public.users(name,email,password_hash,role,account_no,auth_user_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
-      [name, email, placeholder, role, accountNo(), authUser.id]
+      "INSERT INTO public.users(name,email,password_hash,role,account_no,auth_user_id) VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN NULL ELSE $7 END) RETURNING *",
+      [name, email, placeholder, role, accountNo(), preserveAuthUserId, authUser.id]
     )).rows[0];
     await createWallets(user.id);
     await audit(user.id, "CUSTOMER_REGISTERED", "Verified " + AUTH_PROVIDER.toUpperCase() + " identity: " + email);
@@ -373,7 +374,7 @@ async function current(req, res, next) {
       if (result.error || !result.data.user) {
         return res.status(401).json({ error: "Your existing session could not be validated. Your session record has been retained." });
       }
-      const localUser = await ensureLocalUser(result.data.user);
+      const localUser = await ensureLocalUser(result.data.user, { preserveAuthUserId: AUTH_PROVIDER === "neon" });
       rememberValidatedUser(authCacheKey(req), localUser);
       await attachUserContext(req, localUser);
       return next();
