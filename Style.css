@@ -2281,3 +2281,83 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .intl-wizard .transfer-steps{gap:5px}
  .intl-wizard .transfer-steps small{font-size:9px}
 }
+
+/* DUTSTAR customer banking design system */
+:root{--navy:#102b50;--navy2:#1a426c;--gold:#c9a45e;--bg:#f3f6fa;--ink:#17283d;--muted:#718096;--line:#e4eaf1;--surface:#fff;--surface-soft:#f7f9fc;--shadow-soft:0 8px 26px rgba(16,43,80,.055)}
+.customer-shell{background:#f3f6fa;min-height:100vh}
+.customer-shell .sidebar{background:linear-gradient(180deg,#102b50 0%,#0c2342 100%);padding:22px 14px 18px;gap:22px;box-shadow:5px 0 22px rgba(15,39,68,.07)}
+.customer-shell .sidebar .brand{padding:0 12px 18px;border-bottom:1px solid rgba(255,255,255,.11)}
+.customer-shell .sidebar .brand img{max-width:174px;max-height:47px;object-fit:contain}
+.customer-shell .nav{gap:4px}
+.customer-shell .nav-group-label{padding:14px 12px 6px;color:#8fa5bd;font-size:9px;font-weight:800;letter-spacing:1.45px}
+.customer-shell .nav button{display:flex;align-items:center;gap:11px;min-height:43px;padding:9px 12px;border:1px solid transparent;border-radius:10px;color:#c4d2e1;font-size:12px;font-weight:650;transition:background .18s ease,color .18s ease}
+.customer-shell .nav button span:first-child{display:inline-grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:8px;background:rgba(255,255,255,.055);color:#d5b875;font-size:16px}
+.customer-shell .nav button.active{background:linear-gradient(90deg,rgba(213,183,117,.17),rgba(255,255,255,.065));border-color:rgba(215,187,126,.18);color:#fff;box-shadow:inset 3px 0 #d2b16f}
+.customer-shell .nav button.active span:first-child{background:rgba(210,177,111,.18);color:#f0d49a}
+.customer-shell .nav button:hover:not(.active){background:rgba(255,255,255,.07);color:#fff}
+.customer-shell .side-foot{border-top:1px solid rgba(255,255,255,.1);padding:16px 12px 4px;color:#93a9c1;font-size:9px;line-height:1.8;letter-spacing:.65px}
+.customer-shell .main{background:#f3f6fa}
+.customer-shell .topbar{position:sticky;top:0;z-index:30;height:70px;padding:0 clamp(16px,3vw,34px);background:rgba(255,255,255,.96);border-bottom:1px solid #e6ebf1;box-shadow:0 3px 15px rgba(16,43,80,.035);backdrop-filter:blur(14px)}
+.customer-shell .topbar-left{display:flex;align-items:center;gap:12px;min-width:0}
+.customer-shell .topbar h2{font-size:17px;letter-spacing:-.25px;color:#173451}
+.customer-shell .global-return-btn{width:34px;height:34px;padding:0;border:1px solid #e6ebf1;background:#f7f9fb;color:#35516d;border-radius:9px;font-size:17px}
+.customer-shell .profile-avatar-btn{width:37px;height:37px;border:2px solid #e8edf3;border-radius:50%;box-shadow:0 2px 7px #102b5010}
+.customer-shell .user-chip{gap:11px}
+.customer-shell .user-name{font-size:11px;color:#40536a;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.customer-shell .user-chip>.btn{min-height:33px;padding:8px 11px;border-radius:8px;font-size:10px}
+.customer-shell .notification-bell{position:relative;width:37px;height:37px;display:grid;place-items:center;border:1px solid #e7ecf2;border-radius:10px;background:#f8fafc;color:#234568}
+.customer-shell .notification-bell:hover{background:#edf3f9;border-color:#d9e3ee}
+.customer-shell .content{padding:26px clamp(15px,3vw,34px) 38px;max-width:1460px}
+.customer-shell .welcome{margin-bottom:19px}
+.customer-shell .welcome h1,.customer-shell .page-title h1{font:800 clamp(21px,2vw,27px) Manrope;color:#142f4e;letter-spacing:-.55px}
+.customer-shell .welcome p,.customer-shell .welcome .muted{font-size:11px;line-height:1.65;color:#7b899a}
+.customer-shell .card{border:1px solid #e4eaf1;border-radius:13px;background:#fff;box-shadow:var(--shadow-soft);padding:18px}
+.customer-shell .card h3{font-size:14px;color:#1c3653;letter-spacing:-.15px}
+.customer-shell .grid,.customer-shell .grid.cards{gap:13px}
+.customer-shell .stat-label{font-size:10px;font-weight:650;letter-spacing:.25px;color:#7a899a}
+.customer-shell .stat-value{font-size:23px;letter-spacing:-.6px;color:#183654}
+.customer-shell .wallet-grid{gap:12px;margin:16px 0}
+.customer-shell .wallet{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:17px;background:linear-gradient(135deg,#102b50 0%,#1e4a76 68%,#28547a 100%);box-shadow:0 10px 24px rgba(16,43,80,.14)}
+.customer-shell .wallet:after{content:"";position:absolute;width:155px;height:155px;border:1px solid rgba(255,255,255,.09);border-radius:50%;right:-65px;top:-85px;box-shadow:0 0 0 17px rgba(255,255,255,.025),0 0 0 35px rgba(255,255,255,.02)}
+.customer-shell .wallet strong{font-size:22px;letter-spacing:-.5px}
+.customer-shell .wallet .currency{color:#e4c889;letter-spacing:.7px}
+.customer-shell .actions{gap:8px}
+.customer-shell .btn{min-height:38px;border-radius:9px;padding:10px 14px;font-size:11px;font-weight:750;transition:transform .16s ease,box-shadow .16s ease}
+.customer-shell .btn:not(:disabled):active{transform:translateY(1px)}
+.customer-shell .btn:not(.light):not(.danger){box-shadow:0 4px 10px rgba(16,43,80,.10)}
+.customer-shell .btn.light{border:1px solid #e1e8f0;background:#f7f9fc;color:#274664}
+.customer-shell .btn.gold{background:linear-gradient(135deg,#d7bb7c,#c5a05a);color:#172b43}
+.customer-shell .field{gap:6px;margin:13px 0}
+.customer-shell .field label{font-size:11px;font-weight:750;color:#344a63}
+.customer-shell .field input,.customer-shell .field select,.customer-shell .field textarea{min-height:41px;border:1px solid #dfe6ee;border-radius:9px;padding:10px 12px;background:#fff;color:#203750;font-size:12px}
+.customer-shell .field input:focus,.customer-shell .field select:focus,.customer-shell .field textarea:focus{border-color:#7895b5;box-shadow:0 0 0 3px rgba(91,132,174,.12)}
+.customer-shell table{font-size:11px}
+.customer-shell th{padding:11px 10px;background:#f7f9fc;color:#738297;font-size:9px;letter-spacing:.75px}
+.customer-shell td{padding:12px 10px;color:#344960}
+.customer-shell tr:last-child td{border-bottom:0}
+.customer-shell .status,.customer-shell .badge,.customer-shell .loan-status{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:99px;font-size:9px;font-weight:800;letter-spacing:.15px}
+.customer-shell .status:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.8}
+.customer-shell .status.completed,.customer-shell .status.success,.customer-shell .badge.success{background:#e9f6ef;color:#16734f}
+.customer-shell .status.pending,.customer-shell .badge.pending{background:#fff5e4;color:#95651e}
+.customer-shell .status.failed,.customer-shell .status.declined,.customer-shell .badge.error{background:#fff0ef;color:#ae4845}
+.customer-shell .status.processing,.customer-shell .status.under_review{background:#edf3fb;color:#41658d}
+.customer-shell .table-wrap{border:1px solid #e8edf2;border-radius:10px;background:#fff}
+.customer-shell .section-grid{gap:13px;margin-top:15px}
+.customer-shell .mobile-tools{background:rgba(255,255,255,.97);border-top:1px solid #e4eaf1;box-shadow:0 -5px 20px rgba(16,43,80,.06);backdrop-filter:blur(12px)}
+.customer-shell .mobile-tools button{color:#718096}
+.customer-shell .mobile-tools button.active{color:#183e65}
+.customer-shell .mobile-tools button>span{display:grid;place-items:center;width:30px;height:27px;margin:0 auto 3px;border-radius:8px}
+.customer-shell .mobile-tools button.active>span{background:#edf3f9;color:#1c4b77}
+.customer-shell .mobile-more-panel{border:1px solid #e3e9f0;border-radius:15px 15px 0 0;box-shadow:0 -12px 35px rgba(16,43,80,.13);background:#fff}
+.customer-shell .mobile-more-panel button{display:flex;align-items:center;gap:12px;min-height:45px;padding:9px 14px;color:#29445f;font-size:12px}
+.customer-shell .mobile-more-panel button span{width:28px;height:28px;border-radius:8px;background:#f0f4f8;color:#335a7e;display:grid;place-items:center}
+.customer-shell .notification-badge{box-shadow:0 0 0 2px #fff}
+.customer-shell .dash-section-heading h3,.customer-shell .dash-section-heading h2{color:#1b3653}
+.customer-shell .dash-budget-card,.customer-shell .dash-expenses-card{border-radius:13px}
+.customer-shell .loan-app-row,.customer-shell .budget-overview-card{border-radius:11px}
+.customer-shell a{color:#315e88}
+.customer-shell button:focus-visible,.customer-shell a:focus-visible{outline:3px solid rgba(90,135,182,.32);outline-offset:2px}
+.customer-shell .empty-state{border:1px dashed #d8e1eb;border-radius:12px;background:#fafbfd;padding:26px;color:#75859a}
+@media(max-width:1050px){.customer-shell .content{padding-left:22px;padding-right:22px}.customer-shell .grid.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.customer-shell .sidebar{box-shadow:12px 0 36px rgba(10,30,53,.18)}.customer-shell .topbar{height:62px;padding:0 13px}.customer-shell .topbar-left{gap:8px}.customer-shell .topbar h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customer-shell .user-name,.customer-shell .user-chip>#publicHomeLink,.customer-shell .user-chip>#logout{display:none}.customer-shell .content{padding:16px 13px 90px}.customer-shell .welcome{align-items:flex-start;margin-bottom:14px}.customer-shell .welcome h1{font-size:21px}.customer-shell .card{padding:14px;border-radius:12px}.customer-shell .wallet-grid{grid-template-columns:1fr;gap:10px}.customer-shell .wallet{padding:15px}.customer-shell .section-grid{grid-template-columns:1fr}.customer-shell .table-wrap{margin-left:-2px;margin-right:-2px}.customer-shell .mobile-tools{padding-bottom:env(safe-area-inset-bottom)}.customer-shell .mobile-tools button{min-width:0}.customer-shell .mobile-tools button small{font-size:9px}}
+@media(max-width:390px){.customer-shell .global-return-btn{width:30px;height:30px;min-height:30px}.customer-shell .profile-avatar-btn{width:33px;height:33px}.customer-shell .notification-bell{width:33px;height:33px}.customer-shell .topbar h2{font-size:13px}.customer-shell .content{padding-left:10px;padding-right:10px}}
