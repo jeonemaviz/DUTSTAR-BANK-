@@ -1913,3 +1913,70 @@ td{font-size:12px}
 .admin-overview-stat,.admin-overview-ledger,.admin-overview-activity{border-radius:14px;padding:13px}
 @media(max-width:760px){.admin-topbar{padding:7px 9px;gap:7px}.admin-topbar-leading{gap:6px}.admin-topbar-mark{width:30px;height:30px}.admin-topbar-brand strong{font-size:10px}.admin-topbar-brand small{font-size:6px}.admin-topbar-context{gap:6px}.admin-topbar-context small{display:none}.admin-topbar-shortcut{min-width:34px;padding:5px 5px}.admin-topbar-shortcut span{font-size:15px}.admin-topbar-shortcut small{font-size:7px}.admin-topbar-actions{gap:4px}.admin-topbar-actions .admin-return-link{width:32px;min-width:32px;height:32px;min-height:32px;padding:0;font-size:0;overflow:hidden}.admin-topbar-actions .admin-return-link:after{content:"↗";font-size:15px}.admin-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-quick-actions{gap:7px}.admin-quick-action{padding:10px 8px;gap:7px;flex-direction:column;align-items:flex-start}.admin-quick-icon{width:30px;height:30px}.admin-quick-action strong{font-size:11px}.admin-quick-action small{font-size:8px}.admin-quick-action>b{display:none}}
 @media(max-width:380px){.admin-topbar-context{display:none}.admin-topbar-leading{flex:1}.admin-topbar-actions{margin-left:auto}.admin-quick-action{padding:9px 7px}}
+
+
+/* DUTSTAR admin top bar — refined responsive control-centre layout */
+.admin-shell .main>.admin-topbar-redesign{
+ box-sizing:border-box!important;position:sticky!important;top:0!important;z-index:20!important;
+ display:grid!important;grid-template-columns:minmax(220px,auto) minmax(180px,1fr) auto!important;
+ grid-template-areas:"brand context actions"!important;align-items:center!important;
+ gap:18px!important;width:100%!important;min-width:0!important;min-height:88px!important;
+ height:auto!important;padding:14px clamp(14px,2.5vw,30px)!important;overflow:visible!important;
+ color:#f8fafc!important;background:linear-gradient(112deg,#102b50 0%,#173d61 68%,#145b67 125%)!important;
+ border:0!important;border-bottom:1px solid #ffffff20!important;box-shadow:0 8px 24px #102b501c!important;
+}
+.admin-topbar-redesign:before,.admin-topbar-redesign:after{display:none!important;content:none!important}
+.admin-topbar-redesign .admin-topbar-leading{grid-area:brand;display:flex;align-items:center;gap:11px;min-width:0}
+.admin-topbar-redesign .global-return-btn{width:36px;height:36px;min-width:36px;padding:0!important;display:grid;place-items:center;border-radius:11px!important;font-size:18px!important}
+.admin-topbar-redesign .admin-topbar-mark{width:42px;height:42px;flex:0 0 42px;border-radius:13px;background:#ffffff12;border:1px solid #d9bd7c88;color:#e6c77e;font:900 20px Manrope;display:grid;place-items:center}
+.admin-topbar-redesign .admin-topbar-brand{display:block!important;min-width:0!important}
+.admin-topbar-redesign .admin-topbar-brand strong{font:800 13px Manrope!important;letter-spacing:.45px;color:#fff!important;white-space:nowrap}
+.admin-topbar-redesign .admin-topbar-brand strong b{color:#e5c77f!important}
+.admin-topbar-redesign .admin-topbar-brand small{display:block;margin-top:4px;color:#c0d0df!important;font-size:8px!important;font-weight:800;letter-spacing:1.25px}
+.admin-topbar-redesign .admin-topbar-context{grid-area:context;display:flex!important;align-items:center;gap:11px;min-width:0;margin:0!important}
+.admin-topbar-redesign .admin-context-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#68d5ad;box-shadow:0 0 0 5px #68d5ad1c}
+.admin-topbar-redesign .admin-topbar-context small{display:block;margin:0 0 4px;color:#a9c0d0;font-size:8px;font-weight:800;letter-spacing:1.5px}
+.admin-topbar-redesign .admin-topbar-context strong{display:block;color:#fff;font:800 16px Manrope;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-topbar-redesign .admin-topbar-actions{grid-area:actions;display:flex!important;align-items:center;justify-content:flex-end;gap:7px!important;min-width:0!important;flex-wrap:nowrap!important}
+.admin-topbar-redesign .admin-topbar-shortcut{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:7px 10px;border:1px solid #ffffff25;border-radius:11px;background:#ffffff0d;color:#eaf1f6;font:700 11px inherit;cursor:pointer;white-space:nowrap;transition:background .18s,border-color .18s,transform .18s}
+.admin-topbar-redesign .admin-topbar-shortcut:hover{background:#ffffff1c;border-color:#e5c77f88;transform:translateY(-1px)}
+.admin-topbar-redesign .admin-topbar-shortcut span{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#ffffff12;color:#e5c77f;font-size:15px}
+.admin-topbar-redesign .admin-topbar-shortcut small{font-size:10px;font-weight:750;color:inherit}
+.admin-topbar-redesign .btn.light{min-height:38px;padding:8px 11px!important;border:1px solid #ffffff35!important;border-radius:11px!important;background:#ffffff12!important;color:#fff!important;font-size:10px!important;font-weight:750!important;white-space:nowrap}
+.admin-topbar-redesign .btn.light:hover{background:#ffffff22!important}
+@media(max-width:1050px){
+ .admin-shell .main>.admin-topbar-redesign{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"brand actions" "context context"!important;gap:12px 10px!important;padding:12px 16px!important}
+ .admin-topbar-redesign .admin-topbar-context{padding:10px 0 0!important;border-top:1px solid #ffffff20}
+ .admin-topbar-redesign .admin-topbar-actions{gap:6px!important}
+}
+@media(max-width:680px){
+ .admin-shell .main>.admin-topbar-redesign{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"brand actions" "context context" "links links"!important;gap:10px 8px!important;padding:11px 13px 12px!important}
+ .admin-topbar-redesign .admin-topbar-leading{gap:8px}
+ .admin-topbar-redesign .admin-topbar-mark{width:36px;height:36px;flex-basis:36px;border-radius:11px;font-size:18px}
+ .admin-topbar-redesign .admin-topbar-brand strong{font-size:11px!important}
+ .admin-topbar-redesign .admin-topbar-brand small{font-size:7px!important;letter-spacing:1px}
+ .admin-topbar-redesign .global-return-btn{width:32px;height:32px;min-width:32px}
+ .admin-topbar-redesign .admin-topbar-actions{grid-area:actions;gap:5px!important}
+ .admin-topbar-redesign .admin-topbar-actions .admin-topbar-shortcut{display:none}
+ .admin-topbar-redesign .admin-topbar-actions .btn.light{min-height:34px;padding:7px 9px!important;font-size:9px!important}
+ .admin-topbar-redesign .admin-topbar-context{padding:9px 0 0!important}
+ .admin-topbar-redesign .admin-topbar-context strong{font-size:14px!important}
+ .admin-topbar-redesign .admin-topbar-actions:before{content:"";display:none}
+ .admin-topbar-redesign .admin-topbar-actions{position:relative}
+ .admin-topbar-redesign .admin-topbar-actions .btn{max-width:126px;overflow:hidden;text-overflow:ellipsis}
+ .admin-topbar-redesign .admin-topbar-shortcut{display:inline-flex!important;flex:1 1 0;justify-content:center;min-width:0;min-height:42px;padding:7px 8px!important}
+ .admin-topbar-redesign .admin-topbar-actions{grid-area:links;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px!important;padding-top:2px}
+ .admin-topbar-redesign .admin-topbar-actions .btn{grid-row:1;position:absolute;right:0;top:-49px;max-width:112px}
+ .admin-topbar-redesign .admin-topbar-actions #customerdashboardLink{right:118px;max-width:112px}
+ .admin-topbar-redesign .admin-topbar-actions #adminPushEnable{right:0;max-width:105px}
+ .admin-topbar-redesign .admin-topbar-shortcut span{width:20px;height:20px;font-size:14px}
+ .admin-topbar-redesign .admin-topbar-shortcut small{font-size:10px}
+}
+@media(max-width:390px){
+ .admin-shell .main>.admin-topbar-redesign{padding:10px 9px 11px!important;gap:9px 5px!important}
+ .admin-topbar-redesign .admin-topbar-actions .btn.light{padding:6px 7px!important;font-size:8px!important}
+ .admin-topbar-redesign .admin-topbar-actions #customerdashboardLink{right:108px;max-width:100px}
+ .admin-topbar-redesign .admin-topbar-actions #adminPushEnable{max-width:98px}
+ .admin-topbar-redesign .admin-topbar-shortcut{gap:5px;padding:6px 5px!important}
+ .admin-topbar-redesign .admin-topbar-shortcut small{font-size:9px}
+}
