@@ -157,7 +157,7 @@ async function configurePushNotifications(){
   if(permission!=="granted"){toast("Notification permission was not granted.","error");return}
   const keyData=await api("/push/vapid-public-key");
   const decodeKey=value=>{const padded=(value+"=".repeat((4-value.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/");const raw=atob(padded);return Uint8Array.from(raw,ch=>ch.charCodeAt(0))};
-  const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(keyData.publicKey)});
+  const subscription=existing||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(keyData.publicKey)});
   await api("/push/subscribe",{method:"POST",body:JSON.stringify({subscription:subscription.toJSON()})});toast("Push alerts enabled for this device.");
  }catch(error){toast(error.message||"Could not enable push alerts.","error")}
 }
