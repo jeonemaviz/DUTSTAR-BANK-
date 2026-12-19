@@ -754,8 +754,12 @@ router.put("/profile", current, wrap(async (req, res) => {
     res.json({ok:true});
   }));
   router.post("/push/test", current, admin, wrap(async(req,res)=>{
-    await sendAdminPush(pool,{title:"DUTSTAR BANK test alert",body:"Push notifications are working on this administrator device.",page:"Support",tag:"dutstar-admin-push-test-"+Date.now(),category:"systemAlerts"});
-    res.json({ok:true,message:"A test alert was sent to enrolled administrator devices."});
+    const result=await sendAdminPush(pool,{title:"DUTSTAR BANK test alert",body:"Push notifications are working on this administrator device.",page:"Support",tag:"dutstar-admin-push-test-"+Date.now(),category:"systemAlerts"});
+    if(!result.configured)return fail(res,503,"Push is not configured. Check the VAPID public/private key pair in Railway.");
+    if(result.skipped)return fail(res,409,"Administrator push alerts are disabled in Admin Settings.");
+    if(!result.subscriptions)return fail(res,409,"No administrator devices are enrolled. Select Enable alerts on the admin device first.");
+    if(!result.sent)return fail(res,502,"No push provider accepted the test alert. Check the device subscription and server logs.");
+    res.json({ok:true,...result,message:"Test alert accepted by "+result.sent+" administrator device(s)."});
   }));
 
   // Public guest support: email recipients can start and continue a conversation without a DUTSTAR account.
