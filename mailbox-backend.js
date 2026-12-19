@@ -22,7 +22,9 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`).then(()=>pool.query("ALTER TABLE public.admin_mailbox_messages ADD COLUMN IF NOT EXISTS rfc_message_id text"))
     .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_folder_date_idx ON public.admin_mailbox_messages(folder,created_at DESC)"))
-    .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_thread_idx ON public.admin_mailbox_messages(thread_key,created_at ASC)"));
+    .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_thread_idx ON public.admin_mailbox_messages(thread_key,created_at ASC)"))
+    .then(()=>pool.query("CREATE TABLE IF NOT EXISTS public.vault_mailbox_messages(id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,direction text NOT NULL CHECK(direction IN ('inbound','outbound')),from_email text NOT NULL,to_emails jsonb NOT NULL DEFAULT '[]'::jsonb,subject text NOT NULL DEFAULT '(no subject)',text_body text NOT NULL DEFAULT '',provider_message_id text UNIQUE,is_read boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now())"))
+    .then(()=>pool.query("CREATE TABLE IF NOT EXISTS public.vault_mailbox_addresses(id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,local_part text NOT NULL UNIQUE,created_at timestamptz NOT NULL DEFAULT now())"));
   async function sendWithResend(message) {
     if (!process.env.RESEND_API_KEY) throw new Error("Outbound email is not configured. Add RESEND_API_KEY to this Railway environment.");
     const response = await fetch("https://api.resend.com/emails", {
@@ -80,6 +82,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     if(!response.ok)throw new Error("Resend receiving API returned "+response.status);
     const payload=await response.json(), mail=payload.data||payload;
     const to=Array.isArray(mail.to)?mail.to:(Array.isArray(eventData.to)?eventData.to:[]);
+    const vaultRecipients=to.map(parseAddress).filter(x=>/@dutstar\.online$/.test(x)&&x!==ADDRESS);for(const recipient of vaultRecipients){const local=recipient.split("@")[0];const owner=(await pool.query("SELECT user_id FROM public.vault_mailbox_addresses WHERE local_part=$1",[local])).rows[0];if(owner){await pool.query("INSERT INTO public.vault_mailbox_messages(user_id,direction,from_email,to_emails,subject,text_body,provider_message_id) VALUES($1,'inbound',$2,$3::jsonb,$4,$5,$6) ON CONFLICT(provider_message_id) DO NOTHING",[owner.user_id,parseAddress(mail.from||eventData.from),JSON.stringify([recipient]),clean(mail.subject||eventData.subject,500)||"(no subject)",clean(mail.text||mail.html?.replace(/<[^>]*>/g," ")||"",100000),emailId]);}}
     if(!to.some(x=>parseAddress(x)===ADDRESS))return;
     const from=clean(mail.from||eventData.from,320);
     const fromEmail=parseAddress(from);
