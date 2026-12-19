@@ -33,6 +33,25 @@ END;
 $$;
 
 
+-- Fan out every newly-created in-app notification, including notifications written outside the helper RPC.
+CREATE OR REPLACE FUNCTION public.dutstar_notify_user_notification()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $
+BEGIN
+  PERFORM pg_notify('dutstar_user_notification',
+    json_build_object('userId',NEW.user_id,
+      'category',COALESCE(NULLIF(NEW.category,''),'account'),
+      'title',COALESCE(NULLIF(NEW.title,''),'Account update'),
+      'body',left(COALESCE(NEW.body,''),240))::text);
+  RETURN NEW;
+END;
+$;
+DROP TRIGGER IF EXISTS dutstar_user_notification_push ON public.user_notifications;
+CREATE TRIGGER dutstar_user_notification_push
+AFTER INSERT ON public.user_notifications
+FOR EACH ROW EXECUTE FUNCTION public.dutstar_notify_user_notification();
+
 -- Keep browser/API roles from reading or writing device endpoints and keys.
 ALTER TABLE public.user_push_subscriptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public.user_push_subscriptions FROM PUBLIC, anon, authenticated;
