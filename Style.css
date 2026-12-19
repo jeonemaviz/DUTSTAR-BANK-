@@ -2066,3 +2066,30 @@ td{font-size:12px}
  .settings-subhead{flex-wrap:wrap}
  .settings-subhead>div{flex-basis:100%;padding-top:0}
 }
+
+/* Premium workspace refinements — customer and administrator */
+.customer-welcome-strip{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px;margin:0 0 18px;border:1px solid #dfe7f0;border-radius:18px;background:linear-gradient(115deg,#fff 0%,#f4f7fb 100%);box-shadow:0 8px 24px rgba(18,43,76,.045)}
+.customer-welcome-strip h2{margin:5px 0 4px;color:#142f50;font:800 21px Manrope,system-ui,sans-serif;letter-spacing:-.45px}
+.customer-welcome-strip p{margin:0;color:#718096;font-size:13px;line-height:1.5}
+.customer-welcome-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.customer-welcome-actions .btn{min-height:40px;padding:9px 13px;font-size:12px}
+.admin-quick-actions-premium{grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 22px}
+.admin-quick-actions-premium .admin-quick-action{min-height:82px;padding:15px;border-radius:15px;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.admin-quick-actions-premium .admin-quick-action:hover{transform:translateY(-2px);border-color:#c7d5e5;box-shadow:0 10px 24px rgba(18,43,76,.08)}
+.admin-overview-stats{gap:13px}
+.admin-overview-stat{border-radius:15px;min-width:0}
+.admin-overview-stat strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.admin-ledger-disclaimer{margin:14px 0 0;color:#78879a;font-size:11px;line-height:1.5}
+.admin-overview-activity .admin-overview-section-head{align-items:center;gap:12px;flex-wrap:wrap}
+.nav-group-label{padding:15px 12px 5px;color:#8fa5bf;font-size:9px;font-weight:800;letter-spacing:1.15px;text-transform:uppercase}
+.nav button{display:flex;align-items:center;gap:2px;min-height:43px;transition:background .16s ease,color .16s ease,transform .16s ease}
+.nav button:hover{transform:translateX(2px)}
+.nav button.active{box-shadow:inset 3px 0 0 #d3b36c}
+.topbar{position:sticky;top:0;z-index:30;backdrop-filter:saturate(160%) blur(12px)}
+.content{padding-top:25px;padding-bottom:38px}
+.card{transition:box-shadow .18s ease,border-color .18s ease}
+.card:hover{border-color:#d9e2ed;box-shadow:0 8px 24px rgba(21,43,71,.055)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(46,113,173,.35);outline-offset:2px}
+@media(max-width:900px){.admin-quick-actions-premium{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.admin-quick-actions-premium{grid-template-columns:1fr;gap:9px}.admin-quick-actions-premium .admin-quick-action{min-height:70px}.content{padding:16px 14px 30px}.topbar{padding:0 14px}}
+@media(prefers-reduced-motion:reduce){.nav button,.admin-quick-actions-premium .admin-quick-action,.card{transition:none!important}}
