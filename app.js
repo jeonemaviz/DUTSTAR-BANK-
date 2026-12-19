@@ -158,7 +158,7 @@ function pushApplicationServerKey(value){
  return Uint8Array.from(raw,ch=>ch.charCodeAt(0));
 }
 async function enableAdminPushNotifications(){
- if(!isAdmin())return;
+ if(!isAdmin())return;const button=$("#adminPushEnable");if(button){button.disabled=true;button.textContent="Enabling…";button.setAttribute("aria-live","polite");}
  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){toast("This browser does not support push notifications.","error");return}
  if(Notification.permission==="denied"){toast("Notifications are blocked in browser settings. Allow notifications for dutstar.online, then try again.","error");return}
  try{
@@ -169,8 +169,8 @@ async function enableAdminPushNotifications(){
   let subscription=await registration.pushManager.getSubscription();
   if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushApplicationServerKey(config.publicKey)});
   await api("/push/subscribe",{method:"POST",body:JSON.stringify({subscription:subscription.toJSON()})});
-  toast("Admin push alerts are enabled on this device.");
- }catch(error){toast(error.message||"Could not enable push alerts.","error")}
+  if(button){button.textContent="Alerts enabled ✓";button.classList.add("is-enabled");}toast("Admin push alerts are enabled on this device.");
+ }catch(error){if(button){button.textContent="Enable alerts";button.classList.remove("is-enabled");}toast(error.message||"Could not enable push alerts.","error")}finally{if(button)button.disabled=false}
 }
 function initNotifications(){
  $("#notificationBell")?.addEventListener("click",()=>loadPage("Notifications"));
@@ -188,6 +188,7 @@ function syncdashboardTopbar(){
  $("#customerdashboardLink")?.addEventListener("click",()=>loadPage("Overview"));
  document.querySelectorAll("[data-admin-shortcut]").forEach(b=>b.addEventListener("click",()=>loadPage(b.dataset.adminShortcut)));
  $("#adminPushEnable")?.addEventListener("click",enableAdminPushNotifications);
+ if(isAdmin()&&"serviceWorker" in navigator){navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(s=>{const b=$("#adminPushEnable");if(s&&b){b.textContent="Alerts enabled ✓";b.classList.add("is-enabled")}}).catch(()=>{})}
  $("#globalReturn")?.addEventListener("click",()=>{if(window.history.length>1)window.history.back();else{const stack=readNavStack();if(stack.length>1){stack.pop();writeNavStack(stack);loadPage(stack[stack.length-1],true)}else loadPage(isAdmin()?"Admin Dashboard":"Overview")}});
  $("#headerProfile")?.addEventListener("click",()=>loadPage("Profile"));
  $("#publicHomeLink")?.addEventListener("click",()=>landing());
