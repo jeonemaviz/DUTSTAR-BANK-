@@ -31,3 +31,15 @@ BEGIN
   RETURN new_id;
 END;
 $$;
+
+
+-- Keep browser/API roles from reading or writing device endpoints and keys.
+ALTER TABLE public.user_push_subscriptions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL PRIVILEGES ON TABLE public.user_push_subscriptions FROM PUBLIC, anon, authenticated;
+GRANT ALL PRIVILEGES ON TABLE public.user_push_subscriptions TO postgres, service_role;
+
+-- The notification RPC is only for trusted server-side callers.
+REVOKE ALL PRIVILEGES ON FUNCTION public.dutstar_add_notification(bigint,text,text,text,jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dutstar_add_notification(bigint,text,text,text,jsonb)
+  TO postgres, service_role;
