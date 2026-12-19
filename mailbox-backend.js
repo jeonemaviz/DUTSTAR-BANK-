@@ -1,7 +1,6 @@
 "use strict";
 const express = require("express");
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
 
 module.exports = function createMailboxBackend({ pool, current, admin }) {
   const router = express.Router();
@@ -23,10 +22,22 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
   )`).then(()=>pool.query("ALTER TABLE public.admin_mailbox_messages ADD COLUMN IF NOT EXISTS rfc_message_id text"))
     .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_folder_date_idx ON public.admin_mailbox_messages(folder,created_at DESC)"))
     .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_thread_idx ON public.admin_mailbox_messages(thread_key,created_at ASC)"));
-  const transporter = () => {
-    if (!process.env.RESEND_API_KEY) throw new Error("Outbound email is not configured. Add the existing Resend API key to this Railway environment.");
-    return nodemailer.createTransport({host:"smtp.resend.com",port:465,secure:true,auth:{user:"resend",pass:process.env.RESEND_API_KEY},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000});
-  };
+  async function sendWithResend(message) {
+    if (!process.env.RESEND_API_KEY) throw new Error("Outbound email is not configured. Add RESEND_API_KEY to this Railway environment.");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + process.env.RESEND_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(message),
+      signal: AbortSignal.timeout(25000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = result.message || result.error || ("Resend API returned " + response.status);
+      throw new Error("Resend could not send the email: " + String(detail).slice(0, 300));
+    }
+    if (!result.id) throw new Error("Resend accepted no message ID for the outgoing email.");
+    return result.id;
+  }
   const parseAddress = value => {
     const match=String(value||"").match(/<([^>]+)>/);
     return (match?match[1]:String(value||"")).trim().toLowerCase();
@@ -104,12 +115,11 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     if(cc.length>20)return fail(res,400,"Too many CC recipients.");
     let parent=null;if(replyToId){parent=(await pool.query("SELECT * FROM public.admin_mailbox_messages WHERE id=$1",[replyToId])).rows[0];if(!parent)return fail(res,404,"Reply email not found.")}
     const threadKey=parent?parent.thread_key:crypto.createHash("sha256").update(to.slice().sort().join(",")+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
-    const mailer=transporter();
-    const sent=await mailer.sendMail({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,replyTo:ADDRESS,headers:parent&&(parent.rfc_message_id||parent.provider_message_id)?{"In-Reply-To":parent.rfc_message_id||parent.provider_message_id,"References":parent.rfc_message_id||parent.provider_message_id}:undefined});
+    const messageId=await sendWithResend({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,reply_to:ADDRESS,headers:parent&&(parent.rfc_message_id||parent.provider_message_id)?{"In-Reply-To":parent.rfc_message_id||parent.provider_message_id,"References":parent.rfc_message_id||parent.provider_message_id}:undefined});
     const row=(await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,to_emails,cc_emails,subject,text_body,preview,status,is_read,sent_at,created_by)
-      VALUES($1,$1,$2,'outbound','sent',$3,$4::jsonb,$5::jsonb,$6,$7,$8,'sent',true,now(),$9) RETURNING id,subject,to_emails,status,sent_at`,[clean(sent.messageId,240),threadKey,ADDRESS,JSON.stringify(to),JSON.stringify(cc),subject,text,text.slice(0,240),req.user.id])).rows[0];
+      VALUES($1,$1,$2,'outbound','sent',$3,$4::jsonb,$5::jsonb,$6,$7,$8,'sent',true,now(),$9) RETURNING id,subject,to_emails,status,sent_at`,[clean(messageId,240),threadKey,ADDRESS,JSON.stringify(to),JSON.stringify(cc),subject,text,text.slice(0,240),req.user.id])).rows[0];
     await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAIL_SENT',$2)",[req.user.id,"Sent mailbox email to "+to.join(", ")+" · "+subject.slice(0,120)]);
-    res.status(201).json({ok:true,message:row,messageId:sent.messageId});
+    res.status(201).json({ok:true,message:row,messageId});
   }));
   router.post("/mailbox/drafts",wrap(async(req,res)=>{
     await ensureSchema;
