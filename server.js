@@ -799,6 +799,18 @@ app.put("/api/preferences", current, async (req,res,next) => {
   } catch(error){next(error);}
 });
 
+let budgetLoanSchemaReady=null;
+async function ensureBudgetLoanSchema(){
+ if(!budgetLoanSchemaReady)budgetLoanSchemaReady=(async()=>{
+  await query("CREATE TABLE IF NOT EXISTS public.customer_budgets(id bigserial PRIMARY KEY,user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,currency text NOT NULL CHECK(currency IN ('USD','EUR','GBP')),budget_month date NOT NULL,total_limit_cents bigint NOT NULL CHECK(total_limit_cents>0),category_limits jsonb NOT NULL DEFAULT '{}'::jsonb,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(user_id,currency,budget_month))");
+  await query("CREATE INDEX IF NOT EXISTS customer_budgets_user_month_idx ON public.customer_budgets(user_id,budget_month DESC)");
+  await query("CREATE TABLE IF NOT EXISTS public.loan_applications(id bigserial PRIMARY KEY,reference text NOT NULL UNIQUE,user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,currency text NOT NULL CHECK(currency IN ('USD','EUR','GBP')),requested_amount_cents bigint NOT NULL CHECK(requested_amount_cents>0),monthly_income_cents bigint NOT NULL DEFAULT 0 CHECK(monthly_income_cents>=0),purpose text NOT NULL,term_months integer NOT NULL CHECK(term_months BETWEEN 1 AND 60),employment_status text NOT NULL,notes text NOT NULL DEFAULT '',status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','under_review','approved','declined')),review_note text,reviewed_by bigint REFERENCES public.users(id),reviewed_at timestamptz,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())");
+  await query("CREATE INDEX IF NOT EXISTS loan_applications_user_created_idx ON public.loan_applications(user_id,created_at DESC)");
+  await query("CREATE INDEX IF NOT EXISTS loan_applications_status_created_idx ON public.loan_applications(status,created_at DESC)");
+ })().catch(error=>{budgetLoanSchemaReady=null;throw error});
+ return budgetLoanSchemaReady;
+}
+
 app.get("/api/dashboard", current, async (req, res, next) => {
   try {
     const walletRows = (await query("SELECT currency,balance_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency", [req.user.id])).rows;
@@ -813,6 +825,65 @@ app.get("/api/dashboard", current, async (req, res, next) => {
     });
   } catch (error) { next(error); }
 });
+app.get("/api/budgets",current,async(req,res,next)=>{
+ try{
+  await ensureBudgetLoanSchema();
+  const currency=String(req.query.currency||"USD").toUpperCase(),month=String(req.query.month||new Date().toISOString().slice(0,7));
+  if(!currencies.includes(currency)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return res.status(400).json({error:"Choose a valid wallet currency and budget month."});
+  const start=month+"-01";
+  const budget=(await query("SELECT total_limit_cents,category_limits,budget_month FROM public.customer_budgets WHERE user_id=$1 AND currency=$2 AND budget_month=$3::date",[req.user.id,currency,start])).rows[0];
+  const rows=(await query("SELECT type,SUM(amount_cents) AS amount_cents FROM public.transactions WHERE from_user_id=$1 AND currency=$2 AND status='completed' AND created_at >= $3::date AND created_at < ($3::date + INTERVAL '1 month') GROUP BY type",[req.user.id,currency,start])).rows;
+  const categories={};for(const row of rows){const raw=String(row.type||"").toLowerCase();let name="Other expenses";if(/bill|electric|water|internet|cable|utility/.test(raw))name="Bills & utilities";else if(/transfer|remit|send/.test(raw))name="Transfers";else if(/purchase|card|payment/.test(raw))name="Payments";else if(/fee|charge/.test(raw))name="Fees";categories[name]=(categories[name]||0)+Number(row.amount_cents||0)}
+  const spent=Object.values(categories).reduce((sum,v)=>sum+v,0);
+  res.json({currency,month,budget:budget?{totalLimit:money(budget.total_limit_cents),categoryLimits:Object.fromEntries(Object.entries(budget.category_limits||{}).map(([k,v])=>[k,Number(v)/100]))}:null,spent:money(spent),categories:Object.fromEntries(Object.entries(categories).map(([k,v])=>[k,money(v)]))});
+ }catch(error){next(error)}
+});
+app.put("/api/budgets",current,async(req,res,next)=>{
+ try{
+  await ensureBudgetLoanSchema();
+  const currency=String(req.body.currency||"").toUpperCase(),month=String(req.body.month||""),total=Number(req.body.totalLimit),limits=req.body.categoryLimits&&typeof req.body.categoryLimits==="object"?req.body.categoryLimits:{};
+  if(!currencies.includes(currency)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!Number.isFinite(total)||total<=0||total>1000000000||Math.round(total*100)!==total*100)return res.status(400).json({error:"Enter a valid currency, month and monthly budget."});
+  const allowed=["Bills & utilities","Transfers","Payments","Fees","Other expenses"],clean={};
+  for(const key of allowed){if(limits[key]===undefined||limits[key]===null||limits[key]==="")continue;const value=Number(limits[key]);if(!Number.isFinite(value)||value<0||value>1000000000||Math.round(value*100)!==value*100)return res.status(400).json({error:"Enter valid category limits using up to two decimal places."});clean[key]=Math.round(value*100)}
+  await query("INSERT INTO public.customer_budgets(user_id,currency,budget_month,total_limit_cents,category_limits,updated_at) VALUES($1,$2,$3::date,$4,$5::jsonb,now()) ON CONFLICT(user_id,currency,budget_month) DO UPDATE SET total_limit_cents=EXCLUDED.total_limit_cents,category_limits=EXCLUDED.category_limits,updated_at=now()",[req.user.id,currency,month+"-01",Math.round(total*100),JSON.stringify(clean)]);
+  await audit(req.user.id,"CUSTOMER_BUDGET_UPDATED",currency+" "+month+" monthly budget updated.");
+  res.json({ok:true,message:"Monthly budget saved."});
+ }catch(error){next(error)}
+});
+app.get("/api/loan-applications",current,async(req,res,next)=>{
+ try{await ensureBudgetLoanSchema();const rows=(await query("SELECT id,reference,currency,requested_amount_cents,monthly_income_cents,purpose,term_months,employment_status,notes,status,review_note,created_at,reviewed_at FROM public.loan_applications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50",[req.user.id])).rows;res.json({applications:rows.map(x=>({id:x.id,reference:x.reference,currency:x.currency,amount:money(x.requested_amount_cents),monthlyIncome:money(x.monthly_income_cents),purpose:x.purpose,purposeLabel:String(x.purpose).replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()),termMonths:x.term_months,employmentStatus:x.employment_status,notes:x.notes,status:x.status,reviewNote:x.review_note,createdAt:x.created_at,reviewedAt:x.reviewed_at}))})}catch(error){next(error)}
+});
+app.post("/api/loan-applications",current,async(req,res)=>{
+ try{
+  await ensureBudgetLoanSchema();
+  const currency=String(req.body.currency||"").toUpperCase(),amount=Number(req.body.amount),income=Number(req.body.monthlyIncome),purpose=String(req.body.purpose||""),term=Number(req.body.termMonths),employment=String(req.body.employmentStatus||""),notes=String(req.body.notes||"").trim().slice(0,500);
+  if(!currencies.includes(currency)||!validAmount(amount)||amount>1000000||!Number.isFinite(income)||income<0||income>100000000||Math.round(income*100)!==income*100||!["personal","education","medical","business","home","emergency","other"].includes(purpose)||!Number.isInteger(term)||term<1||term>60||!["employed","self_employed","business_owner","student","unemployed","other"].includes(employment))return res.status(400).json({error:"Review the loan amount, currency, purpose, term and income details."});
+  const reference="LN-"+ref();
+  const result=await query("INSERT INTO public.loan_applications(reference,user_id,currency,requested_amount_cents,monthly_income_cents,purpose,term_months,employment_status,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,reference,created_at",[reference,req.user.id,currency,cents(amount),cents(income),purpose,term,employment,notes]);
+  await audit(req.user.id,"LOAN_APPLICATION_SUBMITTED",reference+" · "+currency+" "+money(cents(amount)));
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Loan application received","Your internal loan application "+reference+" has been submitted for review.","{}"]);
+  res.status(201).json({ok:true,reference:result.rows[0].reference,message:"Application submitted for internal review."});
+ }catch(error){if(error.code==="23505")return res.status(409).json({error:"An application with this reference already exists. Please submit again."});res.status(500).json({error:"Loan application could not be submitted."})}
+});
+app.get("/api/admin/loan-applications",current,admin,async(req,res,next)=>{
+ try{await ensureBudgetLoanSchema();const rows=(await query("SELECT l.*,u.name AS customer_name,u.email AS customer_email,u.account_no FROM public.loan_applications l JOIN public.users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 250")).rows;res.json({applications:rows.map(x=>({id:x.id,reference:x.reference,customerName:x.customer_name,customerEmail:x.customer_email,accountNo:x.account_no,currency:x.currency,amount:money(x.requested_amount_cents),monthlyIncome:money(x.monthly_income_cents),purpose:x.purpose,purposeLabel:String(x.purpose).replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()),termMonths:x.term_months,employmentStatus:x.employment_status,notes:x.notes,status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
+});
+app.post("/api/admin/loan-applications/:id/review",current,admin,async(req,res)=>{
+ const id=Number(req.params.id),status=String(req.body.status||""),note=String(req.body.reviewNote||"").trim().slice(0,240);
+ if(!Number.isSafeInteger(id)||id<1||!["under_review","approved","declined"].includes(status))return res.status(400).json({error:"Choose a valid application decision."});
+ try{
+  await ensureBudgetLoanSchema();
+  const application=(await query("SELECT * FROM public.loan_applications WHERE id=$1",[id])).rows[0];
+  if(!application)return res.status(404).json({error:"Loan application not found."});
+  if(!["pending","under_review"].includes(application.status))return res.status(409).json({error:"This application has already received a final decision."});
+  const result=await query("UPDATE public.loan_applications SET status=$1,review_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now() WHERE id=$4 AND status IN ('pending','under_review') RETURNING user_id,reference",[status,note,req.user.id,id]);
+  if(!result.rowCount)return res.status(409).json({error:"The application was updated by another administrator. Refresh and try again."});
+  await audit(req.user.id,"LOAN_APPLICATION_"+status.toUpperCase(),result.rows[0].reference+" · "+note);
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[result.rows[0].user_id,"account","Loan application updated","Your internal loan application "+result.rows[0].reference+" status is now "+status.replaceAll("_"," ")+".",JSON.stringify({reference:result.rows[0].reference,status})]);
+  res.json({ok:true,message:"Loan application decision recorded."});
+ }catch(error){res.status(500).json({error:"Loan application could not be updated."})}
+});
+
 app.post("/api/transfer", current, async (req, res) => {
   const account = String(req.body.accountNo || "").trim();
   const currency = String(req.body.currency || "").toUpperCase();
