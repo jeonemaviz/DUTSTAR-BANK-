@@ -750,7 +750,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,sender_label,message) VALUES($1,NULL,$2,$3)",[c.id,"Guest · "+name,message]);
       return c;
     });
-    sendAdminPush(pool,{title:"New customer support request",body:"A visitor submitted a new support request. Open Admin Support to respond.",page:"Support",tag:"support-"+conversation.id}).catch(()=>{});
+    sendAdminPush(pool,{title:"New customer support request",body:"A visitor submitted a new support request. Open Admin Support to respond.",page:"Support",tag:"support-"+conversation.id,category:"supportMessages"}).catch(()=>{});
     res.status(201).json({ok:true,conversation,accessToken:token,message:"Your support conversation is open. Keep this secure link to return to it."});
   }));
   router.get("/support/public/conversations/:id/messages", publicSupportLimiter, wrap(async(req,res)=>{
@@ -772,7 +772,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await db.query("UPDATE public.support_conversations SET last_message_at=now(),status='pending' WHERE id=$1",[id]);
       return m;
     });
-    sendAdminPush(pool,{title:"New guest support message",body:"A visitor replied to a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+id}).catch(()=>{});
+    sendAdminPush(pool,{title:"New guest support message",body:"A visitor replied to a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+id,category:"supportReplies"}).catch(()=>{});
     res.status(201).json(saved);
   }));
 
@@ -791,7 +791,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await audit(db,req.user.id,"SUPPORT_CONVERSATION_CREATED","Conversation "+c.id+" created.");
       return {conversation:c,message:m};
     });
-    sendAdminPush(pool,{title:"New customer support request",body:"A signed-in customer opened a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+result.conversation.id}).catch(()=>{});
+    sendAdminPush(pool,{title:"New customer support request",body:"A signed-in customer opened a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+result.conversation.id,category:"supportMessages"}).catch(()=>{});
     res.status(201).json(result);
   }));
 
