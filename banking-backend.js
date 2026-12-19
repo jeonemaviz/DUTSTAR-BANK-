@@ -814,7 +814,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await audit(db,req.user.id,"SUPPORT_MESSAGE_SENT","Message added to conversation "+id);
       return m;
     });
-    if(req.user.role==="customer") sendAdminPush(pool,{title:"New customer support message",body:"A customer replied to a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+id}).catch(()=>{});
+    if(req.user.role==="customer") sendAdminPush(pool,{title:"New customer support message",body:"A customer replied to a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+id,category:"supportReplies"}).catch(()=>{});
     res.status(201).json(result);
   }));
 
