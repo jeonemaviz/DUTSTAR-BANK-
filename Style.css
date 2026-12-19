@@ -2589,3 +2589,76 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .customer-shell .history-redesign .history-flow-tabs button{gap:4px;padding:5px 6px;font-size:8px}
  .customer-shell .history-secure-label{font-size:7px}
 }
+
+
+/* DUTSTAR account ledger redesign */
+.customer-shell .ledger-redesign{display:flex;flex-direction:column;gap:13px;color:#182b42}
+.customer-shell .ledger-hero{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:3px 1px}
+.customer-shell .ledger-hero h1{margin:5px 0 3px;color:#173653;font-size:23px;font-weight:900;letter-spacing:-.7px}
+.customer-shell .ledger-hero p{margin:0;color:#8291a2;font-size:11px}
+.customer-shell .ledger-actions{display:flex;gap:7px;flex-wrap:wrap}
+.customer-shell .ledger-actions .btn{min-height:35px;padding:8px 12px;font-size:10px}
+.customer-shell .ledger-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.customer-shell .ledger-kpis article{display:flex;flex-direction:column;gap:6px;min-width:0;padding:13px 15px;border:1px solid #e5eaf0;border-radius:11px;background:#fff;box-shadow:0 2px 8px #17365308}
+.customer-shell .ledger-kpis small{color:#8a98a8;font-size:8px;font-weight:900;letter-spacing:1px}
+.customer-shell .ledger-kpis strong{overflow-wrap:anywhere;color:#193650;font-family:inherit;font-size:17px;font-weight:900;letter-spacing:-.3px}
+.customer-shell .ledger-kpis strong.credit{color:#21865f}
+.customer-shell .ledger-kpis em{color:#9aa6b4;font-size:9px;font-style:normal}
+.customer-shell .ledger-workspace{overflow:hidden;border:1px solid #e4eaf0;border-radius:12px;background:#fff;box-shadow:0 3px 12px #17365308}
+.customer-shell .ledger-workspace .history-workspace-head{padding:14px 17px 12px}
+.customer-shell .ledger-controls{display:grid;grid-template-columns:minmax(210px,1.2fr) minmax(0,2.8fr) auto;align-items:end;gap:9px;padding:12px 15px;border-top:1px solid #edf1f5;border-bottom:1px solid #edf1f5}
+.customer-shell .ledger-controls .history-search{height:37px;padding:0 10px;border:1px solid #e1e7ee;border-radius:8px;background:#fafbfd}
+.customer-shell .ledger-controls .history-search input{font-size:10px}
+.customer-shell .ledger-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.customer-shell .ledger-filters label{display:flex;flex-direction:column;gap:4px;color:#8593a2;font-size:8px;font-weight:850}
+.customer-shell .ledger-filters select{width:100%;height:36px;min-width:0;padding:0 20px 0 8px;border:1px solid #e1e7ee;border-radius:8px;background:#fff;color:#344e68;font:700 9px inherit}
+.customer-shell .ledger-reset{height:34px;padding:0 8px;border:0;background:transparent;color:#a27d42;font-size:9px;font-weight:850;cursor:pointer}
+.customer-shell .ledger-table-wrap{width:100%;overflow-x:auto}
+.customer-shell .ledger-table{width:100%;border-collapse:collapse;text-align:left}
+.customer-shell .ledger-table thead{position:sticky;top:0;z-index:2;background:#f7f9fb}
+.customer-shell .ledger-table th{padding:10px 12px;border-bottom:1px solid #e9eef3;color:#8997a6;font-size:8px;font-weight:900;letter-spacing:.8px;white-space:nowrap}
+.customer-shell .ledger-table th button{padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer}
+.customer-shell .ledger-table td{padding:11px 12px;border-bottom:1px solid #f0f3f6;color:#334c64;font-size:10px;vertical-align:middle}
+.customer-shell .ledger-table tbody tr.ledger-row{cursor:pointer;transition:background .15s}
+.customer-shell .ledger-table tbody tr.ledger-row:hover{background:#f8fafc}
+.customer-shell .ledger-table td strong{display:block;color:#29445f;font-size:10px;font-weight:800}
+.customer-shell .ledger-table td small{display:block;margin-top:3px;color:#96a2af;font-size:8px}
+.customer-shell .ledger-table .ledger-ref{color:#75879a;font-family:monospace;font-size:9px;white-space:nowrap}
+.customer-shell .ledger-category{display:inline-block;padding:4px 7px;border-radius:5px;background:#f1f5f8;color:#657b91;font-size:8px;font-weight:800;white-space:nowrap}
+.customer-shell .ledger-status{display:inline-block;padding:4px 7px;border-radius:20px;background:#eef2f6;color:#6f7f90;font-size:8px;font-weight:850;white-space:nowrap}
+.customer-shell .ledger-status.completed{background:#eaf6ef;color:#278358}
+.customer-shell .ledger-status.pending,.customer-shell .ledger-status.processing{background:#fff5e5;color:#a8792b}
+.customer-shell .ledger-status.failed,.customer-shell .ledger-status.reversed{background:#fff0ef;color:#b65a55}
+.customer-shell .ledger-table td.ledger-amount{text-align:right;color:#213d58;font-family:inherit;font-size:10px;font-weight:900;white-space:nowrap}
+.customer-shell .ledger-table td.ledger-amount.credit{color:#23865f}
+.customer-shell .ledger-table td.ledger-amount.debit{color:#263e57}
+.customer-shell .ledger-table th:last-child{text-align:right}
+.customer-shell .ledger-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:1px solid #edf1f5;background:#fbfcfd;color:#8291a1;font-size:9px}
+.customer-shell .ledger-footer>div,.customer-shell .ledger-footer nav{display:flex;align-items:center;gap:10px}
+.customer-shell .ledger-footer button{padding:5px 8px;border:1px solid #e1e7ed;border-radius:6px;background:#fff;color:#536b83;font-size:9px;font-weight:800;cursor:pointer}
+.customer-shell .ledger-footer button:disabled{opacity:.4;cursor:not-allowed}
+.customer-shell .ledger-disclosure{margin:0;color:#99a4b0;font-size:8px;line-height:1.5}
+.customer-shell .ledger-comfortable .ledger-table td{padding-top:17px;padding-bottom:17px}
+@media(max-width:900px){
+ .customer-shell .ledger-controls{grid-template-columns:1fr;gap:8px}
+ .customer-shell .ledger-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:650px){
+ .customer-shell .ledger-redesign{gap:10px}
+ .customer-shell .ledger-hero{align-items:flex-start;flex-direction:column;gap:9px}
+ .customer-shell .ledger-hero h1{font-size:20px}
+ .customer-shell .ledger-kpis{gap:6px}
+ .customer-shell .ledger-kpis article{padding:10px 8px;gap:5px}
+ .customer-shell .ledger-kpis strong{font-size:12px}
+ .customer-shell .ledger-kpis small{font-size:7px;letter-spacing:.5px}
+ .customer-shell .ledger-kpis em{font-size:7px}
+ .customer-shell .ledger-actions{width:100%}
+ .customer-shell .ledger-actions .btn{flex:1;justify-content:center;padding:7px 8px;font-size:9px}
+ .customer-shell .ledger-controls{padding:9px;gap:8px}
+ .customer-shell .ledger-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .customer-shell .ledger-table{min-width:680px}
+ .customer-shell .ledger-table th,.customer-shell .ledger-table td{padding:9px 10px}
+ .customer-shell .ledger-table .ledger-ref-head,.customer-shell .ledger-table .ledger-ref{display:none}
+ .customer-shell .ledger-footer{align-items:flex-start;flex-direction:column;padding:9px}
+ .customer-shell .ledger-footer nav{width:100%;justify-content:flex-end}
+}
