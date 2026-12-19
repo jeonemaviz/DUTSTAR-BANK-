@@ -14,12 +14,28 @@ module.exports = function createDutstarBackend(deps) {
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
   // A dedicated PostgreSQL LISTEN connection fans out committed in-app notifications.
   let pushListenerStarted = false;
+  let pushListenerRetry = null;
   async function startUserPushListener() {
-    if (pushListenerStarted || !process.env.WEB_PUSH_VAPID_PUBLIC_KEY || !process.env.WEB_PUSH_VAPID_PRIVATE_KEY) return;
-    pushListenerStarted = true;
+    if (pushListenerStarted || pushListenerRetry || !process.env.WEB_PUSH_VAPID_PUBLIC_KEY || !process.env.WEB_PUSH_VAPID_PRIVATE_KEY) return;
+    let client;
     try {
-      const client = await pool.connect();
+      await ensureUserPushSchema(pool);
+      client = await pool.connect();
       await client.query("LISTEN dutstar_user_notification");
+      pushListenerStarted = true;
+      const recover = error => {
+        if (!pushListenerStarted) return;
+        pushListenerStarted = false;
+        console.error("DUTSTAR push listener disconnected:", error && error.message ? error.message : "connection ended");
+        try { client.release(true); } catch {}
+        if (!pushListenerRetry) {
+          pushListenerRetry = setTimeout(() => {
+            pushListenerRetry = null;
+            startUserPushListener();
+          }, 5000);
+          if (pushListenerRetry.unref) pushListenerRetry.unref();
+        }
+      };
       client.on("notification", message => {
         if (message.channel !== "dutstar_user_notification" || !message.payload) return;
         try {
@@ -27,22 +43,36 @@ module.exports = function createDutstarBackend(deps) {
           if (!event.userId) return;
           const preferenceKey = ({ transaction:"transactions", wallet:"wallets", security:"security", account:"account", announcement:"announcements" })[String(event.category || "account").toLowerCase()] || "account";
           (async () => {
-            const preference = await pool.query("SELECT preferences->>$2 AS enabled FROM public.user_notification_preferences WHERE user_id=$1", [event.userId, preferenceKey]);
-            if (preference.rows[0] && preference.rows[0].enabled === "false") return;
-            const payload = {
+            let preference;
+            try {
+              preference = await pool.query("SELECT preferences->>$2 AS enabled FROM public.user_notification_preferences WHERE user_id=$1", [event.userId, preferenceKey]);
+            } catch (error) {
+              // Preserve delivery if preference storage is temporarily unavailable; the in-app record remains authoritative.
+              console.warn("DUTSTAR push preference lookup unavailable:", error.message);
+            }
+            if (preference && preference.rows[0] && preference.rows[0].enabled === "false") return;
+            await sendUserPush(pool, event.userId, {
               title: String(event.title || "DUTSTAR account update").slice(0, 100),
               body: String(event.body || "You have a new account notification.").slice(0, 180),
               tag: "dutstar-" + String(event.category || "account").slice(0, 24),
               data: { url: "/?dutstarPush=Notifications" }
-            };
-            await sendUserPush(pool, event.userId, payload);
+            });
           })().catch(error => console.warn("DUTSTAR push dispatch error:", error.message));
         } catch (error) { console.warn("DUTSTAR push event ignored:", error.message); }
       });
-      client.on("error", error => { pushListenerStarted = false; console.error("DUTSTAR push listener error:", error.message); });
+      client.on("error", recover);
+      client.on("end", () => recover(new Error("listener connection ended")));
     } catch (error) {
+      if (client) { try { client.release(true); } catch {} }
       pushListenerStarted = false;
       console.error("DUTSTAR push listener unavailable:", error.message);
+      if (!pushListenerRetry) {
+        pushListenerRetry = setTimeout(() => {
+          pushListenerRetry = null;
+          startUserPushListener();
+        }, 5000);
+        if (pushListenerRetry.unref) pushListenerRetry.unref();
+      }
     }
   }
   startUserPushListener();
