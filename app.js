@@ -287,6 +287,7 @@ async function loadPage(page,fromBack=false){
    if(page==="Private Vault")return vault();
    if(page==="Settings")return settings(state.settingsSection||"home");
    if(page==="Admin Overview"||page==="Admin Dashboard")return adminOverview();
+   if(page==="Admin Settings")return adminSettings();
    if(page==="Customers"||page==="Users")return customers();
    if(page==="Ledger Adjustments")return adjustments();
    if(page==="All Transactions")return allTransactions();
