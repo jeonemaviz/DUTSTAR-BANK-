@@ -2410,3 +2410,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .customer-shell .history-side .status{font-size:7px;padding:4px 6px}
  .customer-shell .history-chevron{font-size:19px}
 }
+
+
+/* Transaction history refinements: searchable, filterable account activity */
+.customer-shell .history-toolbar{display:flex;align-items:center;gap:10px;padding:13px 18px 10px;border-bottom:1px solid #edf1f5}
+.customer-shell .history-search{display:flex;align-items:center;gap:9px;flex:1;min-width:0;height:38px;padding:0 11px;border:1px solid #e2e8ef;border-radius:9px;background:#fbfcfd;color:#8190a1}
+.customer-shell .history-search>span{font-size:19px;line-height:1}
+.customer-shell .history-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#203750;font:500 11px Manrope, sans-serif}
+.customer-shell .history-search input::placeholder{color:#9aa6b4}
+.customer-shell .history-status-filter{display:flex;align-items:center;gap:7px;color:#8290a0;font-size:10px;font-weight:700}
+.customer-shell .history-status-filter select{height:38px;max-width:145px;padding:0 27px 0 10px;border:1px solid #e2e8ef;border-radius:9px;background:#fff;color:#38516b;font:700 10px Manrope,sans-serif}
+.customer-shell .history-flow-tabs{display:flex;align-items:center;gap:5px;padding:10px 18px;border-bottom:1px solid #edf1f5}
+.customer-shell .history-flow-tabs button{min-height:29px;padding:6px 11px;border:1px solid transparent;border-radius:7px;background:transparent;color:#8190a1;font:750 10px Manrope,sans-serif;cursor:pointer}
+.customer-shell .history-flow-tabs button:hover{background:#f5f7fa;color:#38516b}
+.customer-shell .history-flow-tabs button.active{border-color:#dce6f0;background:#edf3f9;color:#244d73}
+.customer-shell .history-row{min-height:69px}
+.customer-shell .history-main>small:first-of-type{font-variant-numeric:tabular-nums}
+@media(max-width:560px){
+ .customer-shell .history-toolbar{align-items:stretch;flex-direction:column;padding:11px}
+ .customer-shell .history-search{flex:none}
+ .customer-shell .history-status-filter{justify-content:space-between}
+ .customer-shell .history-status-filter select{flex:1;max-width:none}
+ .customer-shell .history-flow-tabs{padding:9px 11px;gap:2px}
+ .customer-shell .history-flow-tabs button{flex:1;padding:6px 5px;font-size:9px}
+}
