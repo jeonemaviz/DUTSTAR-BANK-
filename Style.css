@@ -2434,3 +2434,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .customer-shell .history-flow-tabs{padding:9px 11px;gap:2px}
  .customer-shell .history-flow-tabs button{flex:1;padding:6px 5px;font-size:9px}
 }
+
+/* Premium ledger-style transaction records */
+.customer-shell .history-list-card{border:1px solid #e1e8f0;border-radius:14px;box-shadow:0 8px 28px rgba(24,48,76,.045)}
+.customer-shell .history-list-head{padding:18px 21px;background:linear-gradient(180deg,#fff,#fcfdff)}
+.customer-shell .history-list-head h2{font-size:15px;letter-spacing:-.2px}
+.customer-shell .history-list-mark{background:#f4f6f9;color:#74859a;letter-spacing:1px}
+.customer-shell .history-column-head{display:grid;grid-template-columns:minmax(0,1fr) 150px 160px 12px;gap:12px;align-items:center;padding:10px 20px;background:#f7f9fc;border-bottom:1px solid #e9eef4;color:#8795a5;font-size:8px;font-weight:850;letter-spacing:1px}
+.customer-shell .history-column-head span:nth-child(3){text-align:right}
+.customer-shell .history-date-group+.history-date-group{border-top:1px solid #e8edf3}
+.customer-shell .history-date-heading{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:#fbfcfd;color:#526a83;font-size:10px;font-weight:850}
+.customer-shell .history-date-heading small{color:#9aa6b4;font-size:9px;font-weight:650}
+.customer-shell .history-row{grid-template-columns:40px minmax(0,1fr) 150px 160px 12px;gap:12px;min-height:72px;padding:12px 20px;border-bottom:1px solid #f0f3f6}
+.customer-shell .history-row:last-child{border-bottom:0}
+.customer-shell .history-icon{border-radius:11px}
+.customer-shell .history-main>strong{font-size:11px;letter-spacing:-.1px}
+.customer-shell .history-main>small{font-size:9px}
+.customer-shell .history-date-cell{display:grid;gap:4px;justify-items:start}
+.customer-shell .history-date-cell strong{color:#435b74;font-size:10px;font-weight:750;font-variant-numeric:tabular-nums}
+.customer-shell .history-date-cell small{color:#9aa6b4;font-size:9px;font-variant-numeric:tabular-nums}
+.customer-shell .history-side{min-width:135px}
+.customer-shell .history-side>strong{font-size:11px;letter-spacing:-.1px}
+.customer-shell .history-side .status{font-size:8px}
+.customer-shell .history-chevron{font-size:20px}
+.customer-shell .history-toolbar{padding:13px 20px}
+.customer-shell .history-flow-tabs{padding:9px 20px}
+@media(max-width:680px){
+ .customer-shell .history-column-head{display:none}
+ .customer-shell .history-date-heading{padding:9px 12px}
+ .customer-shell .history-row{grid-template-columns:35px minmax(0,1fr) auto 8px;gap:9px;padding:12px 11px;min-height:68px}
+ .customer-shell .history-date-cell{display:none}
+ .customer-shell .history-main>strong{font-size:10px}
+ .customer-shell .history-main>small{font-size:8px}
+ .customer-shell .history-side{min-width:0}
+ .customer-shell .history-side>strong{font-size:10px}
+}
+@media(min-width:681px) and (max-width:900px){
+ .customer-shell .history-column-head{grid-template-columns:minmax(0,1fr) 125px 140px 10px}
+ .customer-shell .history-row{grid-template-columns:38px minmax(0,1fr) 125px 140px 10px;padding-left:14px;padding-right:14px;gap:9px}
+}
