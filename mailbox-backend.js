@@ -40,7 +40,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
   }
   const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   function buildSupportEmailHtml(message) {
-    const paragraphs = String(message || "").split(/\\r?\\n/).map(line => line ? escapeHtml(line) : "&nbsp;").join("<br>");
+    const paragraphs = String(message || "").split(/\r?\n/).map(line => line ? escapeHtml(line) : "&nbsp;").join("<br>");
     return '<!doctype html><html><body style="margin:0;padding:0;background:#f3f6fa;font-family:Arial,Helvetica,sans-serif;color:#243247;">' +
       '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f6fa;padding:28px 12px;"><tr><td align="center">' +
       '<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3e9f0;border-radius:12px;overflow:hidden;">' +
