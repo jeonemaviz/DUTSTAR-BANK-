@@ -10,7 +10,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
   const fail = (res, code, message) => res.status(code).json({ error: message });
   const wrap = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
   const ensureSchema = pool.query(`CREATE TABLE IF NOT EXISTS public.admin_mailbox_messages (
-    id bigserial PRIMARY KEY, provider_message_id text UNIQUE, thread_key text NOT NULL,
+    id bigserial PRIMARY KEY, provider_message_id text UNIQUE, rfc_message_id text, thread_key text NOT NULL,
     direction text NOT NULL CHECK(direction IN ('inbound','outbound')),
     folder text NOT NULL DEFAULT 'inbox' CHECK(folder IN ('inbox','sent','drafts','archive','trash')),
     from_email text NOT NULL, from_name text, to_emails jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -20,7 +20,8 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     is_read boolean NOT NULL DEFAULT false, in_reply_to text, attachments jsonb NOT NULL DEFAULT '[]'::jsonb,
     sent_at timestamptz, received_at timestamptz, created_by bigint REFERENCES public.users(id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
-  )`).then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_folder_date_idx ON public.admin_mailbox_messages(folder,created_at DESC)"))
+  )`).then(()=>pool.query("ALTER TABLE public.admin_mailbox_messages ADD COLUMN IF NOT EXISTS rfc_message_id text"))
+    .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_folder_date_idx ON public.admin_mailbox_messages(folder,created_at DESC)"))
     .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_thread_idx ON public.admin_mailbox_messages(thread_key,created_at ASC)"));
   const transporter = () => {
     if (!process.env.RESEND_API_KEY) throw new Error("Outbound email is not configured. Add the existing Resend API key to this Railway environment.");
@@ -63,9 +64,9 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     const body=clean(mail.text||mail.html?.replace(/<[^>]*>/g," ")||"",100000);
     const threadKey=crypto.createHash("sha256").update(fromEmail+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
     const attachments=Array.isArray(mail.attachments)?mail.attachments.map(a=>({id:clean(a.id,180),filename:clean(a.filename,180),content_type:clean(a.content_type,120),size:Number(a.size||0)})): (eventData.attachments||[]);
-    await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,thread_key,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,html_body,preview,status,attachments,received_at)
-      VALUES($1,$2,'inbound','inbox',$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,'received',$11::jsonb,COALESCE($12::timestamptz,now()))
-      ON CONFLICT(provider_message_id) DO NOTHING`,[emailId,threadKey,fromEmail,from.includes("<")?from.slice(0,from.indexOf("<")).trim():null,JSON.stringify(to),JSON.stringify(mail.cc||eventData.cc||[]),subject,body,typeof mail.html==="string"?mail.html.slice(0,150000):null,body.slice(0,240),JSON.stringify(attachments),mail.created_at||eventData.created_at||null]);
+    await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,html_body,preview,status,attachments,received_at)
+      VALUES($1,$2,$3,'inbound','inbox',$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,'received',$12::jsonb,COALESCE($13::timestamptz,now()))
+      ON CONFLICT(provider_message_id) DO NOTHING`,[emailId,clean(mail.message_id||mail.messageId,998),threadKey,fromEmail,from.includes("<")?from.slice(0,from.indexOf("<")).trim():null,JSON.stringify(to),JSON.stringify(mail.cc||eventData.cc||[]),subject,body,typeof mail.html==="string"?mail.html.slice(0,150000):null,body.slice(0,240),JSON.stringify(attachments),mail.created_at||eventData.created_at||null]);
   }
   router.post("/mailbox/webhook",wrap(async(req,res)=>{
     if(!verifyWebhook(req))return fail(res,400,"Invalid webhook signature.");
@@ -104,9 +105,9 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     let parent=null;if(replyToId){parent=(await pool.query("SELECT * FROM public.admin_mailbox_messages WHERE id=$1",[replyToId])).rows[0];if(!parent)return fail(res,404,"Reply email not found.")}
     const threadKey=parent?parent.thread_key:crypto.createHash("sha256").update(to.slice().sort().join(",")+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
     const mailer=transporter();
-    const sent=await mailer.sendMail({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,replyTo:ADDRESS,headers:parent&&parent.provider_message_id?{"In-Reply-To":parent.provider_message_id,"References":parent.provider_message_id}:undefined});
-    const row=(await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,thread_key,direction,folder,from_email,to_emails,cc_emails,subject,text_body,preview,status,is_read,sent_at,created_by)
-      VALUES($1,$2,'outbound','sent',$3,$4::jsonb,$5::jsonb,$6,$7,$8,'sent',true,now(),$9) RETURNING id,subject,to_emails,status,sent_at`,[clean(sent.messageId,240),threadKey,ADDRESS,JSON.stringify(to),JSON.stringify(cc),subject,text,text.slice(0,240),req.user.id])).rows[0];
+    const sent=await mailer.sendMail({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,replyTo:ADDRESS,headers:parent&&(parent.rfc_message_id||parent.provider_message_id)?{"In-Reply-To":parent.rfc_message_id||parent.provider_message_id,"References":parent.rfc_message_id||parent.provider_message_id}:undefined});
+    const row=(await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,to_emails,cc_emails,subject,text_body,preview,status,is_read,sent_at,created_by)
+      VALUES($1,$1,$2,'outbound','sent',$3,$4::jsonb,$5::jsonb,$6,$7,$8,'sent',true,now(),$9) RETURNING id,subject,to_emails,status,sent_at`,[clean(sent.messageId,240),threadKey,ADDRESS,JSON.stringify(to),JSON.stringify(cc),subject,text,text.slice(0,240),req.user.id])).rows[0];
     await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAIL_SENT',$2)",[req.user.id,"Sent mailbox email to "+to.join(", ")+" · "+subject.slice(0,120)]);
     res.status(201).json({ok:true,message:row,messageId:sent.messageId});
   }));
