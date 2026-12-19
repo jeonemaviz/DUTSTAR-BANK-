@@ -153,10 +153,11 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
 router.put("/profile", current, wrap(async (req, res) => {
-    const fields={phone:clean(req.body.phone,30),date_of_birth:req.body.dateOfBirth||null,address_line:clean(req.body.addressLine,160),city:clean(req.body.city,80),state:clean(req.body.state,80),country:clean(req.body.country||"Nigeria",80),postal_code:clean(req.body.postalCode,20),occupation:clean(req.body.occupation,100)};
+    await ensureAdminSettingsSchema();const policyRow=(await pool.query("SELECT settings FROM public.admin_app_settings WHERE setting_key=$1",["global"])).rows[0];const policy=mergeAdminSettings(policyRow&&policyRow.settings);if(!policy.permissions.customerSelfService||!policy.permissions.profileEdits)return fail(res,403,"Customer profile self-service editing is disabled. Contact an administrator.");
+    const fields={phone:policy.profile.editPhone?clean(req.body.phone,30):undefined,date_of_birth:policy.profile.editDateOfBirth?(req.body.dateOfBirth||null):undefined,address_line:policy.profile.editAddress?clean(req.body.addressLine,160):undefined,city:policy.profile.editAddress?clean(req.body.city,80):undefined,state:policy.profile.editAddress?clean(req.body.state,80):undefined,country:policy.profile.editCountry?clean(req.body.country||"Nigeria",80):undefined,postal_code:policy.profile.editAddress?clean(req.body.postalCode,20):undefined,occupation:policy.profile.editOccupation?clean(req.body.occupation,100):undefined};
     if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return fail(res,400,"Date of birth must use YYYY-MM-DD.");
     await tx(async db=>{
-      await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()",[req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
+      const existing=(await db.query("SELECT phone,date_of_birth,address_line,city,state,country,postal_code,occupation FROM public.customer_profiles WHERE user_id=$1",[req.user.id])).rows[0]||{};for(const key of Object.keys(fields))if(fields[key]===undefined)fields[key]=existing[key]??null;await db.query("INSERT INTO public.customer_profiles(user_id,phone,date_of_birth,address_line,city,state,country,postal_code,occupation,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now()) ON CONFLICT(user_id) DO UPDATE SET phone=EXCLUDED.phone,date_of_birth=EXCLUDED.date_of_birth,address_line=EXCLUDED.address_line,city=EXCLUDED.city,state=EXCLUDED.state,country=EXCLUDED.country,postal_code=EXCLUDED.postal_code,occupation=EXCLUDED.occupation,updated_at=now()",[req.user.id,fields.phone,fields.date_of_birth,fields.address_line,fields.city,fields.state,fields.country,fields.postal_code,fields.occupation]);
       await audit(db,req.user.id,"CUSTOMER_PROFILE_UPDATED","Customer updated contact details; full name is administrator-managed.");
       await db.query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Profile updated","Your customer profile details were successfully updated.","{}"]);
     });
@@ -1081,9 +1082,11 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
   router.post("/vault/modes/checkout",current,wrap(async(req,res)=>{
     await retireAbandonedModeCheckouts();
+    await ensureAdminSettingsSchema();const policyRow=(await pool.query("SELECT settings FROM public.admin_app_settings WHERE setting_key=$1",["global"])).rows[0];const policy=mergeAdminSettings(policyRow&&policyRow.settings);if(!policy.vault.modePurchases)return fail(res,403,"Vault Mode subscriptions are disabled by the administrator.");
     if(!req.session.vaultUnlockedAt||(Date.now()-req.session.vaultUnlockedAt>10*60*1000&&!(req.session.vaultRememberUntil&&Date.now()<=req.session.vaultRememberUntil)))return fail(res,423,"Unlock your Private Vault before starting a subscription.");
     const mode=Number(req.body.mode),config=vaultModes[mode];
     if(!config)return fail(res,400,"Choose a valid Vault Mode.");
+    if(!policy.vault["mode"+mode])return fail(res,403,"This Vault Mode is unavailable.");
     if(!process.env.PAYSTACK_SECRET_KEY)return fail(res,503,"Paystack checkout is not configured yet. Add PAYSTACK_SECRET_KEY to the DUTSTAR Railway service variables.");
     const ref=reference()+"M"+mode;
     await pool.query("INSERT INTO public.vault_mode_subscriptions(user_id,mode,amount_kobo,paystack_reference,status) VALUES($1,$2,$3,$4,'pending')",[req.user.id,mode,config.amount,ref]);
