@@ -74,7 +74,7 @@ async function syncCustomerPreferences(){
    state.settings=normalizePreferences(data.preferences);
   }else{
    let scoped=null;try{scoped=localStorage.getItem("dutstar.preferences."+userId)}catch{}
-   state.settings=normalizePreferences(scoped?JSON.parse(scoped):DEFAULT_PREFERENCES);
+   if(scoped)state.settings=normalizePreferences(JSON.parse(scoped));else{const defaults=await api("/app/defaults");state.settings=normalizePreferences({...DEFAULT_PREFERENCES,...(defaults.preferences||{})})}
    const saved=await api("/preferences",{method:"PUT",body:JSON.stringify({preferences:state.settings}),silentToast:true});state.preferencesUpdatedAt=saved.updatedAt;
   }
   if(data.updatedAt)state.preferencesUpdatedAt=data.updatedAt;
