@@ -96,7 +96,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     const inserted = await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,html_body,preview,status,attachments,received_at)
       VALUES($1,$2,$3,'inbound','inbox',$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,'received',$12::jsonb,COALESCE($13::timestamptz,now()))
       ON CONFLICT(provider_message_id) DO NOTHING`,[emailId,clean(mail.message_id||mail.messageId,998),threadKey,fromEmail,from.includes("<")?from.slice(0,from.indexOf("<")).trim():null,JSON.stringify(to),JSON.stringify(mail.cc||eventData.cc||[]),subject,body,typeof mail.html==="string"?mail.html.slice(0,150000):null,body.slice(0,240),JSON.stringify(attachments),mail.created_at||eventData.created_at||null]);
-    if(inserted.rowCount) sendAdminPush(pool,{title:"New DUTSTAR support email",body:"A new email has arrived in the support mailbox. Open Admin Mailbox to read it.",page:"Mailbox",tag:"mailbox-"+emailId}).catch(()=>{});
+    if(inserted.rowCount) sendAdminPush(pool,{title:"New DUTSTAR support email",body:"A new email has arrived in the support mailbox. Open Admin Mailbox to read it.",page:"Mailbox",tag:"mailbox-"+emailId,category:"mailboxEmails"}).catch(()=>{});
   }
   router.post("/mailbox/webhook",wrap(async(req,res)=>{
     if(!verifyWebhook(req))return fail(res,400,"Invalid webhook signature.");
