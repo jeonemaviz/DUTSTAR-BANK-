@@ -2221,3 +2221,63 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .loan-process-strip{display:flex;align-items:center;gap:12px;padding:14px 17px;border:1px solid var(--line,#e7edf2);border-radius:13px;background:var(--card,#fff)}.loan-process-strip>div{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700}.loan-process-strip>div b{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#edf2f7;color:#173b61;font-size:10px}.loan-process-strip>i{height:1px;flex:1;background:#dce4ec}.loan-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(230px,.8fr);gap:14px;align-items:start}.loan-application-card form{display:grid;gap:12px}.loan-consent{display:flex;align-items:flex-start;gap:9px;color:var(--muted,#718096);font-size:11px;line-height:1.5}.loan-consent input{margin-top:2px}.loan-side-panel{padding:19px;border:1px solid var(--line,#e7edf2);border-radius:14px;background:var(--card,#fff)}.loan-side-panel h3{font-size:17px;margin:7px 0}.loan-side-panel ul{padding-left:18px;color:var(--muted,#718096);font-size:11px;line-height:1.8}.loan-side-panel p{font-size:10px;line-height:1.6;color:var(--muted,#718096);border-top:1px solid var(--line,#e7edf2);padding-top:10px}.loan-app-list,.admin-loan-list{display:grid}.loan-app-row,.admin-loan-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line,#e7edf2)}.loan-app-row>div,.admin-loan-main{display:grid;gap:5px;min-width:0}.loan-app-row b,.admin-loan-main>b{font-size:12px}.loan-app-row small,.admin-loan-main small{font-size:10px;color:var(--muted,#718096)}.loan-app-row>strong,.admin-loan-row>strong{font-size:12px;white-space:nowrap}.loan-app-row p,.admin-loan-main p{grid-column:1/-1;margin:0;color:var(--muted,#718096);font-size:11px}.loan-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:99px;background:#eef2f6;color:#53677c;font-size:9px;font-weight:800;text-transform:capitalize;white-space:nowrap}.loan-status-approved{background:#e8f5ed;color:#19734a}.loan-status-declined{background:#fff0ee;color:#ad493e}.loan-status-under_review{background:#fff6e6;color:#91621a}.admin-loan-row{grid-template-columns:minmax(0,1fr) auto auto;align-items:start}.admin-loan-actions{grid-column:1/-1;display:grid;grid-template-columns:minmax(120px,1fr) repeat(3,auto);gap:7px}.admin-loan-actions input{min-width:0;padding:9px;border:1px solid var(--line,#dfe6ed);border-radius:9px;background:var(--card,#fff);color:var(--text,#18324d);font:inherit;font-size:11px}
 @media(max-width:760px){.budget-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.loan-layout{grid-template-columns:1fr}.loan-side-panel{order:-1}.admin-loan-actions{grid-template-columns:1fr 1fr}.admin-loan-actions input{grid-column:1/-1}.loan-app-row{grid-template-columns:minmax(0,1fr) auto}.loan-app-row .loan-status{grid-column:1/-1;justify-self:start}.admin-loan-row{grid-template-columns:minmax(0,1fr) auto}.admin-loan-row>.loan-status{grid-column:1/-1;justify-self:start}}
 @media(max-width:440px){.dash-budget-footer{align-items:flex-start;flex-direction:column}.dash-budget-footer .btn{width:100%}.budget-loan-promo{align-items:flex-start;flex-direction:column}.budget-loan-promo .btn{width:100%}.budget-category-fields{grid-template-columns:1fr}.loan-process-strip{gap:7px;padding:11px}.loan-process-strip>div{gap:4px;font-size:9px}.loan-process-strip>div b{width:23px;height:23px}.budget-form-actions .btn{width:100%}.loan-app-row{gap:8px}}
+
+/* Compact modern transfer workspace */
+.transfer-page-intro{margin:2px 0 18px}
+.transfer-kicker{display:block;color:#a17d3e;font-size:9px;font-weight:900;letter-spacing:1.65px;margin-bottom:6px}
+.transfer-page-intro h1{font:800 25px Manrope;color:#142f50;margin:0 0 5px}
+.transfer-page-intro p{font-size:12px;color:#7b8998;margin:0;line-height:1.55}
+.transfer-mode-switch{display:flex;gap:8px;margin:0 0 16px;padding:4px;background:#eaf0f6;border-radius:12px;width:max-content;max-width:100%}
+.transfer-mode-switch .btn{min-height:38px;padding:9px 15px;border-radius:9px;font-size:11px}
+.transfer-workspace{display:grid;grid-template-columns:minmax(0,760px);gap:14px;align-items:start}
+.transfer-workspace .transfer-card{padding:22px;border:1px solid #e2e8ef;box-shadow:0 8px 26px #17345308}
+.transfer-card-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-bottom:15px;border-bottom:1px solid #edf0f4;margin-bottom:16px}
+.transfer-card-heading h2{font:800 19px Manrope;color:#173451;margin:0 0 4px}
+.transfer-card-heading p{font-size:11px;color:#8190a0;margin:0;line-height:1.5}
+.transfer-card-mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:#edf3f8;color:#1d456d;font-size:22px}
+.transfer-workspace .transfer-heading{margin:14px 0 5px}
+.transfer-workspace .field{margin:9px 0 13px}
+.transfer-workspace .field label{font-size:11px;color:#34485e}
+.transfer-workspace .field input,.transfer-workspace .field select{min-height:43px;border-radius:9px;font-size:12px}
+.transfer-workspace .field-hint{display:block;color:#8290a0;font-size:10px;line-height:1.5;margin-top:5px}
+.amount-input-large{min-height:57px;border-radius:11px}
+.amount-input-large>span{font-size:12px;padding:0 15px}
+.amount-input-large input{font:800 22px Manrope!important;color:#173451!important;min-height:55px!important}
+.transfer-amount-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.transfer-quick-amounts{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+.transfer-quick-amounts button{border:1px solid #dce5ee;background:#f7f9fb;color:#35516f;border-radius:7px;padding:6px 12px;font-size:10px;font-weight:800}
+.transfer-quick-amounts button:active{background:#e8eff6}
+.transfer-workspace .transfer-security{margin:14px 0;padding:11px;border-radius:9px}
+.transfer-workspace .transfer-submit{margin-top:7px;min-height:46px;border-radius:9px}
+.transfer-review-header{max-width:620px;margin:4px auto 12px}
+.transfer-review-header h1{font:800 23px Manrope;color:#173451;margin:0 0 4px}
+.transfer-review-header p{font-size:11px;margin:0}
+.transfer-review{border:1px solid #e2e8ef;box-shadow:0 8px 26px #17345308}
+.transfer-review .summary-row{font-size:11px;padding:11px 2px}
+.transfer-review .actions{margin-top:15px}
+.intl-wizard{max-width:760px;margin:0 auto;padding:20px;border:1px solid #e2e8ef;box-shadow:0 8px 26px #17345308}
+.intl-wizard .field{margin:8px 0 12px}
+.intl-wizard .field label{font-size:11px;color:#34485e}
+.intl-wizard .field input,.intl-wizard .field select,.intl-wizard .field textarea{min-height:42px;padding:10px 12px;border-radius:9px;font-size:12px}
+.intl-wizard .transfer-heading{margin:8px 0 10px}
+.intl-wizard .transfer-steps{margin-bottom:17px}
+.intl-wizard .btn{min-height:42px;border-radius:9px}
+.intl-wizard .amount-input{min-height:50px}
+.intl-wizard .amount-input input{min-height:48px}
+.country-currency-summary{display:flex;justify-content:space-between;align-items:center;border:1px solid #e4eaf0;background:#f8fafc;border-radius:9px;padding:11px 13px;font-size:12px}
+.country-currency-summary span{font-weight:800;color:#315b85}
+@media(max-width:760px){
+ .transfer-page-intro{margin-bottom:13px}
+ .transfer-page-intro h1{font-size:22px}
+ .transfer-mode-switch{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px}
+ .transfer-mode-switch .btn{padding:8px 7px;font-size:10px}
+ .transfer-workspace .transfer-card,.intl-wizard{padding:14px}
+ .transfer-card-heading{padding-bottom:12px;margin-bottom:11px}
+ .transfer-card-heading h2{font-size:17px}
+ .transfer-card-mark{width:36px;height:36px}
+ .amount-input-large input{font-size:20px!important}
+ .transfer-review-header h1{font-size:20px}
+ .transfer-amount-meta{display:grid;gap:2px}
+ .intl-wizard .transfer-steps{gap:5px}
+ .intl-wizard .transfer-steps small{font-size:9px}
+}
