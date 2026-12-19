@@ -38,6 +38,17 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     if (!result.id) throw new Error("Resend accepted no message ID for the outgoing email.");
     return result.id;
   }
+  const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  function buildSupportEmailHtml(message) {
+    const paragraphs = String(message || "").split(/\\r?\\n/).map(line => line ? escapeHtml(line) : "&nbsp;").join("<br>");
+    return '<!doctype html><html><body style="margin:0;padding:0;background:#f3f6fa;font-family:Arial,Helvetica,sans-serif;color:#243247;">' +
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f6fa;padding:28px 12px;"><tr><td align="center">' +
+      '<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3e9f0;border-radius:12px;overflow:hidden;">' +
+      '<tr><td style="background:#102b4e;padding:24px 30px;border-bottom:4px solid #c8a65a;"><div style="font-size:22px;line-height:28px;font-weight:700;letter-spacing:1.2px;color:#ffffff;">DUTSTAR <span style="color:#e0c477;">BANK</span></div><div style="font-size:11px;letter-spacing:2px;color:#d9e2ee;margin-top:5px;">OFFICIAL CUSTOMER SUPPORT</div></td></tr>' +
+      '<tr><td style="padding:30px;font-size:15px;line-height:1.75;color:#26364a;overflow-wrap:anywhere;">' + paragraphs + '</td></tr>' +
+      '<tr><td style="padding:20px 30px;background:#f7f9fc;border-top:1px solid #e7edf4;"><div style="font-size:14px;font-weight:700;color:#102b4e;">DUTSTAR BANK Support</div><div style="font-size:12px;line-height:1.8;color:#65758a;margin-top:6px;">This email was sent by the DUTSTAR BANK support team.<br>Contact: <a href="mailto:' + escapeHtml(ADDRESS) + '" style="color:#174d80;text-decoration:none;">' + escapeHtml(ADDRESS) + '</a><br><a href="https://dutstar.online" style="color:#174d80;text-decoration:none;">dutstar.online</a></div><div style="font-size:11px;color:#8995a5;margin-top:14px;">Please do not share your password, one-time codes or transaction PIN by email.</div></td></tr>' +
+      '</table><div style="font-size:10px;color:#98a3b1;padding:14px 8px;">© DUTSTAR BANK. All rights reserved.</div></td></tr></table></body></html>';
+  }
   const parseAddress = value => {
     const match=String(value||"").match(/<([^>]+)>/);
     return (match?match[1]:String(value||"")).trim().toLowerCase();
@@ -115,7 +126,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     if(cc.length>20)return fail(res,400,"Too many CC recipients.");
     let parent=null;if(replyToId){parent=(await pool.query("SELECT * FROM public.admin_mailbox_messages WHERE id=$1",[replyToId])).rows[0];if(!parent)return fail(res,404,"Reply email not found.")}
     const threadKey=parent?parent.thread_key:crypto.createHash("sha256").update(to.slice().sort().join(",")+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
-    const messageId=await sendWithResend({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,reply_to:ADDRESS,headers:parent&&(parent.rfc_message_id||parent.provider_message_id)?{"In-Reply-To":parent.rfc_message_id||parent.provider_message_id,"References":parent.rfc_message_id||parent.provider_message_id}:undefined});
+    const messageId=await sendWithResend({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,html:buildSupportEmailHtml(text),reply_to:ADDRESS,headers:parent&&(parent.rfc_message_id||parent.provider_message_id)?{"In-Reply-To":parent.rfc_message_id||parent.provider_message_id,"References":parent.rfc_message_id||parent.provider_message_id}:undefined});
     const row=(await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,to_emails,cc_emails,subject,text_body,preview,status,is_read,sent_at,created_by)
       VALUES($1,$1,$2,'outbound','sent',$3,$4::jsonb,$5::jsonb,$6,$7,$8,'sent',true,now(),$9) RETURNING id,subject,to_emails,status,sent_at`,[clean(messageId,240),threadKey,ADDRESS,JSON.stringify(to),JSON.stringify(cc),subject,text,text.slice(0,240),req.user.id])).rows[0];
     await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAIL_SENT',$2)",[req.user.id,"Sent mailbox email to "+to.join(", ")+" · "+subject.slice(0,120)]);
