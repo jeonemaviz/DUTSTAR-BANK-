@@ -2043,3 +2043,26 @@ td{font-size:12px}
 .dash-recent-table td:last-child{color:var(--muted,#718096);font-size:11px}
 .dash-recent-table th{font-size:10px}
 @media(max-width:600px){.dash-expenses-card{padding:15px}.dash-expenses-total strong{font-size:18px}.dash-recent-table th,.dash-recent-table td{padding:10px 7px;font-size:10px}.dash-recent-table td:last-child{font-size:10px}}
+
+
+/* Professional customer settings information architecture */
+.settings-list-card>h3{letter-spacing:.055em;text-transform:uppercase;font-size:11px;color:var(--muted);font-weight:850}
+.settings-list-card{box-shadow:0 3px 14px rgba(16,43,80,.035)}
+.settings-list-row{border-top:1px solid var(--line);border-radius:9px;transition:background .16s ease,transform .16s ease}
+.settings-list-row:hover{background:var(--surface-soft,#f6f8fa)}
+.settings-list-row:focus-visible{outline:2px solid var(--accent,#0f766e);outline-offset:2px}
+.settings-list-copy b{font-size:13px;line-height:1.35}
+.settings-list-copy small{max-width:620px}
+.settings-list-meta{white-space:nowrap}
+.settings-subhead{align-items:flex-start}
+.settings-subhead .settings-back{flex:0 0 auto;min-height:42px}
+.settings-subhead>div{flex:1}
+@media(max-width:640px){
+ .settings-list-card{margin-bottom:10px}
+ .settings-list-row{min-height:56px;padding:11px 2px}
+ .settings-list-copy b{font-size:12px}
+ .settings-list-copy small{font-size:11px}
+ .settings-list-meta{display:none}
+ .settings-subhead{flex-wrap:wrap}
+ .settings-subhead>div{flex-basis:100%;padding-top:0}
+}
