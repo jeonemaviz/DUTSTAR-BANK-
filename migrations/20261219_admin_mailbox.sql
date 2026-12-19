@@ -2,6 +2,7 @@
 CREATE TABLE IF NOT EXISTS public.admin_mailbox_messages (
   id bigserial PRIMARY KEY,
   provider_message_id text UNIQUE,
+  rfc_message_id text,
   thread_key text NOT NULL,
   direction text NOT NULL CHECK (direction IN ('inbound','outbound')),
   folder text NOT NULL DEFAULT 'inbox' CHECK (folder IN ('inbox','sent','drafts','archive','trash')),
