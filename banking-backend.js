@@ -115,6 +115,7 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.put("/profile/username", current, wrap(async (req,res) => {
+    const p=await readAdminSettings();if(!p.permissions.customerSelfService||!p.permissions.usernameSetup)return fail(res,403,"Username self-service setup is disabled by the administrator.");
     const username=clean(req.body.username,24).toLowerCase();
     if(!/^[a-z0-9_]{6,12}$/.test(username)) return fail(res,400,"Username must be 6–12 characters and use only letters, numbers and underscores.");
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
@@ -134,6 +135,7 @@ module.exports = function createDutstarBackend(deps) {
     res.json({ok:true,username,message:"Username saved. You can now sign in with your username and password."});
   }));
   router.put("/profile/photo", current, wrap(async (req,res) => {
+    const p=await readAdminSettings();if(!p.permissions.customerSelfService||!p.permissions.profileEdits||!p.permissions.profilePhoto)return fail(res,403,"Profile photo changes are disabled by the administrator.");
     const photo=typeof req.body.photo==="string"?req.body.photo:"";
     if(photo.length>1400000||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo))return fail(res,400,"Choose a valid JPG, PNG or WebP image under 1 MB.");
     await pool.query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
@@ -143,6 +145,7 @@ module.exports = function createDutstarBackend(deps) {
   }));
 
   router.put("/profile/avatar", current, wrap(async (req,res) => {
+    const p=await readAdminSettings();if(!p.permissions.customerSelfService||!p.permissions.profileEdits||!p.permissions.profilePhoto)return fail(res,403,"Profile avatar changes are disabled by the administrator.");
     const avatar=String(req.body.avatar||"");
     const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon"]);
     if(!allowed.has(avatar))return fail(res,400,"Choose an avatar from the available gallery.");
@@ -358,6 +361,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
   router.patch("/wallets/:id/settings", current, wrap(async (req,res) => {
+    const p=await readAdminSettings();if(!p.permissions.customerSelfService||!p.permissions.walletPreferences)return fail(res,403,"Customer wallet preferences are disabled by the administrator.");
     const id=Number(req.params.id),active=req.body.active;
     if(!Number.isSafeInteger(id)||id<=0||typeof active!=="boolean")return fail(res,400,"Choose a valid wallet status.");
     const parseLimit=(raw,label)=>{if(raw===null||raw===undefined||raw==="")return null;if(!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>1000000000)throw new Error("Enter a valid "+label+".");return toCents(raw)};
@@ -373,6 +377,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   const adminSettingsDefaults={"permissions":{"customerSelfService":true,"profileEdits":true,"profilePhoto":true,"usernameSetup":true,"walletPreferences":true,"supportAccess":true,"ledgerRequests":true},"profile":{"editPhone":true,"editAddress":true,"editCountry":true,"editDateOfBirth":true,"editOccupation":true},"appearance":{"darkMode":false,"compactDisplay":true},"dashboard":{"showWalletSummary":true,"showQuickActions":true,"showRecentActivity":true,"showAccountSummary":true},"vault":{"modePurchases":true,"mode1":true,"mode2":true,"mode3":true,"mode4":true,"modeWalletControls":true,"modeTransfer":true,"modeEmailAlerts":true},"defaults":{"theme":"teal","font":"small","quickColumns":2,"recentRows":5}};
   const ensureAdminSettingsSchema=()=>pool.query("CREATE TABLE IF NOT EXISTS public.admin_app_settings (setting_key text PRIMARY KEY, settings jsonb NOT NULL, updated_by bigint, updated_at timestamptz NOT NULL DEFAULT now())");
   const mergeAdminSettings=input=>{const out=JSON.parse(JSON.stringify(adminSettingsDefaults));if(!input||typeof input!=="object"||Array.isArray(input))return out;for(const group of ["permissions","profile","appearance","dashboard","vault"])if(input[group]&&typeof input[group]==="object")for(const key of Object.keys(out[group]))if(typeof input[group][key]==="boolean")out[group][key]=input[group][key];const d=input.defaults||{};if(["teal","blue","violet"].includes(d.theme))out.defaults.theme=d.theme;if(["small","medium","large"].includes(d.font))out.defaults.font=d.font;if([2,3,4].includes(Number(d.quickColumns)))out.defaults.quickColumns=Number(d.quickColumns);if([3,5,10].includes(Number(d.recentRows)))out.defaults.recentRows=Number(d.recentRows);return out};
+  const readAdminSettings=async()=>{await ensureAdminSettingsSchema();const row=(await pool.query("SELECT settings FROM public.admin_app_settings WHERE setting_key=$1",["global"])).rows[0];return mergeAdminSettings(row&&row.settings)};
   router.get("/app/defaults",current,wrap(async(req,res)=>{await ensureAdminSettingsSchema();const row=(await pool.query("SELECT settings FROM public.admin_app_settings WHERE setting_key=$1",["global"])).rows[0];const s=mergeAdminSettings(row&&row.settings);res.json({preferences:{theme:s.defaults.theme,font:s.defaults.font,darkMode:s.appearance.darkMode,padding:s.appearance.compactDisplay?2:3,margin:s.appearance.compactDisplay?2:3,quickColumns:s.defaults.quickColumns,quickActions:["transfer","bill","savings","history"],walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent"},dashboard:s.dashboard,defaults:s.defaults})}));
   router.get("/admin/settings",current,admin,wrap(async(req,res)=>{await ensureAdminSettingsSchema();const row=(await pool.query("SELECT settings,updated_at FROM public.admin_app_settings WHERE setting_key=$1",["global"])).rows[0];res.json({settings:mergeAdminSettings(row&&row.settings),updatedAt:row&&row.updated_at||null})}));
   router.put("/admin/settings",current,superAdmin,wrap(async(req,res)=>{await ensureAdminSettingsSchema();const settings=mergeAdminSettings(req.body.settings);await pool.query("INSERT INTO public.admin_app_settings(setting_key,settings,updated_by,updated_at) VALUES($1,$2::jsonb,$3,now()) ON CONFLICT(setting_key) DO UPDATE SET settings=EXCLUDED.settings,updated_by=EXCLUDED.updated_by,updated_at=now()",["global",JSON.stringify(settings),req.user.id]);await audit(pool,req.user.id,"ADMIN_APP_SETTINGS_UPDATED","Updated global app permissions, profile rules, appearance defaults, dashboard defaults and Vault MODE access.");res.json({ok:true,settings,updatedAt:new Date().toISOString()})}));
@@ -584,6 +589,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
   router.post("/ledger-requests", current, wrap(async (req,res) => {
+    const p=await readAdminSettings();if(!p.permissions.customerSelfService||!p.permissions.ledgerRequests)return fail(res,403,"Customer ledger requests are disabled by the administrator.");
     const currency=clean(req.body.currency,3).toUpperCase(), amount=req.body.amount, type=clean(req.body.type,20), description=clean(req.body.description,240);
     if (!currencies.includes(currency) || !validAmount(amount) || !["credit_review","debit_review"].includes(type)) return fail(res,400,"Enter a valid balance adjustment request.");
     const r=await pool.query("INSERT INTO public.ledger_requests(reference,user_id,currency,amount_cents,request_type,description) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[reference(),req.user.id,currency,toCents(amount),type,description]);
@@ -776,6 +782,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
   router.post("/support/conversations", current, wrap(async (req,res) => {
+    const p=await readAdminSettings();if(!p.permissions.customerSelfService||!p.permissions.supportAccess)return fail(res,403,"Customer support self-service is disabled by the administrator.");
     const subject=clean(req.body.subject,120), message=clean(req.body.message,4000);
     if(subject.length<3 || message.length<1) return fail(res,400,"Enter a subject and message.");
     const result=await tx(async db=>{
@@ -1176,6 +1183,7 @@ router.put("/profile", current, wrap(async (req, res) => {
     res.json({fromCurrency:from,toCurrency:to,sourceAmount:Number(amount.toFixed(2)),recipientAmount,rate:fx.rate,rateDate:fx.date,source:fx.source});
   }));
   router.post("/international-transfers", current, wrap(async(req,res)=>{
+    const p=await readAdminSettings();if(!p.vault.modeTransfer)return fail(res,403,"Vault MODE international transfers are disabled by the administrator.");
     await internationalStatusSchemaReady;
     const activeMode=await activeVaultMode(req.user.id);
     if(!activeMode)return fail(res,403,"An active Vault Mode (Mode 1–4) is required for international transfers.");
