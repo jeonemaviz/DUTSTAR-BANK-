@@ -2473,3 +2473,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .customer-shell .history-column-head{grid-template-columns:minmax(0,1fr) 125px 140px 10px}
  .customer-shell .history-row{grid-template-columns:38px minmax(0,1fr) 125px 140px 10px;padding-left:14px;padding-right:14px;gap:9px}
 }
+
+/* Mobile-first compact transaction history filters */
+.customer-shell .history-toolbar{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);align-items:center;gap:9px;padding:10px 14px}
+.customer-shell .history-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;min-width:0}
+.customer-shell .history-filter{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px;min-width:0;color:#8190a1;font-size:9px;font-weight:800}
+.customer-shell .history-filter select{width:100%;min-width:0;height:34px;padding:0 22px 0 7px;border:1px solid #e1e7ee;border-radius:8px;background:#fff;color:#38516b;font:700 9px Manrope,sans-serif}
+.customer-shell .history-search{height:34px;padding:0 9px}
+.customer-shell .history-search input{font-size:10px}
+@media(max-width:760px){
+ .customer-shell .history-toolbar{grid-template-columns:1fr;gap:8px;padding:9px 10px}
+ .customer-shell .history-search{height:34px}
+ .customer-shell .history-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .customer-shell .history-filter{grid-template-columns:1fr;gap:3px;font-size:8px}
+ .customer-shell .history-filter select{height:33px;font-size:9px;padding-left:6px;padding-right:17px}
+ .customer-shell .history-row{grid-template-columns:32px minmax(0,1fr) auto 7px;gap:7px;padding:10px 9px;min-height:61px}
+ .customer-shell .history-icon{width:32px;height:32px;border-radius:9px;font-size:15px}
+ .customer-shell .history-side{gap:4px}
+ .customer-shell .history-main{gap:3px}
+ .customer-shell .history-main>strong{font-size:10px}
+ .customer-shell .history-main>small{font-size:8px}
+ .customer-shell .history-side>strong{font-size:9px}
+ .customer-shell .history-side .status{font-size:7px;padding:3px 5px}
+}
+@media(max-width:360px){.customer-shell .history-filter-grid{gap:4px}.customer-shell .history-filter select{font-size:8px}}
