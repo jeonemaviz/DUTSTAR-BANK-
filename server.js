@@ -228,7 +228,8 @@ const neonAuthWebhook = AUTH_PROVIDER === "neon"
   ? require("./lib/neon-auth-webhook").createNeonAuthWebhookHandler({
       neonAuthBaseUrl: process.env.NEON_AUTH_BASE_URL,
       resendApiKey: process.env.RESEND_API_KEY,
-      resendFromEmail: process.env.RESEND_FROM_EMAIL
+      resendFromEmail: process.env.RESEND_FROM_EMAIL,
+      query
     })
   : null;
 
