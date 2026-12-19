@@ -3,6 +3,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const { ensureSchema: ensureUserPushSchema, vapidConfig, sendUserPush } = require("./lib/user-push");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -11,6 +12,36 @@ module.exports = function createDutstarBackend(deps) {
   const admin = deps.admin;
   const superAdmin = deps.superAdmin;
   const currencies = deps.currencies || ["USD", "EUR", "GBP"];
+  // A dedicated PostgreSQL LISTEN connection fans out committed in-app notifications.
+  let pushListenerStarted = false;
+  async function startUserPushListener() {
+    if (pushListenerStarted || !process.env.WEB_PUSH_VAPID_PUBLIC_KEY || !process.env.WEB_PUSH_VAPID_PRIVATE_KEY) return;
+    pushListenerStarted = true;
+    try {
+      const client = await pool.connect();
+      await client.query("LISTEN dutstar_user_notification");
+      client.on("notification", message => {
+        if (message.channel !== "dutstar_user_notification" || !message.payload) return;
+        try {
+          const event = JSON.parse(message.payload);
+          if (!event.userId) return;
+          const payload = {
+            title: String(event.title || "DUTSTAR account update").slice(0, 100),
+            body: String(event.body || "You have a new account notification.").slice(0, 180),
+            tag: "dutstar-" + String(event.category || "account").slice(0, 24),
+            data: { url: "/?dutstarPush=Notifications" }
+          };
+          sendUserPush(pool, event.userId, payload);
+        } catch (error) { console.warn("DUTSTAR push event ignored:", error.message); }
+      });
+      client.on("error", error => { pushListenerStarted = false; console.error("DUTSTAR push listener error:", error.message); });
+    } catch (error) {
+      pushListenerStarted = false;
+      console.error("DUTSTAR push listener unavailable:", error.message);
+    }
+  }
+  startUserPushListener();
+
   const internationalStatusSchemaReady = pool.query("ALTER TABLE public.international_transfer_requests ALTER COLUMN status SET DEFAULT 'completed'").then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_status_check")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD CONSTRAINT international_transfer_requests_status_check CHECK (status IN ('completed','pending_review','quoted','approved','rejected','cancelled'))")).then(() => pool.query("ALTER TABLE public.international_transfer_requests DROP CONSTRAINT IF EXISTS international_transfer_requests_destination_currency_check")).then(() => pool.query("ALTER TABLE public.vault_preferences ADD COLUMN IF NOT EXISTS transfer_email_status text NOT NULL DEFAULT 'completed'")).then(() => pool.query("ALTER TABLE public.vault_preferences ADD COLUMN IF NOT EXISTS transfer_email_subject text")).then(() => pool.query("ALTER TABLE public.vault_preferences ADD COLUMN IF NOT EXISTS transfer_email_message text")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_email text")).then(() => pool.query("ALTER TABLE public.international_transfer_requests ADD COLUMN IF NOT EXISTS recipient_notification_status text NOT NULL DEFAULT 'not_requested'")).catch(error => { console.error("International transfer schema update failed:", error.message); throw error; });
 
   const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { const map = { CUSTOMER_NOT_FOUND:[404,"Customer account number not found. Select an active customer from the suggestions and check the number."], CUSTOMER_INACTIVE:[409,"This customer account is inactive. Activate the account before posting an adjustment."], WALLET_NOT_FOUND:[404,"Wallet not found."], INSUFFICIENT_BALANCE:[400,"Insufficient available balance."],SYSTEM_LEDGER_UNAVAILABLE:[503,"This currency wallet is temporarily unavailable. No debit was made."], REQUEST_NOT_PENDING:[409,"This request is no longer pending."], VAULT_LOCKED:[423,"Unlock your Private Vault before transferring."], PIN_REQUIRED:[428,"Enter your four-digit transaction PIN."], PIN_INVALID:[401,"The transaction PIN is incorrect."],PIN_NOT_CONFIGURED:[409,"Set up a transaction PIN in your Private Vault before transferring."], RECIPIENT_EMAIL_MODE_REQUIRED:[403,"Recipient email notifications require an active Vault Mode 3 or Mode 4."], ORIGINAL_NOT_REVERSIBLE:[409,"This transaction cannot be reversed."], RECIPIENT_FUNDS_CHANGED:[409,"The recipient wallet no longer has enough balance to reverse this transfer."] }; if (map[e.message]) return fail(res,map[e.message][0],map[e.message][1]); next(e); });
@@ -1240,6 +1271,39 @@ router.put("/profile", current, wrap(async (req, res) => {
   };
   router.post("/finance/accounts/:id/contribute",current,wrap(async(req,res)=>financeMove(req,res,"contribution")));
   router.post("/finance/accounts/:id/withdraw",current,wrap(async(req,res)=>financeMove(req,res,"withdrawal")));
+
+  // Push subscriptions are scoped to the authenticated account; both customer and admin roles use the same API.
+  router.get("/push/vapid-public-key", current, wrap(async (req, res) => {
+    const config = vapidConfig();
+    if (!config) return fail(res, 503, "Push notifications are not configured on this environment.");
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ publicKey: config.publicKey });
+  }));
+  router.get("/push/status", current, wrap(async (req, res) => {
+    await ensureUserPushSchema(pool);
+    const result = await pool.query("SELECT 1 FROM public.user_push_subscriptions WHERE user_id=$1 LIMIT 1", [req.user.id]);
+    res.json({ enabled: result.rowCount > 0 });
+  }));
+  router.post("/push/subscribe", current, wrap(async (req, res) => {
+    const subscription = req.body && req.body.subscription;
+    if (!subscription || typeof subscription.endpoint !== "string" || typeof subscription.keys?.p256dh !== "string" || typeof subscription.keys?.auth !== "string") return fail(res, 400, "A valid browser push subscription is required.");
+    let endpoint;
+    try { endpoint = new URL(subscription.endpoint); } catch { return fail(res, 400, "Invalid push endpoint."); }
+    if (endpoint.protocol !== "https:" || endpoint.href.length > 2048 || subscription.keys.p256dh.length > 200 || subscription.keys.auth.length > 100) return fail(res, 400, "Invalid push subscription details.");
+    await ensureUserPushSchema(pool);
+    await pool.query("INSERT INTO public.user_push_subscriptions(user_id,endpoint,p256dh,auth,user_agent) VALUES($1,$2,$3,$4,$5) ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,user_agent=EXCLUDED.user_agent,created_at=now()", [req.user.id, endpoint.href, subscription.keys.p256dh, subscription.keys.auth, clean(req.get("user-agent"), 300)]);
+    res.json({ ok: true, enabled: true });
+  }));
+  router.delete("/push/subscribe", current, wrap(async (req, res) => {
+    await ensureUserPushSchema(pool);
+    const subscription = req.body && req.body.subscription;
+    if (subscription && typeof subscription.endpoint === "string") {
+      await pool.query("DELETE FROM public.user_push_subscriptions WHERE user_id=$1 AND endpoint=$2", [req.user.id, subscription.endpoint]);
+    } else {
+      await pool.query("DELETE FROM public.user_push_subscriptions WHERE user_id=$1", [req.user.id]);
+    }
+    res.json({ ok: true, enabled: false });
+  }));
 
   return router;
 };
