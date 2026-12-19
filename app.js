@@ -215,7 +215,7 @@ async function enableCustomerPushNotifications(button=$("#customerPushEnable")){
   finally{if(button)button.disabled=false;}
 }
 function initNotifications(){
- $("#notificationBell")?.addEventListener("click",()=>loadPage("Notifications"));
+ const bellIcon=$("#notificationBell span[aria-hidden]");if(bellIcon)bellIcon.innerHTML=customerIcon("Notifications");$("#notificationBell")?.addEventListener("click",()=>loadPage("Notifications"));
  refreshNotificationBadge();
  if(notificationPollHandle)clearInterval(notificationPollHandle);
  notificationPollHandle=setInterval(refreshNotificationBadge,45000);
@@ -252,13 +252,20 @@ async function navigateFromButton(page,button){
 }
 async function loadHeaderProfilePhoto(){try{const p=await api("/profile");if(state.user){state.user.profile_photo_data=p.profile_photo_data||null;state.user.profile_avatar_key=p.profile_avatar_key||"default"}const h=$("#headerProfile");if(h)h.innerHTML=avatarContent(state.user||{name:p.name});if(state.user)document.querySelectorAll(".profile-avatar-current").forEach(el=>el.innerHTML=avatarContent(state.user))}catch{}}
 function closeMobileMore(){const panel=$("#mobileMorePanel"),backdrop=$("#mobileMoreBackdrop"),button=$("#mobileMore");if(panel)panel.hidden=true;if(backdrop)backdrop.hidden=true;if(button){button.setAttribute("aria-expanded","false");button.classList.remove("menu-open")}if(window.__dutstarOverlay==="more")window.__dutstarOverlay=null}
+function customerIcon(page){
+ const paths={Overview:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',Wallets:'<rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 9h18M16 14h2"/>',Transfer:'<path d="M7 7h13m-4-4 4 4-4 4M17 17H4m4-4-4 4 4 4"/>',Loans:'<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h3"/>','Loan Applications':'<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h5M8 17h3"/>','Bill Payments':'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',Finance:'<path d="M4 19V5m0 14h17m-14-4 4-4 3 2 6-7"/>','Budget Tracker':'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h3m3 0h4M7 16h10"/>',Transactions:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>','Ledger Requests':'<path d="M7 7h13m-4-4 4 4-4 4M17 17H4m4-4-4 4 4 4"/>',Profile:'<circle cx="12" cy="8" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/>',Settings:'<circle cx="12" cy="12" r="3"/><path d="M19 15l2 1-2 4-2-1-2 1-1 2h-4l-1-2-2-1-2 1-2-4 2-1v-2l-2-1 2-4 2 1 2-1 1-2h4l1 2 2 1 2-1 2 4-2 1z"/>',Support:'<path d="M4 13v-2a8 8 0 0 1 16 0v2M4 13h3v6H6a2 2 0 0 1-2-2zM20 13h-3v6h1a2 2 0 0 0 2-2z"/>',Notifications:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',Users:'<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M17 4a4 4 0 0 1 0 7m1 4a5 5 0 0 1 3 5v1"/>',Admin:'<path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/>'};
+ const name=page==="Admin Dashboard"?"Admin":page==="All Transactions"?"Transactions":page==="Admin Settings"?"Settings":page==="Customers"?"Users":page==="International Operations"?"Transfer":page==="Ledger Adjustments"?"Finance":page==="Restrictions"?"Settings":page==="Audit Logs"?"Transactions":page;
+ return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;display:block">'+(paths[name]||paths.Overview)+'</svg>';
+}
 function renderMobileTools(){
  const adminMode=isAdmindashboard(),primary=adminMode?["Admin Dashboard","Users","All Transactions"]:["Overview","Wallets","Transfer","Transactions"],panel=$("#mobileMorePanel"),mobile=$("#mobileTools");
  if(mobile){
   const quick=adminMode?[["Admin Dashboard","⌂","Home"],["Users","♙","Users"],["All Transactions","▤","Activity"]]:[["Overview","⌂","Home"],["Wallets","◈","Wallets"],["Transfer","⇄","Transfer"],["Transactions","≡","Activity"]];
   mobile.innerHTML=quick.map(([page,icon,label])=>'<button type="button" data-mobile-page="'+page+'" aria-current="'+(state.page===page?"page":"false")+'"><span>'+icon+'</span><small>'+label+'</small></button>').join("")+'<button type="button" id="mobileMore" aria-expanded="false"><span>•••</span><small>More</small></button>';
+  mobile.querySelectorAll("[data-mobile-page]").forEach(b=>{const s=b.querySelector("span");if(s)s.innerHTML=customerIcon(b.dataset.mobilePage)});
  }
  if(panel)panel.innerHTML=navItems().filter(([n])=>!primary.includes(n)).map(([n,i])=>'<button type="button" data-more-page="'+n+'" aria-current="'+(state.page===n?"page":"false")+'"><span>'+i+'</span>'+n+'</button>').join("")+(adminMode?'<button type="button" data-more-page="Overview"><span>↗</span>Customer dashboard</button>':'');
+ if(panel)panel.querySelectorAll("[data-more-page]").forEach(b=>{const s=b.querySelector("span");if(s)s.innerHTML=customerIcon(b.dataset.morePage)});
  $("#mobileTools")?.querySelectorAll("[data-mobile-page]").forEach(b=>{const active=state.page===b.dataset.mobilePage;b.classList.toggle("active",active);b.setAttribute("aria-current",active?"page":"false");b.onclick=()=>{closeMobileMore();navigateFromButton(b.dataset.mobilePage,b)}});
  panel?.querySelectorAll("[data-more-page]").forEach(b=>b.onclick=()=>{closeMobileMore();navigateFromButton(b.dataset.morePage,b)});
  $("#mobileMore")?.classList.toggle("active",!primary.includes(state.page));
@@ -268,6 +275,7 @@ function renderMobileTools(){
 function renderNav(){
  const items=navItems();let group="";$("#app .shell").classList.toggle("admin-dashboard",isAdmindashboard());$("#customerdashboardLink")?.classList.toggle("hidden",!isAdmindashboard());const foot=$("#sidebar .side-foot");if(foot)foot.innerHTML=isAdmindashboard()?"ADMIN CONTROL CENTER<br>Role-protected operations":"DUTSTAR BANK<br>Secure customer dashboard";$("#pageTitle").textContent=isAdmindashboard()&&state.page==="Admin Dashboard"?"Admin overview":state.page;
  $("#nav").innerHTML=items.map(([n,i,g])=>{const heading=g&&g!==group?'<div class="nav-group-label">'+g+'</div>':"";group=g||group;const active=state.page===n||((n==="Admin Dashboard"&&state.page==="Admin Overview")||(n==="Users"&&state.page==="Customers"));return heading+'<button type="button" data-page="'+n+'" aria-current="'+(active?"page":"false")+'" class="'+(active?"active":"")+'"><span>'+i+'</span>'+n+'</button>'}).join("");
+ $("#nav").querySelectorAll("button[data-page]").forEach(b=>{const s=b.querySelector("span");if(s){s.classList.add("nav-icon");s.innerHTML=customerIcon(b.dataset.page)}});
  $("#nav").querySelectorAll("button[data-page]").forEach(b=>b.onclick=()=>{const page=b.dataset.page;if(page==="Settings")state.settingsSection="home";closedashboardDrawers();navigateFromButton(page,b)});
  renderMobileTools();
 }
