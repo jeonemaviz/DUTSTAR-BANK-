@@ -2093,3 +2093,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:900px){.admin-quick-actions-premium{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.admin-quick-actions-premium{grid-template-columns:1fr;gap:9px}.admin-quick-actions-premium .admin-quick-action{min-height:70px}.content{padding:16px 14px 30px}.topbar{padding:0 14px}}
 @media(prefers-reduced-motion:reduce){.nav button,.admin-quick-actions-premium .admin-quick-action,.card{transition:none!important}}
+
+
+/* Dashboard quick actions — four-column compact tab grid */
+.dash-actions-card{padding:16px}
+.dash-action-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}
+.dash-action-tile{position:relative;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:8px!important;min-height:58px;padding:10px 8px!important;border:1px solid #dfe7ef!important;border-radius:12px!important;background:linear-gradient(180deg,#fff,#f7f9fc)!important;text-align:center!important;box-shadow:0 3px 10px rgba(18,43,76,.035)}
+.dash-action-tile>span{width:28px!important;height:28px!important;flex:0 0 28px;border-radius:9px!important;font-size:17px!important}
+.dash-action-tile b{font-size:11px!important;line-height:1.2;white-space:nowrap}
+.dash-action-tile small{display:none!important}
+.dash-action-tile:hover{transform:translateY(-2px);border-color:#b8cbdc!important;background:#f1f6fa!important;box-shadow:0 7px 16px rgba(18,43,76,.08)}
+.admin-quick-actions-premium{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:9px!important}
+.admin-quick-actions-premium .admin-quick-action{min-height:64px!important;padding:10px 11px!important;gap:8px!important;border-radius:12px!important}
+.admin-quick-actions-premium .admin-quick-icon{width:30px;height:30px;flex-basis:30px;font-size:16px}
+.admin-quick-actions-premium .admin-quick-action strong{font-size:11px}
+.admin-quick-actions-premium .admin-quick-action small{font-size:8px}
+@media(max-width:760px){
+ .dash-action-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important}
+ .dash-action-tile{min-height:54px;padding:8px 5px!important;gap:5px!important;flex-direction:column!important}
+ .dash-action-tile>span{width:25px!important;height:25px!important;flex-basis:25px;font-size:15px!important}
+ .dash-action-tile b{font-size:10px!important}
+ .admin-quick-actions-premium{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important}
+ .admin-quick-actions-premium .admin-quick-action{min-height:72px!important;padding:8px 5px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;gap:5px!important}
+ .admin-quick-actions-premium .admin-quick-action>span:nth-child(2){justify-items:center;gap:2px}
+ .admin-quick-actions-premium .admin-quick-action strong{font-size:9px!important;line-height:1.2}
+ .admin-quick-actions-premium .admin-quick-action small,.admin-quick-actions-premium .admin-quick-action>b{display:none!important}
+}
+@media(max-width:360px){
+ .dash-action-grid,.admin-quick-actions-premium{gap:4px!important}
+ .dash-action-tile b{font-size:9px!important}
+ .admin-quick-actions-premium .admin-quick-action strong{font-size:8px!important}
+}
