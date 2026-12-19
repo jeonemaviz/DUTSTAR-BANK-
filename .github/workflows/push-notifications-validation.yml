@@ -1,0 +1,25 @@
+name: Push notifications validation
+on:
+  pull_request:
+    branches: [development-preview]
+  push:
+    branches: [push-alerts-preview]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check banking-backend.js
+          node --check lib/user-push.js
+      - name: Check push activation wiring
+        run: |
+          grep -F '$("#togglePushAlerts").onclick=configurePushNotifications;' app.js
+          grep -F '$("#adminPushEnable")?.addEventListener("click",configurePushNotifications);' app.js
+          grep -F 'LISTEN dutstar_user_notification' banking-backend.js
+          grep -F 'user_push_subscriptions' migrations/20261219_user_push_notifications.sql
