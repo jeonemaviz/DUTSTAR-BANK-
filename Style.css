@@ -2361,3 +2361,52 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:1050px){.customer-shell .content{padding-left:22px;padding-right:22px}.customer-shell .grid.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.customer-shell .sidebar{box-shadow:12px 0 36px rgba(10,30,53,.18)}.customer-shell .topbar{height:62px;padding:0 13px}.customer-shell .topbar-left{gap:8px}.customer-shell .topbar h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.customer-shell .user-name,.customer-shell .user-chip>#publicHomeLink,.customer-shell .user-chip>#logout{display:none}.customer-shell .content{padding:16px 13px 90px}.customer-shell .welcome{align-items:flex-start;margin-bottom:14px}.customer-shell .welcome h1{font-size:21px}.customer-shell .card{padding:14px;border-radius:12px}.customer-shell .wallet-grid{grid-template-columns:1fr;gap:10px}.customer-shell .wallet{padding:15px}.customer-shell .section-grid{grid-template-columns:1fr}.customer-shell .table-wrap{margin-left:-2px;margin-right:-2px}.customer-shell .mobile-tools{padding-bottom:env(safe-area-inset-bottom)}.customer-shell .mobile-tools button{min-width:0}.customer-shell .mobile-tools button small{font-size:9px}}
 @media(max-width:390px){.customer-shell .global-return-btn{width:30px;height:30px;min-height:30px}.customer-shell .profile-avatar-btn{width:33px;height:33px}.customer-shell .notification-bell{width:33px;height:33px}.customer-shell .topbar h2{font-size:13px}.customer-shell .content{padding-left:10px;padding-right:10px}}
+
+
+/* Customer transaction history — compact modern banking activity list */
+.customer-shell .history-page{display:grid;gap:15px}
+.customer-shell .history-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:2px}
+.customer-shell .history-eyebrow{display:block;margin-bottom:5px;color:#a17d3e;font-size:9px;font-weight:900;letter-spacing:1.5px}
+.customer-shell .history-heading h1{margin:0 0 5px}
+.customer-shell .history-heading .muted{font-size:11px;line-height:1.55}
+.customer-shell .history-list-card{padding:0;overflow:hidden}
+.customer-shell .history-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 19px;border-bottom:1px solid #edf1f5}
+.customer-shell .history-list-head h2{margin:0 0 4px;font-size:14px;color:#1b3653}
+.customer-shell .history-list-head p{margin:0;color:#8794a4;font-size:10px}
+.customer-shell .history-list-mark{padding:6px 9px;border-radius:7px;background:#f3f6fa;color:#7b8da1;font-size:8px;font-weight:850;letter-spacing:.9px}
+.customer-shell .history-list{display:grid}
+.customer-shell .history-row{width:100%;min-width:0;display:grid;grid-template-columns:40px minmax(0,1fr) auto 12px;align-items:center;gap:12px;padding:13px 18px;border:0;border-bottom:1px solid #edf1f5;border-radius:0;background:#fff;text-align:left;color:#203750;cursor:pointer;transition:background .16s ease}
+.customer-shell .history-row:last-child{border-bottom:0}
+.customer-shell .history-row:hover,.customer-shell .history-row:focus-visible{background:#f8fafc;outline:0}
+.customer-shell .history-row:focus-visible{box-shadow:inset 0 0 0 2px #91a9c2}
+.customer-shell .history-icon{width:39px;height:39px;display:grid;place-items:center;border-radius:12px;background:#eef3f8;color:#315a80;font-size:19px;font-weight:750}
+.customer-shell .history-icon.is-outgoing{background:#f1f3f6;color:#536b83}
+.customer-shell .history-icon.is-incoming{background:#eaf5ef;color:#21805a}
+.customer-shell .history-main{display:grid;gap:4px;min-width:0}
+.customer-shell .history-main>strong{overflow:hidden;color:#213a55;font-size:12px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.customer-shell .history-main>small{overflow:hidden;color:#8190a1;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.customer-shell .history-main>small i{padding:0 3px;color:#b2bdc9;font-style:normal}
+.customer-shell .history-main .history-reference{color:#a0aab6;font-size:9px;letter-spacing:.15px}
+.customer-shell .history-side{display:grid;justify-items:end;gap:6px;min-width:0}
+.customer-shell .history-side>strong{font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
+.customer-shell .history-side .history-debit{color:#30445b}
+.customer-shell .history-side .history-credit{color:#168052}
+.customer-shell .history-side .status{font-size:8px;padding:4px 7px}
+.customer-shell .history-chevron{color:#a5b0bc;font-size:22px;line-height:1}
+.customer-shell .history-empty{display:grid;justify-items:center;gap:7px;padding:42px 16px;text-align:center}
+.customer-shell .history-empty>span{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:#f0f4f8;color:#486887;font-size:24px}
+.customer-shell .history-empty strong{color:#29435f;font-size:13px}
+.customer-shell .history-empty p{margin:0;color:#8291a2;font-size:11px}
+@media(max-width:560px){
+ .customer-shell .history-heading{align-items:flex-start}
+ .customer-shell .history-heading .btn{min-height:34px;padding:8px 10px;font-size:9px;white-space:nowrap}
+ .customer-shell .history-list-head{padding:14px}
+ .customer-shell .history-row{grid-template-columns:35px minmax(0,1fr) auto 8px;gap:9px;padding:12px 11px}
+ .customer-shell .history-icon{width:35px;height:35px;border-radius:10px;font-size:17px}
+ .customer-shell .history-main>strong{font-size:11px}
+ .customer-shell .history-main>small{font-size:9px}
+ .customer-shell .history-main .history-reference{font-size:8px}
+ .customer-shell .history-side>strong{font-size:10px}
+ .customer-shell .history-side .status{font-size:7px;padding:4px 6px}
+ .customer-shell .history-chevron{font-size:19px}
+}
