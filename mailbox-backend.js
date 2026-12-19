@@ -43,7 +43,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
   }
   const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   function buildSupportEmailHtml(message, template={}) {
-    const paragraphs=String(message||"").split(/\r?\n/).map(line=>line?escapeHtml(line):"&nbsp;").join("<br>");
+    const bodyText=String(template.body||"{{message}}").replace(/\{\{message\}\}/g,String(message||""));const paragraphs=bodyText.split(/\r?\n/).map(line=>line?escapeHtml(line):"&nbsp;").join("<br>");
     const accent=/^#[0-9a-f]{6}$/i.test(template.accent||"")?template.accent:"#c8a65a";
     const background=/^#[0-9a-f]{6}$/i.test(template.background||"")?template.background:"#f3f6fa";
     const title=escapeHtml(template.bannerTitle||"DUTSTAR BANK"),subtitle=escapeHtml(template.bannerSubtitle||"OFFICIAL CUSTOMER SUPPORT"),heading=escapeHtml(template.heading||"");
