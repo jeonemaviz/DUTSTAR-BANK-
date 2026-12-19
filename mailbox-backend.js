@@ -1,6 +1,7 @@
 "use strict";
 const express = require("express");
 const crypto = require("crypto");
+const { sendAdminPush } = require("./lib/admin-push");
 
 module.exports = function createMailboxBackend({ pool, current, admin }) {
   const router = express.Router();
@@ -46,7 +47,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
       '<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3e9f0;border-radius:12px;overflow:hidden;">' +
       '<tr><td style="background:#102b4e;padding:24px 30px;border-bottom:4px solid #c8a65a;"><div style="font-size:22px;line-height:28px;font-weight:700;letter-spacing:1.2px;color:#ffffff;">DUTSTAR <span style="color:#e0c477;">BANK</span></div><div style="font-size:11px;letter-spacing:2px;color:#d9e2ee;margin-top:5px;">OFFICIAL CUSTOMER SUPPORT</div></td></tr>' +
       '<tr><td style="padding:30px;font-size:15px;line-height:1.75;color:#26364a;overflow-wrap:anywhere;">' + paragraphs + '</td></tr>' +
-      '<tr><td style="padding:20px 30px;background:#f7f9fc;border-top:1px solid #e7edf4;"><div style="font-size:14px;font-weight:700;color:#102b4e;">DUTSTAR BANK Support</div><div style="font-size:12px;line-height:1.8;color:#65758a;margin-top:6px;">This email was sent by the DUTSTAR BANK support team.<br>Contact: <a href="mailto:' + escapeHtml(ADDRESS) + '" style="display:inline-block;margin:3px 3px 3px 0;padding:5px 9px;background:#eaf1f8;border:1px solid #c7d7e8;border-radius:5px;color:#123f70;text-decoration:underline;font-weight:700;">' + escapeHtml(ADDRESS) + '</a><br><a href="https://dutstar.online/support" style="display:inline-block;margin:5px 3px 5px 0;padding:7px 11px;background:#102b4e;border:1px solid #c8a65a;border-radius:5px;color:#ffffff;text-decoration:underline;font-weight:700;">Visit DUTSTAR in-app Support Centre</a><br><a href="https://dutstar.online" style="display:inline-block;margin:3px 3px 3px 0;padding:5px 9px;background:#eaf1f8;border:1px solid #c7d7e8;border-radius:5px;color:#123f70;text-decoration:underline;font-weight:700;">dutstar.online</a></a></div><div style="font-size:11px;color:#8995a5;margin-top:14px;">Please do not share your password, one-time codes or transaction PIN by email.</div></td></tr>' +
+      '<tr><td style="padding:20px 30px;background:#f7f9fc;border-top:1px solid #e7edf4;"><div style="font-size:14px;font-weight:700;color:#102b4e;">DUTSTAR BANK Support</div><div style="font-size:12px;line-height:1.8;color:#65758a;margin-top:6px;">This email was sent by the DUTSTAR BANK support team.<br>Contact: <a href="mailto:' + escapeHtml(ADDRESS) + '" style="display:inline-block;margin:3px 3px 3px 0;padding:5px 9px;background:#eaf1f8;border:1px solid #c7d7e8;border-radius:5px;color:#123f70;text-decoration:underline;font-weight:700;">' + escapeHtml(ADDRESS) + '</a><br><a href="https://dutstar.online/support" style="display:inline-block;margin:5px 3px 5px 0;padding:7px 11px;background:#102b4e;border:1px solid #c8a65a;border-radius:5px;color:#ffffff;text-decoration:underline;font-weight:700;">Visit DUTSTAR in-app Support Centre</a><br><a href="https://dutstar.online" style="display:inline-block;margin:3px 3px 3px 0;padding:5px 9px;background:#eaf1f8;border:1px solid #c7d7e8;border-radius:5px;color:#123f70;text-decoration:underline;font-weight:700;">dutstar.online</a></div><div style="font-size:11px;color:#8995a5;margin-top:14px;">Please do not share your password, one-time codes or transaction PIN by email.</div></td></tr>' +
       '</table><div style="font-size:10px;color:#98a3b1;padding:14px 8px;">© DUTSTAR BANK. All rights reserved.</div></td></tr></table></body></html>';
   }
   const parseAddress = value => {
@@ -86,9 +87,10 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     const body=clean(mail.text||mail.html?.replace(/<[^>]*>/g," ")||"",100000);
     const threadKey=crypto.createHash("sha256").update(fromEmail+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
     const attachments=Array.isArray(mail.attachments)?mail.attachments.map(a=>({id:clean(a.id,180),filename:clean(a.filename,180),content_type:clean(a.content_type,120),size:Number(a.size||0)})): (eventData.attachments||[]);
-    await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,html_body,preview,status,attachments,received_at)
+    const inserted = await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,html_body,preview,status,attachments,received_at)
       VALUES($1,$2,$3,'inbound','inbox',$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,'received',$12::jsonb,COALESCE($13::timestamptz,now()))
       ON CONFLICT(provider_message_id) DO NOTHING`,[emailId,clean(mail.message_id||mail.messageId,998),threadKey,fromEmail,from.includes("<")?from.slice(0,from.indexOf("<")).trim():null,JSON.stringify(to),JSON.stringify(mail.cc||eventData.cc||[]),subject,body,typeof mail.html==="string"?mail.html.slice(0,150000):null,body.slice(0,240),JSON.stringify(attachments),mail.created_at||eventData.created_at||null]);
+    if(inserted.rowCount) sendAdminPush(pool,{title:"New DUTSTAR support email",body:"A new email has arrived in the support mailbox. Open Admin Mailbox to read it.",page:"Mailbox",tag:"mailbox-"+emailId}).catch(()=>{});
   }
   router.post("/mailbox/webhook",wrap(async(req,res)=>{
     if(!verifyWebhook(req))return fail(res,400,"Invalid webhook signature.");
