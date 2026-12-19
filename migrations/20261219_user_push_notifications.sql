@@ -33,7 +33,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.dutstar_notify_user_notification()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
-AS $
+AS $$
 BEGIN
   PERFORM pg_notify('dutstar_user_notification',
     json_build_object('userId',NEW.user_id,
@@ -42,7 +42,7 @@ BEGIN
       'body',left(COALESCE(NEW.body,''),240))::text);
   RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS dutstar_user_notification_push ON public.user_notifications;
 CREATE TRIGGER dutstar_user_notification_push
 AFTER INSERT ON public.user_notifications
