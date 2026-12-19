@@ -24,10 +24,6 @@ BEGIN
           COALESCE(NULLIF(p_title,''),'Account update'),
           COALESCE(p_body,''), COALESCE(p_data,'{}'::jsonb))
   RETURNING id INTO new_id;
-  PERFORM pg_notify('dutstar_user_notification',
-    json_build_object('userId',p_user_id,'category',COALESCE(NULLIF(p_category,''),'account'),
-      'title',COALESCE(NULLIF(p_title,''),'Account update'),
-      'body',left(COALESCE(p_body,''),240))::text);
   RETURN new_id;
 END;
 $$;
