@@ -563,7 +563,8 @@ async function transactions(){
   const query=String(searchNode.value||"").trim().toLowerCase(),status=statusNode.value,dateRange=dateNode.value,type=typeNode.value,now=new Date();
   const filtered=ordered.filter(t=>{
    const outgoing=isOutgoing(t),haystack=[t.reference,t.type,t.description,t.status,t.amount,t.currency].join(" ").toLowerCase();
-   const created=new Date(t.created_at||0),age=(now-created)/86400000,dateMatch=dateRange==="all"||(dateRange==="today"&&created.toDateString()===now.toDateString())||(dateRange!=="today"&&age>=0&&age<=Number(dateRange));\n   return (flow==="all"||(flow==="out"&&outgoing)||(flow==="in"&&!outgoing))&&(status==="all"||String(t.status||"").toLowerCase()===status)&&(type==="all"||String(t.type||"other").toLowerCase()===type)&&dateMatch&&(!query||haystack.includes(query));
+   const created=new Date(t.created_at||0),age=(now-created)/86400000,dateMatch=dateRange==="all"||(dateRange==="today"&&created.toDateString()===now.toDateString())||(dateRange!=="today"&&age>=0&&age<=Number(dateRange));
+   return (flow==="all"||(flow==="out"&&outgoing)||(flow==="in"&&!outgoing))&&(status==="all"||String(t.status||"").toLowerCase()===status)&&(type==="all"||String(t.type||"other").toLowerCase()===type)&&dateMatch&&(!query||haystack.includes(query));
   });
   rowsNode.innerHTML=filtered.length?renderRows(filtered):'<div class="history-empty"><span>⌕</span><strong>No matching transactions</strong><p>Try changing your search or filters.</p></div>';
   countNode.textContent=filtered.length+" of "+ordered.length+" records";
