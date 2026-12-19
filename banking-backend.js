@@ -25,13 +25,18 @@ module.exports = function createDutstarBackend(deps) {
         try {
           const event = JSON.parse(message.payload);
           if (!event.userId) return;
-          const payload = {
-            title: String(event.title || "DUTSTAR account update").slice(0, 100),
-            body: String(event.body || "You have a new account notification.").slice(0, 180),
-            tag: "dutstar-" + String(event.category || "account").slice(0, 24),
-            data: { url: "/?dutstarPush=Notifications" }
-          };
-          sendUserPush(pool, event.userId, payload);
+          const preferenceKey = ({ transaction:"transactions", wallet:"wallets", security:"security", account:"account", announcement:"announcements" })[String(event.category || "account").toLowerCase()] || "account";
+          (async () => {
+            const preference = await pool.query("SELECT preferences->>$2 AS enabled FROM public.user_notification_preferences WHERE user_id=$1", [event.userId, preferenceKey]);
+            if (preference.rows[0] && preference.rows[0].enabled === "false") return;
+            const payload = {
+              title: String(event.title || "DUTSTAR account update").slice(0, 100),
+              body: String(event.body || "You have a new account notification.").slice(0, 180),
+              tag: "dutstar-" + String(event.category || "account").slice(0, 24),
+              data: { url: "/?dutstarPush=Notifications" }
+            };
+            await sendUserPush(pool, event.userId, payload);
+          })().catch(error => console.warn("DUTSTAR push dispatch error:", error.message));
         } catch (error) { console.warn("DUTSTAR push event ignored:", error.message); }
       });
       client.on("error", error => { pushListenerStarted = false; console.error("DUTSTAR push listener error:", error.message); });
