@@ -147,7 +147,21 @@ async function notificationsPage(){
  const badge=$("#notificationBadge");if(badge){badge.textContent=data.unreadCount>99?"99+":String(data.unreadCount);badge.classList.toggle("hidden",!data.unreadCount)}
 }
 
-function initNotifications(){
+async function configurePushNotifications(){
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){toast("This browser does not support web push notifications.","error");return}
+ try{
+  const status=await api("/push/status"),registration=await navigator.serviceWorker.ready,existing=await registration.pushManager.getSubscription();
+  if(status.enabled&&existing){if(!confirm("Push alerts are enabled on this device. Turn them off?"))return;await api("/push/subscribe",{method:"DELETE",body:JSON.stringify({subscription:existing.toJSON()})});await existing.unsubscribe();toast("Push alerts disabled on this device.");return}
+  if(Notification.permission==="denied"){toast("Notifications are blocked in browser settings. Allow DUTSTAR notifications in Chrome site settings.","error");return}
+  const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+  if(permission!=="granted"){toast("Notification permission was not granted.","error");return}
+  const keyData=await api("/push/vapid-public-key");
+  const decodeKey=value=>{const padded=(value+"=".repeat((4-value.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/");const raw=atob(padded);return Uint8Array.from(raw,ch=>ch.charCodeAt(0))};
+  const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(keyData.publicKey)});
+  await api("/push/subscribe",{method:"POST",body:JSON.stringify({subscription:subscription.toJSON()})});toast("Push alerts enabled for this device.");
+ }catch(error){toast(error.message||"Could not enable push alerts.","error")}
+}
+\nfunction initNotifications(){
  $("#notificationBell")?.addEventListener("click",()=>loadPage("Notifications"));
  refreshNotificationBadge();
  if(notificationPollHandle)clearInterval(notificationPollHandle);
@@ -618,9 +632,9 @@ async function settings(section="home"){
   $("#settingsBack").onclick=back;return;
  }
  if(section==="notifications"){
-  const data=await api("/notifications"),prefs=data.preferences||{};
+  const data=await api("/notifications"),prefs=data.preferences||{};\n  let pushStatus={enabled:false};try{pushStatus=await api("/push/status")}catch{}
   const options=[["transactions","Transaction activity","Transfers sent and money received"],["wallets","Wallet & funding updates","Wallet credits, funding and balance-related activity"],["security","Security alerts","Password, PIN and sensitive security changes"],["account","Account updates","Profile and account status changes"],["announcements","Announcements","Important DUTSTAR service messages"]];
-  setView(`${header("Notifications","Choose which in-app alerts appear in your notification centre.")}<section class="card notification-preferences-card"><div class="notification-preferences-list">${options.map(([key,title,desc])=>'<label class="notification-preference-row"><span><b>'+title+'</b><small>'+desc+'</small></span><input type="checkbox" data-notification-pref="'+key+'" '+(prefs[key]!==false?'checked':'')+'></label>').join("")}</div><p class="field-hint">These preferences control in-app notifications. Critical service and account-security messages may still be delivered where required.</p><div class="success" id="notificationPrefsSaved" aria-live="polite"></div><div class="error" id="notificationPrefsError" role="alert"></div></section>`);
+  setView(`${header("Notifications","Choose which in-app alerts appear in your notification centre.")}<section class="card notification-preferences-card"><div class="settings-title"><span>🔔</span><div><h3>Device push alerts</h3><p>Receive account activity alerts on this device, including when DUTSTAR is in the background.</p></div></div><button class="btn" type="button" id="togglePushAlerts">${pushStatus.enabled?"Manage device alerts":"Enable push alerts"}</button><p class="field-hint">Push alerts are optional and can be turned off from this device. Browser permission is required.</p><div class="notification-preferences-list">${options.map(([key,title,desc])=>'<label class="notification-preference-row"><span><b>'+title+'</b><small>'+desc+'</small></span><input type="checkbox" data-notification-pref="'+key+'" '+(prefs[key]!==false?'checked':'')+'></label>').join("")}</div><p class="field-hint">These preferences control in-app notifications. Critical service and account-security messages may still be delivered where required.</p><div class="success" id="notificationPrefsSaved" aria-live="polite"></div><div class="error" id="notificationPrefsError" role="alert"></div></section>`);
   $("#settingsBack").onclick=back;
   document.querySelectorAll("[data-notification-pref]").forEach(el=>el.onchange=async()=>{const preferences={};document.querySelectorAll("[data-notification-pref]").forEach(x=>preferences[x.dataset.notificationPref]=x.checked);try{await api("/notifications/preferences",{method:"PUT",body:JSON.stringify({preferences})});$("#notificationPrefsSaved").textContent="Notification preferences saved."}catch(e){$("#notificationPrefsError").textContent=e.message;el.checked=!el.checked}});
   return;
