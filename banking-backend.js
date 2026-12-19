@@ -5,11 +5,12 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const rateLimit = require("express-rate-limit");
 const { translateTransferNotification } = require("./email-localization");
-const { sendAdminPush, ensureSchema: ensurePushSchema, vapidConfig } = require("./lib/admin-push");
+const { sendAdminPush, ensureSchema: ensurePushSchema, ensureCustomerSchema, startCustomerNotificationDispatcher, vapidConfig } = require("./lib/admin-push");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
   const pool = deps.pool;
+  startCustomerNotificationDispatcher(pool);
   const current = deps.current;
   const admin = deps.admin;
   const superAdmin = deps.superAdmin;
@@ -711,7 +712,7 @@ router.put("/profile", current, wrap(async (req, res) => {
 
 
   // Administrator Web Push subscriptions (one subscription per browser/device).
-  router.get("/push/vapid-public-key", current, admin, (req,res) => {
+  router.get("/push/vapid-public-key", current, (req,res) => {
     const config=vapidConfig();
     if(!config)return fail(res,503,"Administrator push alerts are not configured on this server yet.");
     res.setHeader("Cache-Control","no-store");
@@ -734,6 +735,27 @@ router.put("/profile", current, wrap(async (req, res) => {
     const endpoint=clean(req.body.endpoint,2048);
     if(endpoint){await ensurePushSchema(pool);await pool.query("DELETE FROM public.admin_push_subscriptions WHERE admin_user_id=$1 AND endpoint=$2",[req.user.id,endpoint]);}
     res.json({ok:true});
+  }));
+
+  router.post("/push/customer-subscribe", current, wrap(async(req,res)=>{
+    const sub=req.body.subscription||req.body;
+    const endpoint=clean(sub.endpoint,2048),p256dh=clean(sub.keys?.p256dh,256),auth=clean(sub.keys?.auth,256);
+    let validEndpoint=false;try{validEndpoint=new URL(endpoint).protocol==="https:"}catch{}
+    if(!validEndpoint||p256dh.length<40||auth.length<16)return fail(res,400,"The browser returned an invalid push subscription.");
+    await ensureCustomerSchema(pool);
+    await pool.query(`INSERT INTO public.customer_push_subscriptions(user_id,endpoint,p256dh,auth,user_agent)
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,user_agent=EXCLUDED.user_agent`,
+      [req.user.id,endpoint,p256dh,auth,clean(req.get("user-agent"),500)]);
+    res.status(201).json({ok:true,message:"Customer push notifications are enabled on this device."});
+  }));
+  router.delete("/push/customer-subscribe", current, wrap(async(req,res)=>{
+    const endpoint=clean(req.body.endpoint,2048);
+    if(endpoint){await ensureCustomerSchema(pool);await pool.query("DELETE FROM public.customer_push_subscriptions WHERE user_id=$1 AND endpoint=$2",[req.user.id,endpoint]);}
+    res.json({ok:true});
+  }));
+  router.post("/push/test", current, admin, wrap(async(req,res)=>{
+    await sendAdminPush(pool,{title:"DUTSTAR BANK test alert",body:"Push notifications are working on this administrator device.",page:"Support",tag:"dutstar-admin-push-test-"+Date.now(),category:"systemAlerts"});
+    res.json({ok:true,message:"A test alert was sent to enrolled administrator devices."});
   }));
 
   // Public guest support: email recipients can start and continue a conversation without a DUTSTAR account.
