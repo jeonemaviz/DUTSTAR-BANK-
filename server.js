@@ -1021,6 +1021,7 @@ publicAsset("/dutstar-hero.svg", "dutstar-hero.svg", "image/svg+xml");
 publicAsset("/pwa-icon.svg", "pwa-icon.svg", "image/svg+xml");
 publicAsset("/manifest.json", "manifest.json", "application/manifest+json");
 publicAsset("/sw.js", "sw.js", "application/javascript");
+app.get("/support", (req,res) => { res.setHeader("Cache-Control","no-store, no-cache, must-revalidate"); res.sendFile(path.join(__dirname,"support.html"), { cacheControl:false, lastModified:false }); });
 app.get("/app-version", (req,res) => { try { const file=fs.readFileSync(path.join(__dirname,"app.js")); const version=crypto.createHash("sha256").update(file).digest("hex").slice(0,16); res.setHeader("Cache-Control","no-store, no-cache, must-revalidate"); res.json({version}); } catch { res.status(503).json({error:"Version unavailable"}); } });
 app.get("/style.css", (req, res) => res.sendFile(path.join(__dirname, "Style.css"), { cacheControl: false, lastModified: false }));
 app.get("/app.js", (req, res) => res.type("application/javascript").sendFile(path.join(__dirname, "app.js"), { cacheControl: false, lastModified: false }));

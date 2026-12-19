@@ -3,6 +3,8 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const rateLimit = require("express-rate-limit");
+const { translateTransferNotification } = require("./email-localization");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -693,6 +695,45 @@ router.put("/profile", current, wrap(async (req, res) => {
     res.json(r.rows);
   }));
 
+
+  // Public guest support: email recipients can start and continue a conversation without a DUTSTAR account.
+  const publicSupportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
+  const supportTokenHash = token => crypto.createHash("sha256").update(String(token)).digest("hex");
+  router.post("/support/public/conversations", publicSupportLimiter, wrap(async (req,res) => {
+    const name=clean(req.body.name,100), email=clean(req.body.email,254).toLowerCase();
+    const subject=clean(req.body.subject,120), message=clean(req.body.message,4000);
+    if(name.length<2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || subject.length<3 || message.length<1)
+      return fail(res,400,"Enter your name, a valid email address, subject and message.");
+    const token=crypto.randomBytes(32).toString("base64url");
+    const conversation=await tx(async db=>{
+      const c=(await db.query("INSERT INTO public.support_conversations(user_id,subject,guest_name,guest_email,guest_access_token_hash) VALUES(NULL,$1,$2,$3,$4) RETURNING id,subject,status,created_at,last_message_at",[subject,name,email,supportTokenHash(token)])).rows[0];
+      await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,sender_label,message) VALUES($1,NULL,$2,$3)",[c.id,"Guest · "+name,message]);
+      return c;
+    });
+    res.status(201).json({ok:true,conversation,accessToken:token,message:"Your support conversation is open. Keep this secure link to return to it."});
+  }));
+  router.get("/support/public/conversations/:id/messages", publicSupportLimiter, wrap(async(req,res)=>{
+    const id=Number(req.params.id),token=String(req.get("x-support-token")||"");
+    if(!Number.isSafeInteger(id)||id<=0||token.length<32)return fail(res,404,"Support conversation not found.");
+    const c=(await pool.query("SELECT id,subject,status,created_at,last_message_at FROM public.support_conversations WHERE id=$1 AND user_id IS NULL AND guest_access_token_hash=$2",[id,supportTokenHash(token)])).rows[0];
+    if(!c)return fail(res,404,"Support conversation not found.");
+    const messages=await pool.query("SELECT m.id,m.message,m.created_at,COALESCE(m.sender_label,u.name,'DUTSTAR Support') AS sender_name,COALESCE(u.role,'guest') AS sender_role FROM public.support_messages m LEFT JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
+    res.json({conversation:c,messages:messages.rows});
+  }));
+  router.post("/support/public/conversations/:id/messages", publicSupportLimiter, wrap(async(req,res)=>{
+    const id=Number(req.params.id),token=String(req.get("x-support-token")||""),message=clean(req.body.message,4000);
+    if(!Number.isSafeInteger(id)||id<=0||token.length<32)return fail(res,404,"Support conversation not found.");
+    if(!message)return fail(res,400,"Enter a message before sending.");
+    const c=(await pool.query("SELECT id FROM public.support_conversations WHERE id=$1 AND user_id IS NULL AND guest_access_token_hash=$2 AND status<>'closed'",[id,supportTokenHash(token)])).rows[0];
+    if(!c)return fail(res,404,"This conversation is unavailable or closed.");
+    const saved=await tx(async db=>{
+      const m=(await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,sender_label,message) VALUES($1,NULL,'Guest',$2) RETURNING id,message,created_at,sender_label AS sender_name",[id,message])).rows[0];
+      await db.query("UPDATE public.support_conversations SET last_message_at=now(),status='pending' WHERE id=$1",[id]);
+      return m;
+    });
+    res.status(201).json(saved);
+  }));
+
   router.get("/support/conversations", current, wrap(async (req,res) => {
     const r=await pool.query("SELECT c.*, (SELECT message FROM public.support_messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message FROM public.support_conversations c WHERE c.user_id=$1 ORDER BY c.last_message_at DESC",[req.user.id]);
     res.json(r.rows);
@@ -714,7 +755,7 @@ router.put("/profile", current, wrap(async (req, res) => {
     const id=Number(req.params.id);
     const c=(await pool.query("SELECT id,user_id FROM public.support_conversations WHERE id=$1",[id])).rows[0];
     if(!c || (c.user_id!==req.user.id && !["super_admin","staff_admin"].includes(req.user.role))) return fail(res,404,"Conversation not found.");
-    const r=await pool.query("SELECT m.*,u.name AS sender_name,u.role AS sender_role FROM public.support_messages m JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
+    const r=await pool.query("SELECT m.*,COALESCE(m.sender_label,u.name,'DUTSTAR Support') AS sender_name,COALESCE(u.role,'guest') AS sender_role FROM public.support_messages m LEFT JOIN public.users u ON u.id=m.sender_id WHERE m.conversation_id=$1 ORDER BY m.id",[id]);
     res.json(r.rows);
   }));
 
@@ -733,7 +774,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
   router.get("/admin/support/conversations", current, admin, wrap(async (req,res) => {
-    const r=await pool.query("SELECT c.*,u.name AS customer_name,u.email,u.account_no FROM public.support_conversations c JOIN public.users u ON u.id=c.user_id ORDER BY c.last_message_at DESC LIMIT 500");
+    const r=await pool.query("SELECT c.*,COALESCE(u.name,c.guest_name,'Guest visitor') AS customer_name,COALESCE(u.email,c.guest_email) AS email,u.account_no FROM public.support_conversations c LEFT JOIN public.users u ON u.id=c.user_id ORDER BY c.last_message_at DESC LIMIT 500");
     res.json(r.rows);
   }));
 
@@ -1150,7 +1191,21 @@ router.put("/profile", current, wrap(async (req, res) => {
       const customMessage=renderTemplate(senderPrefs.transfer_email_message).slice(0,1200);
       if(apiKey&&from){
         try{
-          const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[recipientEmail],subject:customSubject||("DUTSTAR transfer notification · "+ref),html:"<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20364b'><h2>DUTSTAR BANK transfer notification</h2><p>A transfer instruction has been recorded for you by "+escapeHtml(req.user.name||"a DUTSTAR customer")+".</p>"+(customMessage?"<p style='white-space:pre-wrap'>"+escapeHtml(customMessage)+"</p>":"")+"<table cellpadding='8' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><td>Reference</td><td><b>"+escapeHtml(ref)+"</b></td></tr><tr><td>Recipient</td><td>"+escapeHtml(name)+"</td></tr><tr><td>Destination</td><td>"+escapeHtml(country)+"</td></tr><tr><td>Beneficiary bank</td><td>"+escapeHtml(bank)+"</td></tr><tr><td>Amount</td><td>"+escapeHtml(money(recipientAmountCents)+" "+dc)+"</td></tr><tr><td>Status</td><td><b>"+escapeHtml(emailStatusLabel)+"</b></td></tr></table><p style='font-size:11px;color:#667'>This notification confirms a transaction recorded in DUTSTAR; it does not confirm external bank settlement.</p></div>"})});
+          const localized=await translateTransferNotification(country,{
+            reference:ref,sender:req.user.name||"a DUTSTAR customer",
+            subject:customSubject||("DUTSTAR transfer notification · "+ref),
+            heading:"DUTSTAR BANK transfer notification",
+            intro:"A transfer instruction has been recorded for you by "+(req.user.name||"a DUTSTAR customer")+".",
+            referenceLabel:"Reference",recipientLabel:"Recipient",destinationLabel:"Destination",
+            bankLabel:"Beneficiary bank",amountLabel:"Amount",statusLabel:"Status",
+            help:"Need help with this transfer?",cta:"Support & inquiries",
+            noAccount:"No DUTSTAR account or sign-in is required.",
+            disclaimer:"This notification confirms a transaction recorded in DUTSTAR; it does not confirm external bank settlement.",
+            customMessage
+          });
+          const rtl=["ar","fa","he","ur"].includes(localized.language);
+          const emailHtml="<div lang='"+escapeHtml(localized.language)+"' dir='"+(rtl?"rtl":"ltr")+"' style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20364b;text-align:"+(rtl?"right":"left")+"'><h2>"+escapeHtml(localized.heading)+"</h2><p>"+escapeHtml(localized.intro)+"</p>"+(localized.customMessage?"<p style='white-space:pre-wrap'>"+escapeHtml(localized.customMessage)+"</p>":"")+"<table cellpadding='8' cellspacing='0' style='border-collapse:collapse;width:100%'><tr><td>"+escapeHtml(localized.referenceLabel)+"</td><td><b>"+escapeHtml(ref)+"</b></td></tr><tr><td>"+escapeHtml(localized.recipientLabel)+"</td><td>"+escapeHtml(name)+"</td></tr><tr><td>"+escapeHtml(localized.destinationLabel)+"</td><td>"+escapeHtml(country)+"</td></tr><tr><td>"+escapeHtml(localized.bankLabel)+"</td><td>"+escapeHtml(bank)+"</td></tr><tr><td>"+escapeHtml(localized.amountLabel)+"</td><td>"+escapeHtml(money(recipientAmountCents)+" "+dc)+"</td></tr><tr><td>"+escapeHtml(localized.statusLabel)+"</td><td><b>"+escapeHtml(emailStatusLabel)+"</b></td></tr></table><div style='margin:24px 0;padding:18px 20px;border-radius:12px;background:#edf4fc;border:1px solid #cbdcf0;text-align:center'><p style='margin:0 0 10px;color:#173b61;font-size:15px;font-weight:700'>"+escapeHtml(localized.help)+"</p><a href='https://dutstar.online/support?reference="+encodeURIComponent(ref)+"&amp;email="+encodeURIComponent(recipientEmail)+"' style='display:inline-block;background:#12345a;color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:8px'>Support &amp; inquiries</a><p style='margin:10px 0 0;color:#5e7187;font-size:12px'>"+escapeHtml(localized.noAccount)+"</p></div><p style='font-size:11px;color:#667'>"+escapeHtml(localized.disclaimer)+"</p></div>";
+          const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[recipientEmail],subject:localized.subject||customSubject||("DUTSTAR transfer notification · "+ref),html:emailHtml})});
           if(!emailResponse.ok)throw new Error("Email provider returned HTTP "+emailResponse.status);
           notificationStatus="sent";
         }catch(emailError){console.error("International recipient notification failed:",emailError.message);notificationStatus="failed";}
