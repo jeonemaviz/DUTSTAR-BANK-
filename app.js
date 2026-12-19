@@ -644,13 +644,25 @@ async function settings(section="home"){
  if(section==="home"){
   setView(`<div class="welcome"><div><h1>Settings</h1><div class="muted">Manage your profile, account, wallets and preferences.</div></div></div>
   <section class="card settings-list-card"><h3>Personal details</h3>${row("◉","Profile","Personal information, contact details and username","profile")}${row("♙","Account & security","Sign-in password and transaction PIN","account")}</section>
-  <section class="card settings-list-card"><h3>Preferences</h3>${row("▤","Display & appearance","Theme, layout, wallet and dashboard display","appearance")}${row("♿","Accessibility","Text size, contrast, motion and easier navigation","accessibility")}${row("◈","Wallet settings","Currency wallets and transaction limits","wallets")}${row("♧","Notifications","Choose which in-app alerts you receive","notifications")}</section>
+  <section class="card settings-list-card"><h3>Preferences</h3>${row("▤","Display & appearance","Theme, layout, wallet and dashboard display","appearance")}${row("♿","Accessibility","Text size, contrast, motion and easier navigation","accessibility")}${row("◈","Wallet settings","Currency wallets and transaction limits","wallets")}${row("⇄","Transaction settings","Transaction PIN, activity history and wallet limits","transactions")}${row("♧","Notifications","Choose which in-app alerts you receive","notifications")}</section>
   <section class="card settings-list-card"><h3>Privacy & access</h3>${row("♢","Private Vault","Open your protected private dashboard","vault")}</section>
   <p class="settings-saved">Changes are saved automatically where supported.</p>`);
-  document.querySelectorAll("[data-settings-action]").forEach(b=>b.onclick=()=>{const a=b.dataset.settingsAction;if(a==="profile")loadPage("Profile");else if(a==="wallets")loadPage("Wallets");else if(a==="vault")loadPage("Private Vault");else settings(a)});
+  document.querySelectorAll("[data-settings-action]").forEach(b=>b.onclick=()=>{const a=b.dataset.settingsAction;if(a==="profile")loadPage("Profile");else if(a==="wallets")loadPage("Wallets");else if(a==="transactions")settings("transactions");else if(a==="vault")loadPage("Private Vault");else settings(a)});
   return;
  }
  const back=()=>{state.settingsSection="home";settings("home")};
+ if(section==="transactions"){
+  setView(`${header("Transaction settings","Manage your transaction security and quickly access your account activity and wallet limits.")}<div class="settings-grid">
+  <section class="card settings-card"><div class="settings-title"><span>♢</span><div><h3>Transaction PIN</h3><p>Update your four-digit transaction PIN and email verification settings.</p></div></div><button class="btn light" type="button" id="openTransactionPin">Manage transaction PIN →</button></section>
+  <section class="card settings-card"><div class="settings-title"><span>≡</span><div><h3>Transaction history</h3><p>Review transfers, payments and other account activity.</p></div></div><button class="btn light" type="button" id="openTransactionHistory">View transactions →</button></section>
+  <section class="card settings-card"><div class="settings-title"><span>◈</span><div><h3>Wallet limits</h3><p>View and manage daily and monthly limits for your wallets.</p></div></div><button class="btn light" type="button" id="openWalletLimits">Manage wallet limits →</button></section>
+  </div>`);
+  $("#settingsBack").onclick=back;
+  $("#openTransactionPin").onclick=()=>settings("account");
+  $("#openTransactionHistory").onclick=()=>loadPage("Transactions");
+  $("#openWalletLimits").onclick=()=>loadPage("Wallets");
+  return;
+ }
  if(section==="appearance"){
   setView(`${header("Display & appearance","Choose how DUTSTAR looks and feels across your signed-in devices.")}<div class="settings-grid">
   <section class="card settings-card"><h3>Display and text</h3><div class="field"><label for="fontPreference">Font size</label><select id="fontPreference"><option value="small" ${p.font==="small"||p.font==="compact"?"selected":""}>Small</option><option value="medium" ${p.font==="medium"||p.font==="standard"?"selected":""}>Medium</option><option value="large" ${p.font==="large"?"selected":""}>Large</option></select></div><div class="field"><label for="fontFamilyPreference">Font family</label><select id="fontFamilyPreference"><option value="dm-sans" ${p.fontFamily==="dm-sans"?"selected":""}>DM Sans</option><option value="system" ${p.fontFamily==="system"?"selected":""}>System default</option><option value="arial" ${p.fontFamily==="arial"?"selected":""}>Arial</option><option value="georgia" ${p.fontFamily==="georgia"?"selected":""}>Georgia</option></select></div><div class="field"><label for="fontStylePreference">Font style</label><select id="fontStylePreference"><option value="normal" ${(p.fontStyle||"normal")==="normal"?"selected":""}>Normal</option><option value="italic" ${p.fontStyle==="italic"?"selected":""}>Italic</option></select></div><div class="field"><label for="fontWeightPreference">Font weight</label><select id="fontWeightPreference"><option value="normal" ${(p.fontWeight||"normal")==="normal"?"selected":""}>Normal</option><option value="medium" ${p.fontWeight==="medium"?"selected":""}>Medium</option><option value="bold" ${p.fontWeight==="bold"?"selected":""}>Bold</option></select></div></section>
