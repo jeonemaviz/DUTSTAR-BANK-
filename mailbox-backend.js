@@ -1,0 +1,137 @@
+"use strict";
+const express = require("express");
+const crypto = require("crypto");
+const nodemailer = require("nodemailer");
+
+module.exports = function createMailboxBackend({ pool, current, admin }) {
+  const router = express.Router();
+  const ADDRESS = String(process.env.MAILBOX_ADDRESS || "support@dutstar.online").trim().toLowerCase();
+  const clean = (v, n=500) => String(v == null ? "" : v).trim().slice(0,n);
+  const fail = (res, code, message) => res.status(code).json({ error: message });
+  const wrap = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
+  const ensureSchema = pool.query(`CREATE TABLE IF NOT EXISTS public.admin_mailbox_messages (
+    id bigserial PRIMARY KEY, provider_message_id text UNIQUE, rfc_message_id text, thread_key text NOT NULL,
+    direction text NOT NULL CHECK(direction IN ('inbound','outbound')),
+    folder text NOT NULL DEFAULT 'inbox' CHECK(folder IN ('inbox','sent','drafts','archive','trash')),
+    from_email text NOT NULL, from_name text, to_emails jsonb NOT NULL DEFAULT '[]'::jsonb,
+    cc_emails jsonb NOT NULL DEFAULT '[]'::jsonb, subject text NOT NULL DEFAULT '(no subject)',
+    text_body text NOT NULL DEFAULT '', html_body text, preview text NOT NULL DEFAULT '',
+    status text NOT NULL DEFAULT 'received' CHECK(status IN ('received','queued','sent','failed','draft')),
+    is_read boolean NOT NULL DEFAULT false, in_reply_to text, attachments jsonb NOT NULL DEFAULT '[]'::jsonb,
+    sent_at timestamptz, received_at timestamptz, created_by bigint REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  )`).then(()=>pool.query("ALTER TABLE public.admin_mailbox_messages ADD COLUMN IF NOT EXISTS rfc_message_id text"))
+    .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_folder_date_idx ON public.admin_mailbox_messages(folder,created_at DESC)"))
+    .then(()=>pool.query("CREATE INDEX IF NOT EXISTS admin_mailbox_thread_idx ON public.admin_mailbox_messages(thread_key,created_at ASC)"));
+  const transporter = () => {
+    if (!process.env.RESEND_API_KEY) throw new Error("Outbound email is not configured. Add the existing Resend API key to this Railway environment.");
+    return nodemailer.createTransport({host:"smtp.resend.com",port:465,secure:true,auth:{user:"resend",pass:process.env.RESEND_API_KEY},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000});
+  };
+  const parseAddress = value => {
+    const match=String(value||"").match(/<([^>]+)>/);
+    return (match?match[1]:String(value||"")).trim().toLowerCase();
+  };
+  const verifyWebhook = (req) => {
+    const secret=process.env.RESEND_WEBHOOK_SECRET;
+    if(!secret || !req.rawBody) return false;
+    const id=req.get("svix-id"), timestamp=req.get("svix-timestamp"), signatures=req.get("svix-signature");
+    if(!id||!timestamp||!signatures||!/^\d+$/.test(timestamp))return false;
+    if(Math.abs(Date.now()/1000-Number(timestamp))>300)return false;
+    let key;
+    try{key=Buffer.from(secret.replace(/^whsec_/,""),"base64")}catch{return false}
+    const signed=Buffer.concat([Buffer.from(id+"."+timestamp+"."),req.rawBody]);
+    const expected=crypto.createHmac("sha256",key).update(signed).digest("base64");
+    return signatures.split(" ").some(part=>{
+      const [version,value]=part.split(",");
+      if(version!=="v1"||!value)return false;
+      const a=Buffer.from(value),b=Buffer.from(expected);
+      return a.length===b.length&&crypto.timingSafeEqual(a,b);
+    });
+  };
+  async function receive(eventData) {
+    const emailId=clean(eventData.email_id,180);
+    if(!emailId)return;
+    const exists=await pool.query("SELECT id FROM public.admin_mailbox_messages WHERE provider_message_id=$1",[emailId]);
+    if(exists.rowCount)return;
+    const response=await fetch("https://api.resend.com/emails/receiving/"+encodeURIComponent(emailId),{headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw new Error("Resend receiving API returned "+response.status);
+    const payload=await response.json(), mail=payload.data||payload;
+    const to=Array.isArray(mail.to)?mail.to:(Array.isArray(eventData.to)?eventData.to:[]);
+    if(!to.some(x=>parseAddress(x)===ADDRESS))return;
+    const from=clean(mail.from||eventData.from,320);
+    const fromEmail=parseAddress(from);
+    const subject=clean(mail.subject||eventData.subject,500)||"(no subject)";
+    const body=clean(mail.text||mail.html?.replace(/<[^>]*>/g," ")||"",100000);
+    const threadKey=crypto.createHash("sha256").update(fromEmail+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
+    const attachments=Array.isArray(mail.attachments)?mail.attachments.map(a=>({id:clean(a.id,180),filename:clean(a.filename,180),content_type:clean(a.content_type,120),size:Number(a.size||0)})): (eventData.attachments||[]);
+    await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,html_body,preview,status,attachments,received_at)
+      VALUES($1,$2,$3,'inbound','inbox',$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,'received',$12::jsonb,COALESCE($13::timestamptz,now()))
+      ON CONFLICT(provider_message_id) DO NOTHING`,[emailId,clean(mail.message_id||mail.messageId,998),threadKey,fromEmail,from.includes("<")?from.slice(0,from.indexOf("<")).trim():null,JSON.stringify(to),JSON.stringify(mail.cc||eventData.cc||[]),subject,body,typeof mail.html==="string"?mail.html.slice(0,150000):null,body.slice(0,240),JSON.stringify(attachments),mail.created_at||eventData.created_at||null]);
+  }
+  router.post("/mailbox/webhook",wrap(async(req,res)=>{
+    if(!verifyWebhook(req))return fail(res,400,"Invalid webhook signature.");
+    const event=req.body||{};
+    if(event.type!=="email.received")return res.json({ok:true,ignored:true});
+    try{await ensureSchema;await receive(event.data||{});return res.json({ok:true})}
+    catch(error){console.error("Mailbox inbound processing failed:",error.message);return fail(res,500,"Inbound email could not be processed; provider may retry.")}
+  }));
+  router.use("/mailbox",current,admin);
+  router.get("/mailbox",wrap(async(req,res)=>{
+    await ensureSchema;
+    const folder=["inbox","sent","drafts","archive","trash"].includes(req.query.folder)?req.query.folder:"inbox";
+    const search=clean(req.query.q,120);
+    const result=await pool.query(`SELECT id,direction,folder,from_email,from_name,to_emails,subject,preview,status,is_read,attachments,created_at,sent_at,received_at,thread_key
+      FROM public.admin_mailbox_messages WHERE folder=$1 AND ($2='' OR subject ILIKE '%'||$2||'%' OR from_email ILIKE '%'||$2||'%' OR preview ILIKE '%'||$2||'%')
+      ORDER BY created_at DESC LIMIT 100`,[folder,search]);
+    const counts=await pool.query("SELECT folder,count(*)::int AS count,count(*) FILTER(WHERE folder='inbox' AND is_read=false)::int AS unread FROM public.admin_mailbox_messages WHERE folder IN ('inbox','sent','drafts','archive','trash') GROUP BY folder");
+    res.json({messages:result.rows,counts:counts.rows,address:ADDRESS});
+  }));
+  router.get("/mailbox/:id",wrap(async(req,res)=>{
+    await ensureSchema;
+    const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid email.");
+    const row=(await pool.query("SELECT * FROM public.admin_mailbox_messages WHERE id=$1",[id])).rows[0];
+    if(!row)return fail(res,404,"Email not found.");
+    if(row.folder==="inbox"&&!row.is_read)await pool.query("UPDATE public.admin_mailbox_messages SET is_read=true,updated_at=now() WHERE id=$1",[id]);
+    res.json(row);
+  }));
+  router.post("/mailbox/send",wrap(async(req,res)=>{
+    await ensureSchema;
+    const to=Array.isArray(req.body.to)?req.body.to.map(x=>clean(x,254).toLowerCase()).filter(Boolean):[clean(req.body.to,254).toLowerCase()].filter(Boolean);
+    const cc=Array.isArray(req.body.cc)?req.body.cc.map(x=>clean(x,254).toLowerCase()).filter(Boolean):[];
+    const subject=clean(req.body.subject,500),text=clean(req.body.text,100000),replyToId=Number(req.body.replyToId||0);
+    if(!to.length||to.length>20||to.some(x=>!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))||cc.some(x=>!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))return fail(res,400,"Enter valid recipient email addresses.");
+    if(!subject||!text)return fail(res,400,"Subject and message are required.");
+    if(cc.length>20)return fail(res,400,"Too many CC recipients.");
+    let parent=null;if(replyToId){parent=(await pool.query("SELECT * FROM public.admin_mailbox_messages WHERE id=$1",[replyToId])).rows[0];if(!parent)return fail(res,404,"Reply email not found.")}
+    const threadKey=parent?parent.thread_key:crypto.createHash("sha256").update(to.slice().sort().join(",")+"|"+subject.toLowerCase().replace(/^(re|fw|fwd):\s*/i,"")).digest("hex");
+    const mailer=transporter();
+    const sent=await mailer.sendMail({from:"DUTSTAR BANK Support <"+ADDRESS+">",to,cc,subject:subject.slice(0,500),text,replyTo:ADDRESS,headers:parent&&(parent.rfc_message_id||parent.provider_message_id)?{"In-Reply-To":parent.rfc_message_id||parent.provider_message_id,"References":parent.rfc_message_id||parent.provider_message_id}:undefined});
+    const row=(await pool.query(`INSERT INTO public.admin_mailbox_messages(provider_message_id,rfc_message_id,thread_key,direction,folder,from_email,to_emails,cc_emails,subject,text_body,preview,status,is_read,sent_at,created_by)
+      VALUES($1,$1,$2,'outbound','sent',$3,$4::jsonb,$5::jsonb,$6,$7,$8,'sent',true,now(),$9) RETURNING id,subject,to_emails,status,sent_at`,[clean(sent.messageId,240),threadKey,ADDRESS,JSON.stringify(to),JSON.stringify(cc),subject,text,text.slice(0,240),req.user.id])).rows[0];
+    await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAIL_SENT',$2)",[req.user.id,"Sent mailbox email to "+to.join(", ")+" · "+subject.slice(0,120)]);
+    res.status(201).json({ok:true,message:row,messageId:sent.messageId});
+  }));
+  router.post("/mailbox/drafts",wrap(async(req,res)=>{
+    await ensureSchema;
+    const to=Array.isArray(req.body.to)?req.body.to:[clean(req.body.to,254)].filter(Boolean);
+    const subject=clean(req.body.subject,500),text=clean(req.body.text,100000);
+    const id=Number(req.body.id||0);
+    if(id){const saved=await pool.query("UPDATE public.admin_mailbox_messages SET to_emails=$1::jsonb,subject=$2,text_body=$3,preview=$4,updated_at=now() WHERE id=$5 AND folder='drafts' RETURNING id",[JSON.stringify(to),subject,text,text.slice(0,240),id]);if(!saved.rowCount)return fail(res,404,"Draft not found.");return res.json({ok:true,id})}
+    const key=crypto.randomUUID();
+    const row=(await pool.query("INSERT INTO public.admin_mailbox_messages(thread_key,direction,folder,from_email,to_emails,subject,text_body,preview,status,created_by) VALUES($1,'outbound','drafts',$2,$3::jsonb,$4,$5,$6,'draft',$7) RETURNING id",[key,ADDRESS,JSON.stringify(to),subject||"(no subject)",text,text.slice(0,240),req.user.id])).rows[0];
+    res.status(201).json({ok:true,id:row.id});
+  }));
+  router.patch("/mailbox/:id",wrap(async(req,res)=>{
+    await ensureSchema;const id=Number(req.params.id),folder=clean(req.body.folder,20);
+    if(!Number.isSafeInteger(id)||id<=0||!["inbox","sent","drafts","archive","trash"].includes(folder))return fail(res,400,"Invalid mailbox update.");
+    const row=await pool.query("UPDATE public.admin_mailbox_messages SET folder=$1,updated_at=now() WHERE id=$2 RETURNING id,folder",[folder,id]);
+    if(!row.rowCount)return fail(res,404,"Email not found.");res.json({ok:true,...row.rows[0]});
+  }));
+  router.delete("/mailbox/:id",wrap(async(req,res)=>{
+    await ensureSchema;const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid email.");
+    const row=await pool.query("UPDATE public.admin_mailbox_messages SET folder='trash',updated_at=now() WHERE id=$1 RETURNING id",[id]);
+    if(!row.rowCount)return fail(res,404,"Email not found.");res.json({ok:true});
+  }));
+  return router;
+};

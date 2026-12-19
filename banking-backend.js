@@ -1181,7 +1181,7 @@ router.put("/profile", current, wrap(async (req, res) => {
     });
     let notificationStatus=recipientEmail?"not_configured":"not_requested";
     if(recipientEmail){
-      const apiKey=process.env.RESEND_API_KEY,from=process.env.RESEND_FROM_EMAIL;
+      const apiKey=process.env.RESEND_API_KEY,from=process.env.TRANSFER_FROM_EMAIL||process.env.RESEND_FROM_EMAIL;
       const senderPrefs=(await pool.query("SELECT transfer_email_status,transfer_email_subject,transfer_email_message FROM public.vault_preferences WHERE user_id=$1",[req.user.id])).rows[0]||{};
       const senderTransferStatus=senderPrefs.transfer_email_status||"completed";
       const emailStatusLabel=({completed:"Completed",pending:"Pending",failed:"Failed",rejected:"Rejected"})[senderTransferStatus]||"Completed";

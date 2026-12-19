@@ -460,6 +460,7 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
 
 // DUTSTAR-owned backend modules: independent implementation, no imported GLOBUS server code.
 app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies, supabaseAdmin }));
+app.use("/api", require("./mailbox-backend")({ pool, current, admin }));
 async function getWallet(uid, currency, runner) {
   const result = await (runner || pool).query("SELECT * FROM public.wallets WHERE user_id=$1 AND currency=$2", [uid, currency]);
   return result.rows[0];
