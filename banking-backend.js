@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const rateLimit = require("express-rate-limit");
 const { translateTransferNotification } = require("./email-localization");
+const { sendAdminPush, ensureSchema: ensurePushSchema, vapidConfig } = require("./lib/admin-push");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -696,6 +697,32 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
 
+  // Administrator Web Push subscriptions (one subscription per browser/device).
+  router.get("/push/vapid-public-key", current, admin, (req,res) => {
+    const config=vapidConfig();
+    if(!config)return fail(res,503,"Administrator push alerts are not configured on this server yet.");
+    res.setHeader("Cache-Control","no-store");
+    res.json({publicKey:config.publicKey});
+  });
+  router.post("/push/subscribe", current, admin, wrap(async(req,res)=>{
+    const sub=req.body.subscription||req.body;
+    const endpoint=clean(sub.endpoint,2048), p256dh=clean(sub.keys?.p256dh,256), auth=clean(sub.keys?.auth,256);
+    let validEndpoint=false;
+    try{validEndpoint=new URL(endpoint).protocol==="https:"}catch{}
+    if(!validEndpoint||p256dh.length<40||auth.length<16)return fail(res,400,"The browser returned an invalid push subscription.");
+    await ensurePushSchema(pool);
+    await pool.query(`INSERT INTO public.admin_push_subscriptions(admin_user_id,endpoint,p256dh,auth,user_agent)
+      VALUES($1,$2,$3,$4,$5)
+      ON CONFLICT(endpoint) DO UPDATE SET admin_user_id=EXCLUDED.admin_user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,user_agent=EXCLUDED.user_agent`,
+      [req.user.id,endpoint,p256dh,auth,clean(req.get("user-agent"),500)]);
+    res.status(201).json({ok:true,message:"Push alerts are enabled on this device."});
+  }));
+  router.delete("/push/subscribe", current, admin, wrap(async(req,res)=>{
+    const endpoint=clean(req.body.endpoint,2048);
+    if(endpoint){await ensurePushSchema(pool);await pool.query("DELETE FROM public.admin_push_subscriptions WHERE admin_user_id=$1 AND endpoint=$2",[req.user.id,endpoint]);}
+    res.json({ok:true});
+  }));
+
   // Public guest support: email recipients can start and continue a conversation without a DUTSTAR account.
   const publicSupportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
   const supportTokenHash = token => crypto.createHash("sha256").update(String(token)).digest("hex");
@@ -710,6 +737,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await db.query("INSERT INTO public.support_messages(conversation_id,sender_id,sender_label,message) VALUES($1,NULL,$2,$3)",[c.id,"Guest · "+name,message]);
       return c;
     });
+    sendAdminPush(pool,{title:"New customer support request",body:"A visitor submitted a new support request. Open Admin Support to respond.",page:"Support",tag:"support-"+conversation.id}).catch(()=>{});
     res.status(201).json({ok:true,conversation,accessToken:token,message:"Your support conversation is open. Keep this secure link to return to it."});
   }));
   router.get("/support/public/conversations/:id/messages", publicSupportLimiter, wrap(async(req,res)=>{
@@ -731,6 +759,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await db.query("UPDATE public.support_conversations SET last_message_at=now(),status='pending' WHERE id=$1",[id]);
       return m;
     });
+    sendAdminPush(pool,{title:"New guest support message",body:"A visitor replied to a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+id}).catch(()=>{});
     res.status(201).json(saved);
   }));
 
@@ -748,6 +777,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await audit(db,req.user.id,"SUPPORT_CONVERSATION_CREATED","Conversation "+c.id+" created.");
       return {conversation:c,message:m};
     });
+    sendAdminPush(pool,{title:"New customer support request",body:"A signed-in customer opened a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+result.conversation.id}).catch(()=>{});
     res.status(201).json(result);
   }));
 
@@ -770,6 +800,7 @@ router.put("/profile", current, wrap(async (req, res) => {
       await audit(db,req.user.id,"SUPPORT_MESSAGE_SENT","Message added to conversation "+id);
       return m;
     });
+    if(req.user.role==="customer") sendAdminPush(pool,{title:"New customer support message",body:"A customer replied to a support conversation. Open Admin Support to respond.",page:"Support",tag:"support-"+id}).catch(()=>{});
     res.status(201).json(result);
   }));
 
