@@ -545,34 +545,47 @@ async function transactions(){
  const isOutgoing=t=>/transfer|payment|bill|withdraw|fee|debit/i.test(String(t.type||"")+" "+String(t.description||""));
  const iconFor=t=>/transfer/i.test(String(t.type||""))?"⇄":/bill|payment/i.test(String(t.type||"")+" "+String(t.description||""))?"▤":/deposit|credit|fund/i.test(String(t.type||""))?"↙":"↗";
  const timestamp=t=>{const value=Date.parse(t.created_at||"");return Number.isFinite(value)?value:0};
+ const isCompleted=t=>["completed","recorded","success","successful"].includes(String(t.status||"").toLowerCase());
+ const isPending=t=>["pending","processing","under_review","review"].includes(String(t.status||"").toLowerCase());
  rows.sort((a,b)=>timestamp(b)-timestamp(a));
+ const incomingCount=rows.filter(t=>!isOutgoing(t)).length,outgoingCount=rows.length-incomingCount,completedCount=rows.filter(isCompleted).length;
+ const dateLabel=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?String(value||"—"):d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})};
  const renderRows=list=>list.map(t=>{
   const outgoing=isOutgoing(t),title=transactionTypeLabel(t.type),description=transactionDescriptionLabel(t.description)||title;
-  return "<button type='button' class='history-row transaction-click-row' data-open-transaction='"+esc(t.id)+"' aria-label='View transaction "+esc(t.reference)+"'><span class='history-icon "+(outgoing?"is-outgoing":"is-incoming")+"' aria-hidden='true'>"+iconFor(t)+"</span><span class='history-main'><strong>"+esc(description)+"</strong><small>"+esc(title)+" <i>·</i> "+esc(t.created_at)+"</small><small class='history-reference'>"+esc(t.reference)+"</small></span><span class='history-side'><strong class='"+(outgoing?"history-debit":"history-credit")+"'>"+(outgoing?"−":"+")+fmt(t.amount,t.currency)+"</strong><span class='status "+esc(t.status)+"'>"+esc(transactionStatusLabel(t.status))+"</span></span><span class='history-chevron' aria-hidden='true'>›</span></button>";
+  return "<button type='button' class='tx-history-row transaction-click-row' data-open-transaction='"+esc(t.id)+"' aria-label='View transaction "+esc(t.reference)+"'><span class='tx-history-icon "+(outgoing?"is-outgoing":"is-incoming")+"' aria-hidden='true'>"+iconFor(t)+"</span><span class='tx-history-copy'><strong>"+esc(description)+"</strong><small>"+esc(title)+" <i>·</i> "+esc(dateLabel(t.created_at))+"</small><small class='tx-history-reference'>"+esc(t.reference)+"</small></span><span class='tx-history-value'><strong class='"+(outgoing?"is-debit":"is-credit")+"'>"+(outgoing?"−":"+")+fmt(t.amount,t.currency)+"</strong><span class='status "+esc(t.status)+"'>"+esc(transactionStatusLabel(t.status))+"</span></span><span class='tx-history-arrow' aria-hidden='true'>›</span></button>";
  }).join("");
- setView('<section class="history-page"><header class="history-heading"><div class="history-title-block"><span class="history-eyebrow">ACCOUNT ACTIVITY</span><h1>Transaction history</h1><p class="muted">Review your transfers, payments and wallet activity.</p></div><button class="btn light history-export" id="exportTransactions" type="button">↓ Export CSV</button></header><section class="history-controls" aria-label="Search and filter transaction history"><label class="history-search"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" placeholder="Search description, reference or status" autocomplete="off" aria-label="Search transactions"></label><div class="history-filter-group" role="group" aria-label="Filter transaction direction"><button type="button" class="history-filter is-active" data-history-filter="all" aria-pressed="true">All activity</button><button type="button" class="history-filter" data-history-filter="in" aria-pressed="false">Money in</button><button type="button" class="history-filter" data-history-filter="out" aria-pressed="false">Money out</button></div></section><section class="card history-list-card"><div class="history-list-head"><div><h2>Activity records</h2><p id="historyCount" aria-live="polite">'+rows.length+' of '+rows.length+' transactions</p></div><span class="history-list-mark">NEWEST FIRST</span></div><div class="history-list" id="historyList">'+(rows.length?renderRows(rows):'<div class="history-empty"><span>◷</span><strong>No transactions yet</strong><p>Your account activity will appear here when available.</p></div>')+'</div></section><div id="transactionDetail"></div></section>');
- let direction="all",query="";
- const list=$("#historyList"),count=$("#historyCount"),search=$("#historySearch");
+ setView('<section class="tx-history-page"><header class="tx-history-header"><div><span class="tx-history-kicker">YOUR ACCOUNT · ACTIVITY</span><h1>Transaction history</h1><p>Every account movement, clearly organised.</p></div><button class="btn tx-history-export" id="exportTransactions" type="button"><span aria-hidden="true">↓</span> Export statement</button></header><section class="tx-history-summary" aria-label="Transaction summary"><article class="tx-summary-card"><span class="tx-summary-icon">▤</span><div><small>ALL RECORDS</small><strong>'+rows.length+'</strong><span>Transactions</span></div></article><article class="tx-summary-card"><span class="tx-summary-icon tx-summary-in">↙</span><div><small>MONEY IN</small><strong>'+incomingCount+'</strong><span>Incoming records</span></div></article><article class="tx-summary-card"><span class="tx-summary-icon tx-summary-out">↗</span><div><small>MONEY OUT</small><strong>'+outgoingCount+'</strong><span>Outgoing records</span></div></article><article class="tx-summary-card"><span class="tx-summary-icon tx-summary-done">✓</span><div><small>COMPLETED</small><strong>'+completedCount+'</strong><span>Successful records</span></div></article></section><section class="tx-history-toolbar"><label class="tx-history-search"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" placeholder="Search name, reference, amount…" autocomplete="off" aria-label="Search transactions"></label><label class="tx-history-period"><span>Period</span><select id="historyPeriod" aria-label="Filter by date"><option value="all">All time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label></section><section class="tx-history-panel"><div class="tx-history-panel-head"><div><span class="tx-history-kicker">ACCOUNT STATEMENT</span><h2>Recent activity</h2><p id="historyCount" aria-live="polite">'+rows.length+' transactions</p></div><span class="tx-history-sort">↓ NEWEST FIRST</span></div><div class="tx-history-filters" role="group" aria-label="Filter transactions"><button type="button" class="tx-history-filter is-active" data-history-filter="all" aria-pressed="true">All activity</button><button type="button" class="tx-history-filter" data-history-filter="in" aria-pressed="false">Money in</button><button type="button" class="tx-history-filter" data-history-filter="out" aria-pressed="false">Money out</button><button type="button" class="tx-history-filter" data-history-filter="pending" aria-pressed="false">Pending</button></div><div class="tx-history-list" id="historyList">'+(rows.length?renderRows(rows):'<div class="tx-history-empty"><span>◷</span><strong>No transactions yet</strong><p>Your account activity will appear here when available.</p></div>')+'</div></section><div id="transactionDetail"></div></section>');
+ let direction="all",query="",period="all";
+ const list=$("#historyList"),count=$("#historyCount"),search=$("#historySearch"),periodSelect=$("#historyPeriod");
  const applyHistoryFilter=()=>{
+  const cutoff=period==="all"?0:Date.now()-Number(period)*86400000;
   const filtered=rows.filter(t=>{
-   const outgoing=isOutgoing(t);
+   const outgoing=isOutgoing(t),status=String(t.status||"").toLowerCase();
    if(direction==="in"&&outgoing)return false;
    if(direction==="out"&&!outgoing)return false;
-   if(query){const haystack=[t.reference,t.type,t.description,t.status,t.amount,t.currency,t.created_at].join(" ").toLowerCase();if(!haystack.includes(query))return false}
+   if(direction==="pending"&&!isPending(t))return false;
+   if(cutoff&&(!timestamp(t)||timestamp(t)<cutoff))return false;
+   if(query){const haystack=[t.reference,t.type,t.description,t.status,t.amount,t.currency,t.created_at,t.from_name,t.to_name].join(" ").toLowerCase();if(!haystack.includes(query))return false}
    return true;
   });
-  list.innerHTML=filtered.length?renderRows(filtered):'<div class="history-empty"><span>⌕</span><strong>No matching transactions</strong><p>Try a different search or activity filter.</p></div>';
+  list.innerHTML=filtered.length?renderRows(filtered):'<div class="tx-history-empty"><span>⌕</span><strong>No matching transactions</strong><p>Try another search term or change your filters.</p></div>';
   count.textContent=filtered.length+" of "+rows.length+" transactions";
   list.querySelectorAll("[data-open-transaction]").forEach(row=>row.addEventListener("click",()=>openCustomerTransaction(row.dataset.openTransaction)));
  };
  search.addEventListener("input",()=>{query=search.value.trim().toLowerCase();applyHistoryFilter()});
+ periodSelect.addEventListener("change",()=>{period=periodSelect.value;applyHistoryFilter()});
  document.querySelectorAll("[data-history-filter]").forEach(button=>button.addEventListener("click",()=>{
   direction=button.dataset.historyFilter;
   document.querySelectorAll("[data-history-filter]").forEach(item=>{const active=item===button;item.classList.toggle("is-active",active);item.setAttribute("aria-pressed",String(active))});
   applyHistoryFilter();
  }));
  applyHistoryFilter();
- $("#exportTransactions").onclick=()=>{const cols=["reference","type","amount","currency","status","created_at"];const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const csv=[cols.join(","),...rows.map(t=>cols.map(k=>q(t[k])).join(","))].join("\r\n");const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="dutstar-transactions.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)};
+ $("#exportTransactions").onclick=()=>{
+  const cols=["reference","type","amount","currency","status","created_at","description"],q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const csv=[cols.join(","),...rows.map(t=>cols.map(k=>q(t[k])).join(","))].join("\r\n");
+  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="dutstar-account-statement.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ };
 }
 async function openCustomerTransaction(id){state.transactionId=id;return loadPage("Transaction Details");}
 async function transactionDetails(){
