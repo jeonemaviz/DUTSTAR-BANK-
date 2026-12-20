@@ -94,6 +94,13 @@ async function main() {
     ]);
     const sourceEmails = sourceAuth.rows.map(row => row.email);
     const targetEmails = targetAuth.rows.map(row => row.email);
+    console.log(JSON.stringify({
+      event: "auth_identity_preflight",
+      sourceHost: new URL(SOURCE_DATABASE_URL).hostname,
+      targetHost: new URL(TARGET_DATABASE_URL).hostname,
+      sourceIdentityCount: sourceEmails.length,
+      targetIdentityCount: targetEmails.length
+    }));
     assert(sourceEmails.length === targetEmails.length, "Supabase and Neon Auth identity counts differ.");
     assert(sourceEmails.every((email, index) => email === targetEmails[index]), "Supabase and Neon Auth identity emails do not match exactly.");
 
