@@ -949,7 +949,7 @@ async function profile(){
  const p=await api("/profile")||{};
  state.user.profile_photo_data=p.profile_photo_data||null;state.user.profile_avatar_key=p.profile_avatar_key||"default";
  const fields=[p.name,p.email,p.username,p.phone,p.date_of_birth,p.address_line,p.city,p.state,p.country,p.postal_code,p.occupation,p.nationality,p.employment_status,p.tax_residence_country,p.account_purpose,p.next_of_kin_name,p.next_of_kin_phone].filter(v=>String(v||"").trim()).length;
- const total=18,completion=Math.round(fields/total*100);
+ const total=17,completion=Math.round(fields/total*100);
  const gallery=profileAvatarOptions.map(x=>'<button type="button" class="profile-avatar-option '+(x[0]===state.user.profile_avatar_key&&!p.profile_photo_data?"selected":"")+'" data-avatar-key="'+x[0]+'" aria-pressed="'+String(x[0]===state.user.profile_avatar_key&&!p.profile_photo_data)+'"><span>'+x[1]+'</span><small>'+x[2]+'</small></button>').join("");
  const preview=p.profile_photo_data?'<img src="'+esc(p.profile_photo_data)+'" alt="Current profile photo">':'<span class="avatar-glyph">'+esc(avatarGlyph(state.user.profile_avatar_key))+'</span>';
  const val=(key)=>esc(p[key]||"");
