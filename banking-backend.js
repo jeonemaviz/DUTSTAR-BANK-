@@ -3,6 +3,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const { ensureSchema: ensureAdminPushSchema, ensureCustomerSchema, sendAdminPush, sendCustomerPush, startCustomerNotificationDispatcher, vapidConfig } = require("./lib/admin-push");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -43,6 +44,7 @@ module.exports = function createDutstarBackend(deps) {
   const txRow = "SELECT t.*,fu.name AS from_name,fu.email AS from_email,fu.account_no AS from_account_no,tu.name AS to_name,tu.email AS to_email,tu.account_no AS to_account_no FROM public.transactions t LEFT JOIN public.users fu ON fu.id=t.from_user_id LEFT JOIN public.users tu ON tu.id=t.to_user_id";
   const formatTx = row => Object.assign({}, row, { amount: money(row.amount_cents) });
   const escapeHtml = value => String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  startCustomerNotificationDispatcher(pool);
 
   const ensureWalletAccountNumbers = async () => {
     await pool.query("ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS account_no text");
@@ -102,6 +104,46 @@ module.exports = function createDutstarBackend(deps) {
     if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid notification.");
     await pool.query("UPDATE public.user_notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND user_id=$2",[id,req.user.id]);
     res.json({ok:true});
+  }));
+
+
+  // Device-bound Web Push subscriptions. Subscription ownership is enforced server-side.
+  router.get("/push/vapid-public-key", current, wrap(async (req,res) => {
+    const config=vapidConfig();
+    if(!config)return fail(res,503,"Push notifications are not configured on this environment.");
+    res.setHeader("Cache-Control","no-store");
+    res.json({publicKey:config.publicKey});
+  }));
+  const readPushSubscription=req=>{
+    const value=req.body&&req.body.subscription||{},endpoint=clean(value.endpoint,2048),keys=value.keys||{};
+    if(!endpoint||!/^https:\/\//i.test(endpoint)||!keys.p256dh||!keys.auth||String(keys.p256dh).length>256||String(keys.auth).length>128)throw new Error("INVALID_PUSH_SUBSCRIPTION");
+    return {endpoint,p256dh:String(keys.p256dh),auth:String(keys.auth),userAgent:clean(req.get("user-agent"),500)};
+  };
+  router.post("/push/customer-subscribe",current,wrap(async(req,res)=>{
+    if(req.user.role!=="customer")return fail(res,403,"Customer push subscriptions are only available to customer accounts.");
+    const sub=readPushSubscription(req);await ensureCustomerSchema(pool);
+    await pool.query("INSERT INTO public.customer_push_subscriptions(user_id,endpoint,p256dh,auth,user_agent) VALUES($1,$2,$3,$4,$5) ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,user_agent=EXCLUDED.user_agent,last_used_at=now()",[req.user.id,sub.endpoint,sub.p256dh,sub.auth,sub.userAgent]);
+    res.status(201).json({ok:true,message:"This device is registered for customer push notifications."});
+  }));
+  router.post("/push/subscribe",current,admin,wrap(async(req,res)=>{
+    const sub=readPushSubscription(req);await ensureAdminPushSchema(pool);
+    await pool.query("INSERT INTO public.admin_push_subscriptions(admin_user_id,endpoint,p256dh,auth,user_agent) VALUES($1,$2,$3,$4,$5) ON CONFLICT(endpoint) DO UPDATE SET admin_user_id=EXCLUDED.admin_user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,user_agent=EXCLUDED.user_agent,last_used_at=now()",[req.user.id,sub.endpoint,sub.p256dh,sub.auth,sub.userAgent]);
+    res.status(201).json({ok:true,message:"This administrator device is registered for push alerts."});
+  }));
+  router.post("/push/unsubscribe",current,wrap(async(req,res)=>{
+    const endpoint=clean(req.body&&req.body.endpoint,2048);if(!endpoint)return fail(res,400,"A valid push endpoint is required.");
+    await ensureCustomerSchema(pool);
+    await pool.query("DELETE FROM public.customer_push_subscriptions WHERE endpoint=$1 AND user_id=$2",[endpoint,req.user.id]);
+    if(req.user.role!=="customer"){await ensureAdminPushSchema(pool);await pool.query("DELETE FROM public.admin_push_subscriptions WHERE endpoint=$1 AND admin_user_id=$2",[endpoint,req.user.id]);}
+    res.json({ok:true});
+  }));
+  router.post("/push/test",current,wrap(async(req,res)=>{
+    const config=vapidConfig();if(!config)return fail(res,503,"Push notifications are not configured on this environment.");
+    const payload={title:"DUTSTAR BANK test alert",body:"Push notifications are working on this device.",page:req.user.role==="customer"?"Notifications":"Admin Dashboard",tag:"dutstar-test-"+Date.now(),category:"systemAlerts"};
+    if(req.user.role==="customer"){await ensureCustomerSchema(pool);await sendCustomerPush(pool,req.user.id,payload);return res.json({ok:true,message:"Test push request processed for this customer device."});}
+    if(!["super_admin","staff_admin"].includes(req.user.role))return fail(res,403,"Administrator access is required.");
+    await ensureAdminPushSchema(pool);const result=await sendAdminPush(pool,payload,req.user.id);
+    res.json({ok:true,message:result.sent?"Test alert sent to "+result.sent+" registered device(s).":"Test alert processed; check device permission and subscription status.",delivery:result});
   }));
 
   router.get("/profile", current, wrap(async (req, res) => {
