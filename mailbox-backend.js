@@ -168,6 +168,7 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAILBOX_TRASH_EMPTIED',$2)",[req.user.id,"Permanently deleted "+result.rowCount+" trashed mailbox message(s)."]);
     res.json({ok:true,deleted:result.rowCount});
   }));
+  router.get("/mailbox/thread/:key",wrap(async(req,res)=>{await ensureSchema;const key=clean(req.params.key,128);if(!key)return fail(res,400,"Invalid conversation.");const result=await pool.query("SELECT id,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,preview,status,is_read,attachments,created_at,sent_at,received_at,thread_key FROM public.admin_mailbox_messages WHERE thread_key=$1 ORDER BY created_at ASC",[key]);if(!result.rowCount)return fail(res,404,"Conversation not found.");await pool.query("UPDATE public.admin_mailbox_messages SET is_read=true,updated_at=now() WHERE thread_key=$1 AND folder='inbox'",[key]);res.json(result.rows)}));
   router.patch("/mailbox/thread/:key",wrap(async(req,res)=>{
     await ensureSchema;const key=clean(req.params.key,128),folder=clean(req.body.folder,20);
     if(!key||!["inbox","sent","drafts","archive","trash"].includes(folder))return fail(res,400,"Invalid conversation update.");
