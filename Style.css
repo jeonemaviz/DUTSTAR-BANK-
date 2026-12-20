@@ -3055,3 +3055,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .vault-mail-chat-layout{grid-template-columns:minmax(0,1fr)}
  .vault-mail-chat-list,.vault-mail-chat-view{border-radius:12px}
 }
+
+
+/* Dedicated full-page, per-contact mailbox conversations */
+.mailbox-chat-page{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:min(78vh,900px);padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-radius:18px;background:var(--surface,#fff);box-shadow:0 8px 30px rgba(15,35,60,.055)}
+.mailbox-chat-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.mailbox-chat-top>div:nth-child(2){flex:1;min-width:180px}
+.mailbox-chat-top h1{font-size:clamp(18px,3vw,24px);margin:0;overflow-wrap:anywhere}
+.mailbox-chat-top p{margin:4px 0 0;color:var(--muted);font-size:11px}
+.mailbox-chat-stream{display:flex;flex:1;flex-direction:column;gap:14px;min-height:360px;max-height:calc(100vh - 290px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,2vw,22px);border-radius:14px;background:var(--surface-soft,#f5f8fc)}
+.mailbox-chat-stream .mail-thread-message{max-width:min(82%,720px);padding:14px 16px}
+.mailbox-chat-stream .mail-thread-message time{display:block;text-align:right;margin-top:10px}
+.mailbox-chat-compose{display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--line)}
+.vault-mail-fullchat{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:560px}
+.vault-mail-fullchat-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+.vault-mail-fullchat-head>div{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.vault-mail-fullchat-head>div>div{display:grid;gap:4px;min-width:0}
+.vault-mail-fullchat-head b{overflow-wrap:anywhere}
+.vault-mail-fullchat-head small{font-size:10px;color:var(--muted)}
+.vault-mail-fullchat-stream{display:flex;flex:1;flex-direction:column;gap:14px;min-height:320px;max-height:calc(100vh - 390px);overflow-y:auto;overscroll-behavior:contain;padding:clamp(12px,2vw,22px);border:1px solid var(--line);border-radius:14px;background:var(--surface-soft,#f5f8fc)}
+.vault-mail-fullchat-stream .vault-mail-bubble{max-width:min(82%,720px);padding:14px 16px}
+.vault-mail-fullchat-compose{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff)}
+.vault-mail-fullchat-compose .field{min-width:0;margin:0}
+.vault-mail-fullchat-compose .field:nth-child(3){grid-column:1/-1}
+.vault-mail-fullchat-compose textarea{width:100%;box-sizing:border-box}
+.vault-mail-fullchat-compose button{justify-self:end}
+.vault-mail-fullchat-compose .field-hint{align-self:center;margin:0}
+@media(max-width:680px){
+ .mailbox-chat-page{padding:10px;border-radius:12px;min-height:75vh}
+ .mailbox-chat-top{align-items:flex-start}
+ .mailbox-chat-top>div:nth-child(2){flex-basis:100%;order:3}
+ .mailbox-chat-top .mail-detail-actions{width:100%;display:flex;flex-wrap:wrap}
+ .mailbox-chat-stream{max-height:calc(100dvh - 340px);min-height:300px;padding:10px}
+ .mailbox-chat-stream .mail-thread-message{max-width:96%}
+ .vault-mail-fullchat-stream{max-height:calc(100dvh - 440px);min-height:260px;padding:10px}
+ .vault-mail-fullchat-stream .vault-mail-bubble{max-width:96%}
+ .vault-mail-fullchat-compose{grid-template-columns:minmax(0,1fr)}
+ .vault-mail-fullchat-compose .field:nth-child(3){grid-column:auto}
+ .vault-mail-fullchat-compose button{width:100%}
+}
