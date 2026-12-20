@@ -790,6 +790,19 @@ app.put("/api/profile",current,async(req,res,next)=>{
   res.setHeader("Cache-Control","private, no-store");res.json({ok:true,message:"Your profile details have been saved."});
  }catch(error){next(error)}
 });
+app.put("/api/profile/username",current,async(req,res,next)=>{
+ try{
+  await ensureCustomerProfileUsername();
+  const username=String(req.body?.username||"").trim().toLowerCase();
+  if(!/^[a-z0-9_]{6,12}$/.test(username))return res.status(400).json({error:"Username must be 6–12 letters, numbers or underscores."});
+  const existing=await query("SELECT username FROM public.customer_profiles WHERE user_id=$1",[req.user.id]);
+  if(existing.rows[0]?.username)return res.status(409).json({error:"Your username is already set and cannot be changed."});
+  const collision=await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=lower($1) AND user_id<>$2 LIMIT 1",[username,req.user.id]);
+  if(collision.rowCount)return res.status(409).json({error:"That username is already in use. Choose another username."});
+  await query("INSERT INTO public.customer_profiles(user_id,username,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,updated_at=now()",[req.user.id,username]);
+  res.json({ok:true,username,message:"Username saved successfully."});
+ }catch(error){if(error.code==="23505")return res.status(409).json({error:"That username is already in use. Choose another username."});next(error)}
+});
 app.put("/api/profile/avatar",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();
