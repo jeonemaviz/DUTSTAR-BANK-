@@ -2966,3 +2966,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .admin-support-ticket-actions{align-items:stretch;flex-direction:column}
  .admin-support-ticket-actions .btn{width:100%}
 }
+
+
+/* Grouped administrator mailbox conversations */
+.mailbox-heading{flex-wrap:wrap}
+.mailbox-heading>div:first-child{min-width:0;flex:1 1 220px}
+.mailbox-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.mailbox-thread-row{position:relative}
+.mail-thread-meta{display:block;margin-top:7px;color:var(--muted);font-size:10px}
+.mail-thread-messages{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mail-thread-message{min-width:0;border:1px solid var(--line);border-radius:12px;padding:13px;background:#fbfcfe}
+.mail-thread-message.outbound{background:#f1f6fc;border-color:#dce6f2}
+.mail-thread-message header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0}
+.mail-thread-message header>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mail-thread-message header strong,.mail-thread-message header small{overflow-wrap:anywhere}
+.mail-thread-message header small,.mail-thread-message time{font-size:10px;color:var(--muted)}
+.mail-thread-message time{flex:0 0 auto;text-align:right}
+.mail-thread-subject{font-size:12px;font-weight:750;margin:12px 0 0;color:var(--navy)}
+.mail-thread-message .mail-body{min-height:0;padding:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.mail-detail-head{min-width:0;flex-wrap:wrap}
+.mail-detail-head>div:first-child{min-width:0;flex:1 1 220px;overflow-wrap:anywhere}
+.mail-detail-actions{min-width:0}
+@media(max-width:620px){
+ .mailbox-heading-actions{width:100%;justify-content:flex-start}
+ .mail-thread-message{padding:11px}
+ .mail-thread-message header{flex-direction:column;gap:5px}
+ .mail-thread-message time{text-align:left}
+ .mailbox-thread-row .mail-thread-meta{white-space:normal}
+}
