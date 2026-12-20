@@ -2896,3 +2896,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .profile-save-bar .btn{font-size:11px;padding:9px 12px}
 }
 @media(max-width:380px){.profile-account-grid{grid-template-columns:1fr}.profile-security-link{align-items:flex-start;flex-direction:column}.profile-security-link strong{margin-top:2px}}
+
+.profile-preferences-card{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:13px;background:#fbfcfd}
+.profile-preferences-card .profile-section-heading{margin-bottom:12px}
+.profile-preferences-card .profile-section-heading h2{font-size:15px}
