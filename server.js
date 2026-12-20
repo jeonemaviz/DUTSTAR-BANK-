@@ -416,7 +416,7 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  if (name.length < 2 || name.length > 80 || !/^.+@.+\..+$/.test(email) || password.length < 8 || password.length > 72) {
+  if (name.length < 2 || name.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 72) {
     return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
   }
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
@@ -475,7 +475,10 @@ async function insertTransaction(runner, data) {  return runner.query(
   );
 }
 
-app.post("/api/register", async (req, res) => {
+const authSignupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { error: "Too many signup attempts. Please wait 15 minutes before trying again." } });
+const authVerifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: "Too many verification attempts. Request a fresh code or try again later." } });
+const authLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, message: { error: "Too many sign-in attempts. Please wait 15 minutes before trying again." } });
+app.post("/api/register", authSignupLimiter, async (req, res) => {
   if (!authReady(res)) return;
   const username = String(req.body.username || "").trim().toLowerCase();
   const name = String(req.body.name || "").trim();
@@ -519,7 +522,7 @@ app.post("/api/register", async (req, res) => {
     return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
   } catch (error) { res.status(400).json({ error: error.message || "Signup could not be completed." }); }
 });
-app.post("/api/verify-otp", async (req, res) => {
+app.post("/api/verify-otp", authVerifyLimiter, async (req, res) => {
   if (!authReady(res)) return;
   const email = String(req.body.email || "").trim().toLowerCase();
   const token = String(req.body.token || "").trim();
@@ -597,7 +600,7 @@ app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,
     res.status(400).json({error:"The code is invalid or expired, or the password could not be updated. Request a new code and try again."});
   }
 });
-app.post("/api/login", async (req, res) => {
+app.post("/api/login", authLoginLimiter, async (req, res) => {
   if (!authReady(res)) return;
   const identifier = String(req.body.identifier || req.body.email || "").trim();
   const password = String(req.body.password || "");
