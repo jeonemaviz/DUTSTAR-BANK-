@@ -3,7 +3,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
-const { ensureSchema: ensureAdminPushSchema, ensureCustomerSchema, sendAdminPush, sendCustomerPush, startCustomerNotificationDispatcher, vapidConfig } = require("./lib/admin-push");
+const { ensureSchema: ensureAdminPushSchema, ensureCustomerSchema, sendAdminPush, sendCustomerPush, startCustomerNotificationDispatcher, startAdminActivityDispatcher, vapidConfig } = require("./lib/admin-push");
 
 module.exports = function createDutstarBackend(deps) {
   const router = express.Router();
@@ -45,6 +45,7 @@ module.exports = function createDutstarBackend(deps) {
   const formatTx = row => Object.assign({}, row, { amount: money(row.amount_cents) });
   const escapeHtml = value => String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   startCustomerNotificationDispatcher(pool);
+  startAdminActivityDispatcher(pool);
 
   const ensureWalletAccountNumbers = async () => {
     await pool.query("ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS account_no text");
