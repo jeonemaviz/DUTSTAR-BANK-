@@ -731,7 +731,7 @@ let customerProfileDetailsSchemaReady;
 async function ensureCustomerProfileDetailsSchema(){
  if(!customerProfileDetailsSchemaReady){
   customerProfileDetailsSchemaReady=(async()=>{
-   for(const [column,type] of [["city","text"],["state","text"],["postal_code","text"],["occupation","text"],["nationality","text"],["employment_status","text"],["employer_name","text"],["industry","text"],["source_of_funds","text"],["preferred_language","text"],["statement_delivery","text"]]){
+   for(const [column,type] of [["city","text"],["state","text"],["postal_code","text"],["occupation","text"],["nationality","text"],["employment_status","text"],["employer_name","text"],["industry","text"],["source_of_funds","text"],["preferred_language","text"],["statement_delivery","text"],["residential_status","text"],["tax_residence_country","text"],["account_purpose","text"],["next_of_kin_name","text"],["next_of_kin_relationship","text"],["next_of_kin_phone","text"],["preferred_contact_method","text"]]){
     await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS "+column+" "+type);
    }
   })().catch(error=>{customerProfileDetailsSchemaReady=null;throw error});
@@ -756,14 +756,14 @@ async function ensureProfilePhotoBucket(){
 app.get("/api/profile",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();await ensureCustomerProfileDetailsSchema();
-  const result=await query("SELECT u.name,u.email,u.account_no,u.status,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.nationality,cp.employment_status,cp.employer_name,cp.industry,cp.source_of_funds,cp.preferred_language,cp.statement_delivery,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
+  const result=await query("SELECT u.name,u.email,u.account_no,u.status,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.nationality,cp.employment_status,cp.employer_name,cp.industry,cp.source_of_funds,cp.preferred_language,cp.statement_delivery,cp.residential_status,cp.tax_residence_country,cp.account_purpose,cp.next_of_kin_name,cp.next_of_kin_relationship,cp.next_of_kin_phone,cp.preferred_contact_method,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
   const p=result.rows[0]||{};
   const profileEmail=String(p.email||req.user.email||"").trim().toLowerCase();
   const storedUsername=String(p.username||"").trim().toLowerCase();
   const emailLocalPart=profileEmail.split("@")[0]||"";
   const usernameIsUnclaimedPlaceholder=!!storedUsername&&!!emailLocalPart&&storedUsername===emailLocalPart;
   res.setHeader("Cache-Control","private, no-store");
-  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
+  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",residential_status:p.residential_status||"",tax_residence_country:p.tax_residence_country||"",account_purpose:p.account_purpose||"",next_of_kin_name:p.next_of_kin_name||"",next_of_kin_relationship:p.next_of_kin_relationship||"",next_of_kin_phone:p.next_of_kin_phone||"",preferred_contact_method:p.preferred_contact_method||"email",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
  }catch(error){next(error)}
 });
 app.put("/api/profile",current,async(req,res,next)=>{
@@ -785,7 +785,14 @@ app.put("/api/profile",current,async(req,res,next)=>{
    industry:String(body.industry||"").trim().slice(0,80),
    source_of_funds:String(body.sourceOfFunds||"").trim().slice(0,100),
    preferred_language:String(body.preferredLanguage||"English").trim().slice(0,40),
-   statement_delivery:["email","download"].includes(body.statementDelivery)?body.statementDelivery:"email"
+   statement_delivery:["email","download"].includes(body.statementDelivery)?body.statementDelivery:"email",
+   residential_status:String(body.residentialStatus||"").trim().slice(0,40),
+   tax_residence_country:String(body.taxResidenceCountry||"").trim().slice(0,80),
+   account_purpose:String(body.accountPurpose||"").trim().slice(0,120),
+   next_of_kin_name:String(body.nextOfKinName||"").trim().slice(0,120),
+   next_of_kin_relationship:String(body.nextOfKinRelationship||"").trim().slice(0,60),
+   next_of_kin_phone:String(body.nextOfKinPhone||"").trim().slice(0,30),
+   preferred_contact_method:["email","phone","in_app"].includes(body.preferredContactMethod)?body.preferredContactMethod:"email"
   };
   if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return res.status(400).json({error:"Enter a valid date of birth."});
   const cols=Object.keys(fields),values=cols.map(k=>fields[k]),insertCols=["user_id",...cols,"updated_at"],placeholders=["$1",...cols.map((_,i)=>"$"+(i+2)),"now()"];
