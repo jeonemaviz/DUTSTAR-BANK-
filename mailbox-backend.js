@@ -156,17 +156,17 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     const row=await pool.query("UPDATE public.admin_mailbox_messages SET folder=$1,updated_at=now() WHERE id=$2 RETURNING id,folder",[folder,id]);
     if(!row.rowCount)return fail(res,404,"Email not found.");res.json({ok:true,...row.rows[0]});
   }));
-  router.delete("/mailbox/:id",wrap(async(req,res)=>{
-    await ensureSchema;const id=Number(req.params.id);
-    if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid email.");
-    const row=await pool.query("UPDATE public.admin_mailbox_messages SET folder='trash',updated_at=now() WHERE id=$1 RETURNING id",[id]);
-    if(!row.rowCount)return fail(res,404,"Email not found.");res.json({ok:true});
-  }));
   router.delete("/mailbox/trash",wrap(async(req,res)=>{
     await ensureSchema;
     const result=await pool.query("DELETE FROM public.admin_mailbox_messages WHERE folder='trash' RETURNING id");
     await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAILBOX_TRASH_EMPTIED',$2)",[req.user.id,"Permanently deleted "+result.rowCount+" trashed mailbox message(s)."]);
     res.json({ok:true,deleted:result.rowCount});
+  }));
+  router.delete("/mailbox/:id",wrap(async(req,res)=>{
+    await ensureSchema;const id=Number(req.params.id);
+    if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid email.");
+    const row=await pool.query("UPDATE public.admin_mailbox_messages SET folder='trash',updated_at=now() WHERE id=$1 RETURNING id",[id]);
+    if(!row.rowCount)return fail(res,404,"Email not found.");res.json({ok:true});
   }));
   router.get("/mailbox/thread/:key",wrap(async(req,res)=>{await ensureSchema;const key=clean(req.params.key,128);if(!key)return fail(res,400,"Invalid conversation.");const result=await pool.query("SELECT id,direction,folder,from_email,from_name,to_emails,cc_emails,subject,text_body,preview,status,is_read,attachments,created_at,sent_at,received_at,thread_key FROM public.admin_mailbox_messages WHERE thread_key=$1 ORDER BY created_at ASC",[key]);if(!result.rowCount)return fail(res,404,"Conversation not found.");await pool.query("UPDATE public.admin_mailbox_messages SET is_read=true,updated_at=now() WHERE thread_key=$1 AND folder='inbox'",[key]);res.json(result.rows)}));
   router.patch("/mailbox/thread/:key",wrap(async(req,res)=>{
