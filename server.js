@@ -53,9 +53,9 @@ const legacySupabasePool = LEGACY_SUPABASE_DATABASE_URL && LEGACY_SUPABASE_DATAB
   ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: postgresSslOptions({ supabase: true }), max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
   : null;
 if (legacySupabasePool) legacySupabasePool.on("error", err => console.error("Supabase standby connection error:", err.message));
-const sessionStorePool = DATABASE_PROVIDER === "neon" && legacySupabasePool
-  ? legacySupabasePool
-  : pool;
+// Store Express sessions in the active application database. After the Neon cutover,
+// the legacy Supabase pool is standby-only and must never back authenticated sessions.
+const sessionStorePool = pool;
 if (!sessionStorePool) throw new Error("A PostgreSQL session store is required.");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
