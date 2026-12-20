@@ -16,8 +16,8 @@ async function installDutstarApp(){
  alert(isIOS?"To install DUTSTAR BANK on iPhone/iPad: open this page in Safari, tap Share, then choose Add to Home Screen.":isAndroid?"To install DUTSTAR BANK: open this site in Chrome, tap the three-dot menu, then choose Install app or Add to Home screen.":"To install DUTSTAR BANK: use your browser menu and choose Install app or Create shortcut. If the option is missing, refresh the page and try again.");
 }
 
-const DEFAULT_PREFERENCES={font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"dutstar",motion:"normal",darkMode:false,padding:3,margin:3,borderWidth:1,radius:14,zoom:89,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",quickColumns:2,quickActions:["transfer","bill","savings","history"]};
-function normalizePreferences(raw={}){const p={...DEFAULT_PREFERENCES,...(raw&&typeof raw==="object"?raw:{})};const clamp=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback};p.padding=clamp(p.padding,0,8,3);p.margin=clamp(p.margin,0,8,3);p.borderWidth=clamp(p.borderWidth,0,4,1);p.radius=clamp(p.radius,0,28,14);p.zoom=clamp(p.zoom,80,120,89);p.theme="dutstar";p.quickColumns=clamp(p.quickColumns,2,4,2);p.quickActions=Array.isArray(p.quickActions)?p.quickActions.filter(x=>["transfer","bill","savings","history","wallets","profile"].includes(x)):DEFAULT_PREFERENCES.quickActions.slice();for(const k of ["darkMode","highContrast","reduceTransparency","underlineLinks","largerTargets"])p[k]=p[k]===true;return p}
+const DEFAULT_PREFERENCES={font:"small",fontFamily:"dm-sans",fontStyle:"normal",fontWeight:"normal",theme:"dutstar",motion:"normal",darkMode:false,padding:3,margin:3,borderWidth:1,radius:14,zoom:89,walletStyle:"gradient",walletPosition:"top",balanceStyle:"prominent",quickColumns:2,quickActions:["transfer","bill","savings"]};
+function normalizePreferences(raw={}){const p={...DEFAULT_PREFERENCES,...(raw&&typeof raw==="object"?raw:{})};const clamp=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback};p.padding=clamp(p.padding,0,8,3);p.margin=clamp(p.margin,0,8,3);p.borderWidth=clamp(p.borderWidth,0,4,1);p.radius=clamp(p.radius,0,28,14);p.zoom=clamp(p.zoom,80,120,89);p.theme="dutstar";p.quickColumns=clamp(p.quickColumns,2,4,2);p.quickActions=Array.isArray(p.quickActions)?p.quickActions.filter(x=>["transfer","bill","savings","wallets","profile"].includes(x)):DEFAULT_PREFERENCES.quickActions.slice();for(const k of ["darkMode","highContrast","reduceTransparency","underlineLinks","largerTargets"])p[k]=p[k]===true;return p}
 function loadPreferences(){try{return normalizePreferences(JSON.parse(localStorage.getItem("dutstar.preferences")||"{}"))}catch{return normalizePreferences()}}
 // Initialize after DEFAULT_PREFERENCES has been defined to avoid a startup temporal-dead-zone error.
 state.settings=loadPreferences();
@@ -134,7 +134,7 @@ function auth(){ $("#app").innerHTML=`<div class="auth-wrap auth-refined"><aside
 const isAdmin=()=>["super_admin","staff_admin"].includes(state.user.role);
 const admindashboardPages=["Admin Dashboard","Admin Overview","Users","Customers","Ledger Adjustments","All Transactions","Loan Applications","International Operations","Restrictions","Audit Logs","Ledger Requests","Support","Mailbox","Admin Settings"];
 const isAdmindashboard=()=>isAdmin()&&(admindashboardPages.includes(state.page)||state.page.startsWith("Admin Settings /"));
-const navItems=()=>{const customer=[["Overview","▦","OVERVIEW"],["Wallets","◈","BANKING"],["Transfer","⇄","BANKING"],["Loans","▱","BANKING"],["Bill Payments","▣","PAYMENTS"],["Finance","↗","PAYMENTS"],["Budget Tracker","◫","ACTIVITY"],["Transactions","≡","ACTIVITY"],["Ledger Requests","⇅","ACTIVITY"],["Profile","♙","ACCOUNT"],["Settings","⚙","ACCOUNT"],["Support","✉","HELP"]];if(!isAdmin())return customer;if(isAdmindashboard())return [["Admin Dashboard","⌂","OVERVIEW"],["Users","♙","CUSTOMER MANAGEMENT"],["Ledger Adjustments","＋","FINANCE & LEDGER"],["All Transactions","▤","FINANCE & LEDGER"],["Loan Applications","▱","FINANCE & LEDGER"],["International Operations","◎","FINANCE & LEDGER"],["Ledger Requests","⇅","FINANCE & LEDGER"],["Restrictions","⛨","RISK & ACCESS"],["Audit Logs","◉","RISK & ACCESS"],["Support","✉","SERVICE & COMMUNICATIONS"],["Mailbox","✉","SERVICE & COMMUNICATIONS"],["Admin Settings","⚙","PLATFORM CONTROL"]];return [...customer,["Admin Dashboard","⌂","ADMINISTRATION"]]};
+const navItems=()=>{const customer=[["Overview","▦","OVERVIEW"],["Wallets","◈","BANKING"],["Transfer","⇄","BANKING"],["Loans","▱","BANKING"],["Bill Payments","▣","PAYMENTS"],["Finance","↗","PAYMENTS"],["Budget Tracker","◫","ACTIVITY"],["Ledger Requests","⇅","ACTIVITY"],["Profile","♙","ACCOUNT"],["Settings","⚙","ACCOUNT"],["Support","✉","HELP"]];if(!isAdmin())return customer;if(isAdmindashboard())return [["Admin Dashboard","⌂","OVERVIEW"],["Users","♙","CUSTOMER MANAGEMENT"],["Ledger Adjustments","＋","FINANCE & LEDGER"],["All Transactions","▤","FINANCE & LEDGER"],["Loan Applications","▱","FINANCE & LEDGER"],["International Operations","◎","FINANCE & LEDGER"],["Ledger Requests","⇅","FINANCE & LEDGER"],["Restrictions","⛨","RISK & ACCESS"],["Audit Logs","◉","RISK & ACCESS"],["Support","✉","SERVICE & COMMUNICATIONS"],["Mailbox","✉","SERVICE & COMMUNICATIONS"],["Admin Settings","⚙","PLATFORM CONTROL"]];return [...customer,["Admin Dashboard","⌂","ADMINISTRATION"]]};
 let notificationPollHandle=null;
 async function refreshNotificationBadge(){
  try{const data=await api("/notifications"),count=Number(data.unreadCount||0),badge=$("#notificationBadge");if(badge){badge.textContent=count>99?"99+":String(count);badge.classList.toggle("hidden",count===0)}return data}catch(error){console.warn("Notification refresh:",error.message);return null}
@@ -258,9 +258,9 @@ function customerIcon(page){
  return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;display:block">'+(paths[name]||paths.Overview)+'</svg>';
 }
 function renderMobileTools(){
- const adminMode=isAdmindashboard(),primary=adminMode?["Admin Dashboard","Users","All Transactions"]:["Overview","Wallets","Transfer","Transactions"],panel=$("#mobileMorePanel"),mobile=$("#mobileTools");
+ const adminMode=isAdmindashboard(),primary=adminMode?["Admin Dashboard","Users","All Transactions"]:["Overview","Wallets","Transfer","Bill Payments"],panel=$("#mobileMorePanel"),mobile=$("#mobileTools");
  if(mobile){
-  const quick=adminMode?[["Admin Dashboard","⌂","Home"],["Users","♙","Users"],["All Transactions","▤","Activity"]]:[["Overview","⌂","Home"],["Wallets","◈","Wallets"],["Transfer","⇄","Transfer"],["Transactions","≡","Activity"]];
+  const quick=adminMode?[["Admin Dashboard","⌂","Home"],["Users","♙","Users"],["All Transactions","▤","Activity"]]:[["Overview","⌂","Home"],["Wallets","◈","Wallets"],["Transfer","⇄","Transfer"],["Bill Payments","▣","Bills"]];
   mobile.innerHTML=quick.map(([page,icon,label])=>'<button type="button" data-mobile-page="'+page+'" aria-current="'+(state.page===page?"page":"false")+'"><span>'+icon+'</span><small>'+label+'</small></button>').join("")+'<button type="button" id="mobileMore" aria-expanded="false"><span>•••</span><small>More</small></button>';
   mobile.querySelectorAll("[data-mobile-page]").forEach(b=>{const s=b.querySelector("span");if(s)s.innerHTML=customerIcon(b.dataset.mobilePage)});
  }
@@ -380,7 +380,7 @@ async function loadPage(page,fromBack=false){
  syncdashboardTopbar();renderNav();
  $("#view").setAttribute("aria-busy","true");$("#view").innerHTML=`<section class="page-loading" role="status" aria-live="polite" aria-label="Loading ${esc(page)}"><span class="loading-mark" aria-hidden="true">🏦</span><b class="loading-title">Loading ${esc(page)}</b><div class="loading-progress" aria-hidden="true"><i></i></div><small class="loading-footnote">DUTSTAR BANK <span>•</span> SECURE dashboard</small></section>`;
  try{
-  if(["Overview","Wallets","Transactions","Transfer","Budget Tracker","Loans"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
+  if(["Overview","Wallets","Transfer","Budget Tracker","Loans"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
   if(loadId!==state.pageLoadId)return;
   const render=async()=>{
    if(page==="Overview"){const modeInfo=await api("/vault/modes");state.user.accountTierLabel=modeTierLabel(modeInfo.accountTier?.level);state.user.account_tier=modeInfo.accountTier?.name||"STANDARD";return overview()}
@@ -394,7 +394,7 @@ async function loadPage(page,fromBack=false){
    if(page==="Bill Payments")return billPayments();
    if(page.startsWith("Bill Payment - "))return billPayments(page.slice("Bill Payment - ".length));
    if(page==="Finance")return finance();
-   if(page==="Transactions")return transactions();
+   if(page==="Transactions")return overview();
    if(page==="Transaction Details")return transactionDetails();
    if(page==="Transfer"||page==="International Transfer")return transfer();
    if(page==="Private Vault")return vault();
@@ -425,12 +425,12 @@ async function loadPage(page,fromBack=false){
 function overview(){
  const d=state.dashboard;const wallets=primaryWalletOrder((d.wallets||[]).filter(w=>w.status==="active"));const chosen=wallets.find(w=>w.currency===state.selectedCurrency)||wallets.find(w=>w.currency===(state.settings?.baseCurrency||"USD"))||wallets[0];if(chosen)state.selectedCurrency=chosen.currency;
  setView(`<section class="dash-balance-panel"><div class="dash-balance-orbit"></div><div class="dash-balance-top"><div><span class="dash-balance-label" id="activeBalanceLabel">${chosen?chosen.currency+" · AVAILABLE BALANCE":"WALLET OVERVIEW"}</span><div class="dash-balance-amount" id="activeBalanceAmount">${chosen?(state.showBalance?fmt(chosen.balance,chosen.currency):"••••••"):"No wallet yet"}</div><span class="dash-tier">DUTSTAR CUSTOMER ACCOUNT</span><span class="account-tier-badge">${esc(state.user.accountTierLabel||state.user.account_tier||"STANDARD TIER")}</span></div><span class="dash-live-status"><i></i> ACCOUNT ${esc(state.user.status||"ACTIVE")}</span></div><div class="dash-wallet-switch"><div class="wallet-switch-head"><span>SELECT WALLET</span><button class="balance-toggle" id="toggleDashboardBalance">${state.showBalance?"Hide":"Show"} balance</button></div><div class="dash-wallet-pills" id="walletSwitcher">${wallets.map(w=>`<button type="button" data-currency="${esc(w.currency)}" class="dash-wallet-pill ${chosen&&chosen.currency===w.currency?"selected":""}"><small>${esc(w.currency)} WALLET</small><strong>${state.showBalance?fmt(w.balance,w.currency):"••••••"}</strong></button>`).join("")}</div></div></section>
- <section class="dash-stat-grid"><div class="dash-stat"><span>ACCOUNT / CUSTOMER ID</span><strong>${esc(state.user.accountNo)}</strong></div><div class="dash-stat"><span>SUPPORTED WALLETS</span><strong>${wallets.length.toString().padStart(2,"0")} currencies</strong></div><div class="dash-stat"><span>RECENT ACTIVITY</span><strong>${d.transactions.length} records</strong></div></section><section class="dash-lower-grid"><div class="card dash-actions-card"><div class="dash-section-heading"><div><span class="dash-section-kicker">DO MORE WITH DUTSTAR</span><h3>Quick actions</h3></div></div><div class="dash-action-grid">${(state.settings.quickActions||["transfer","bill","savings","history"]).map(key=>{const x=[["transfer","⇄","Transfer","Send funds","Transfer"],["bill","▣","Bill payments","Pay a bill","Bill Payments"],["savings","◉","Savings","Savings goals","Finance"],["history","≡","History","View activity","Transactions"],["wallets","▤","Wallets","Manage wallets","Wallets"],["profile","♙","Profile","Your details","Profile"]].find(v=>v[0]===key);return x?`<button class="dash-action-tile" data-quick-action="${x[0]}"><span>${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></button>`:""}).join("")}</div></div></section>${dashboardExpenses(d.transactions,chosen?.currency||"USD")}<section id="dashBudgetMount" class="card dash-budget-card"><div class="dash-budget-loading">Loading your monthly budget…</div></section><section class="card dash-activity-card dash-activity-card-full"><div class="dash-section-heading"><div><span class="dash-section-kicker">ACCOUNT ACTIVITY</span><h3>Recent transactions</h3></div><button class="link" id="quickHistoryTop">View all →</button></div>${dashboardTransactions(d.transactions.slice(0,3))}</section>`);
+ <section class="dash-stat-grid"><div class="dash-stat"><span>ACCOUNT / CUSTOMER ID</span><strong>${esc(state.user.accountNo)}</strong></div><div class="dash-stat"><span>SUPPORTED WALLETS</span><strong>${wallets.length.toString().padStart(2,"0")} currencies</strong></div><div class="dash-stat"><span>RECENT ACTIVITY</span><strong>${d.transactions.length} records</strong></div></section><section class="dash-lower-grid"><div class="card dash-actions-card"><div class="dash-section-heading"><div><span class="dash-section-kicker">DO MORE WITH DUTSTAR</span><h3>Quick actions</h3></div></div><div class="dash-action-grid">${(state.settings.quickActions||["transfer","bill","savings"]).map(key=>{const x=[["transfer","⇄","Transfer","Send funds","Transfer"],["bill","▣","Bill payments","Pay a bill","Bill Payments"],["savings","◉","Savings","Savings goals","Finance"],["wallets","▤","Wallets","Manage wallets","Wallets"],["profile","♙","Profile","Your details","Profile"]].find(v=>v[0]===key);return x?`<button class="dash-action-tile" data-quick-action="${x[0]}"><span>${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></button>`:""}).join("")}</div></div></section>${dashboardExpenses(d.transactions,chosen?.currency||"USD")}<section id="dashBudgetMount" class="card dash-budget-card"><div class="dash-budget-loading">Loading your monthly budget…</div></section><section class="card dash-activity-card dash-activity-card-full"><div class="dash-section-heading"><div><span class="dash-section-kicker">ACCOUNT ACTIVITY</span><h3>Recent transactions</h3></div></div>${dashboardTransactions(d.transactions.slice(0,3))}</section>`);
  bindTransactionRows($("#view"));
  loadDashboardBudget(chosen?.currency||"USD");
  $("#walletSwitcher").querySelectorAll("[data-currency]").forEach(btn=>btn.onclick=()=>{state.selectedCurrency=btn.dataset.currency;overview()});
  $("#toggleDashboardBalance").onclick=()=>{state.showBalance=!state.showBalance;overview()};
- const quickDest={"transfer":"Transfer","bill":"Bill Payments","savings":"Finance","history":"Transactions","wallets":"Wallets","profile":"Profile"};document.querySelectorAll("[data-quick-action]").forEach(btn=>btn.onclick=()=>loadPage(quickDest[btn.dataset.quickAction]));$("#quickHistoryTop").onclick=()=>loadPage("Transactions");
+ const quickDest={"transfer":"Transfer","bill":"Bill Payments","savings":"Finance","wallets":"Wallets","profile":"Profile"};document.querySelectorAll("[data-quick-action]").forEach(btn=>btn.onclick=()=>loadPage(quickDest[btn.dataset.quickAction]));
 }
 async function wallets(){
  const rows=primaryWalletOrder(await api("/wallets")),active=rows.filter(w=>w.status==="active");
@@ -539,62 +539,15 @@ async function finance(){
   };
  }catch(e){accountsHost.innerHTML='<div class="finance-empty"><b>Finance is temporarily unavailable</b><small>'+esc(e.message)+'</small><button class="btn light" id="financeRetry">Try again</button></div>';$("#financeRetry").onclick=finance}
 }
-async function transactions(){
- const source=await api("/transactions");
- const rows=Array.isArray(source)?source.slice():[];
- const isOutgoing=t=>{
-  const ownId=state.user?.id;
-  if(t.from_user_id!=null&&ownId!=null)return String(t.from_user_id)===String(ownId);
-  return /transfer|payment|bill|withdraw|fee|debit/i.test(String(t.type||"")+" "+String(t.description||""));
- };
- const iconFor=t=>/transfer/i.test(String(t.type||""))?"⇄":/bill|payment/i.test(String(t.type||"")+" "+String(t.description||""))?"▤":/deposit|credit|fund/i.test(String(t.type||""))?"↙":"↗";
- const timestamp=t=>{const value=Date.parse(t.created_at||"");return Number.isFinite(value)?value:0};
- const isCompleted=t=>["completed","recorded","success","successful"].includes(String(t.status||"").toLowerCase());
- const isPending=t=>["pending","processing","under_review","review"].includes(String(t.status||"").toLowerCase());
- rows.sort((a,b)=>timestamp(b)-timestamp(a));
- const incomingCount=rows.filter(t=>!isOutgoing(t)).length,outgoingCount=rows.length-incomingCount,completedCount=rows.filter(isCompleted).length;
- const dateLabel=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?String(value||"—"):d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})};
- const renderRows=list=>list.map(t=>{
-  const outgoing=isOutgoing(t),title=transactionTypeLabel(t.type),description=transactionDescriptionLabel(t.description)||title;
-  return "<button type='button' class='tx-history-row transaction-click-row' data-open-transaction='"+esc(t.id)+"' aria-label='View transaction "+esc(t.reference||"")+"'><span class='tx-history-icon "+(outgoing?"is-outgoing":"is-incoming")+"' aria-hidden='true'>"+iconFor(t)+"</span><span class='tx-history-copy'><strong title='"+esc(description)+"'>"+esc(description)+"</strong><small>"+esc(title)+" <i>·</i> "+esc(dateLabel(t.created_at))+"</small><small class='tx-history-reference' title='"+esc(t.reference||"")+"'>"+esc(t.reference||"Reference unavailable")+"</small></span><span class='tx-history-value'><strong class='"+(outgoing?"is-debit":"is-credit")+"' title='"+esc(fmt(t.amount,t.currency))+"'>"+(outgoing?"−":"+")+fmt(t.amount,t.currency)+"</strong><span class='status "+esc(t.status||"")+"'>"+esc(transactionStatusLabel(t.status))+"</span></span><span class='tx-history-arrow' aria-hidden='true'>›</span></button>";
- }).join("");
- setView('<section class="tx-history-page"><header class="tx-history-header"><div><span class="tx-history-kicker">YOUR ACCOUNT · ACTIVITY</span><h1>Transaction history</h1><p>Every account movement, clearly organised.</p></div></header><section class="tx-history-summary" aria-label="Transaction summary"><article class="tx-summary-card"><span class="tx-summary-icon">▤</span><div><small>ALL RECORDS</small><strong>'+rows.length+'</strong><span>Transactions</span></div></article><article class="tx-summary-card"><span class="tx-summary-icon tx-summary-in">↙</span><div><small>MONEY IN</small><strong>'+incomingCount+'</strong><span>Incoming records</span></div></article><article class="tx-summary-card"><span class="tx-summary-icon tx-summary-out">↗</span><div><small>MONEY OUT</small><strong>'+outgoingCount+'</strong><span>Outgoing records</span></div></article><article class="tx-summary-card"><span class="tx-summary-icon tx-summary-done">✓</span><div><small>COMPLETED</small><strong>'+completedCount+'</strong><span>Successful records</span></div></article></section><section class="tx-history-toolbar"><label class="tx-history-search"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" placeholder="Search name, reference, amount…" autocomplete="off" aria-label="Search transactions"></label><label class="tx-history-period"><span>Period</span><select id="historyPeriod" aria-label="Filter by date"><option value="all">All time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label></section><section class="tx-history-panel"><div class="tx-history-panel-head"><div><span class="tx-history-kicker">ACCOUNT STATEMENT</span><h2>Recent activity</h2><p id="historyCount" aria-live="polite">'+rows.length+' transactions</p></div><span class="tx-history-sort">↓ NEWEST FIRST</span></div><div class="tx-history-filters" role="group" aria-label="Filter transactions"><button type="button" class="tx-history-filter is-active" data-history-filter="all" aria-pressed="true">All activity</button><button type="button" class="tx-history-filter" data-history-filter="in" aria-pressed="false">Money in</button><button type="button" class="tx-history-filter" data-history-filter="out" aria-pressed="false">Money out</button><button type="button" class="tx-history-filter" data-history-filter="pending" aria-pressed="false">Pending</button></div><div class="tx-history-list" id="historyList">'+(rows.length?renderRows(rows):'<div class="tx-history-empty"><span>◷</span><strong>No transactions yet</strong><p>Your account activity will appear here when available.</p></div>')+'</div></section><div id="transactionDetail"></div></section>');
- let direction="all",query="",period="all";
- const list=$("#historyList"),count=$("#historyCount"),search=$("#historySearch"),periodSelect=$("#historyPeriod");
- const applyHistoryFilter=()=>{
-  const cutoff=period==="all"?0:Date.now()-Number(period)*86400000;
-  const filtered=rows.filter(t=>{
-   const outgoing=isOutgoing(t);
-   if(direction==="in"&&outgoing)return false;
-   if(direction==="out"&&!outgoing)return false;
-   if(direction==="pending"&&!isPending(t))return false;
-   if(cutoff&&(!timestamp(t)||timestamp(t)<cutoff))return false;
-   if(query){const haystack=[t.reference,t.type,t.description,t.status,t.amount,t.currency,t.created_at,t.from_name,t.to_name].join(" ").toLowerCase();if(!haystack.includes(query))return false}
-   return true;
-  });
-  list.innerHTML=filtered.length?renderRows(filtered):'<div class="tx-history-empty"><span>⌕</span><strong>No matching transactions</strong><p>Try another search term or change your filters.</p></div>';
-  count.textContent=filtered.length+" of "+rows.length+" transactions";
-  list.querySelectorAll("[data-open-transaction]").forEach(row=>row.addEventListener("click",()=>openCustomerTransaction(row.dataset.openTransaction)));
- };
- search.addEventListener("input",()=>{query=search.value.trim().toLowerCase();applyHistoryFilter()});
- periodSelect.addEventListener("change",()=>{period=periodSelect.value;applyHistoryFilter()});
- document.querySelectorAll("[data-history-filter]").forEach(button=>button.addEventListener("click",()=>{
-  direction=button.dataset.historyFilter;
-  document.querySelectorAll("[data-history-filter]").forEach(item=>{const active=item===button;item.classList.toggle("is-active",active);item.setAttribute("aria-pressed",String(active))});
-  applyHistoryFilter();
- }));
- applyHistoryFilter();
-
-}
 async function openCustomerTransaction(id){state.transactionId=id;return loadPage("Transaction Details");}
 async function transactionDetails(){
- const id=state.transactionId;if(!id)return loadPage("Transactions");
+ const id=state.transactionId;if(!id)return loadPage("Overview");
  const d=await api("/transactions/"+id),t=d.transaction;
  const fields=[["Reference",t.reference],["Type",transactionTypeLabel(t.type)],["Amount",fmt(t.amount,t.currency)],["Status",transactionStatusLabel(t.status)],["Date",t.created_at],["From",t.from_name||"—"],["To",t.to_name||"—"],["Description",transactionDescriptionLabel(t.description)||"—"],...(d.internationalTransfer?[["Recipient",d.internationalTransfer.beneficiary_name],["Destination country",d.internationalTransfer.beneficiary_country],["Beneficiary bank",d.internationalTransfer.beneficiary_bank],["Beneficiary account",d.internationalTransfer.beneficiary_account],["SWIFT / BIC",d.internationalTransfer.swift_bic],["Purpose",d.internationalTransfer.purpose],["Recipient amount",d.internationalTransfer.recipient_amount+" "+d.internationalTransfer.destination_currency],["Exchange rate",d.internationalTransfer.quoted_rate]]:[])];
  setView(`
  <section class="transaction-detail-page">
   <div class="transaction-detail-heading">
-   <button class="btn light transaction-back" id="backToTransactionList" type="button">← Back to transactions</button>
+   <button class="btn light transaction-back" id="backToTransactionList" type="button">← Back to dashboard</button>
    <div class="transaction-detail-title"><div><span class="transaction-eyebrow">ACCOUNT ACTIVITY</span><h1>Transaction details</h1><p class="transaction-reference">${esc(t.reference)} <span>·</span> ${esc(t.created_at)}</p></div><span class="transaction-status-pill">${esc(transactionStatusLabel(t.status))}</span></div>
   </div>
   <section class="transaction-amount-panel"><div><span>TRANSACTION AMOUNT</span><strong>${fmt(t.amount,t.currency)}</strong></div><div class="transaction-type-tag">${esc(transactionTypeLabel(t.type))}</div></section>
@@ -620,7 +573,7 @@ async function transactionDetails(){
   <p class="transaction-disclosure">This receipt confirms a transaction recorded in DUTSTAR only; it does not confirm external bank settlement.</p>
  </section>`);
 
- $("#backToTransactionList").onclick=()=>loadPage("Transactions");
+ $("#backToTransactionList").onclick=()=>loadPage("Overview");
  $("#printTransactionReceipt").onclick=()=>{const w=window.open("","_blank","width=720,height=800");if(!w){toast("Allow pop-ups to print the receipt.","error");return}w.document.write("<!doctype html><html><head><meta charset=\"utf-8\"><title>DUTSTAR receipt</title><style>body{font:15px Arial,sans-serif;color:#172b42;padding:36px;max-width:680px;margin:auto}.brand{font-size:22px;font-weight:800;letter-spacing:2px;color:#12345a}.row{display:flex;justify-content:space-between;gap:20px;padding:13px 0;border-bottom:1px solid #e5eaf0}.row span{color:#64748b}.notice{margin-top:24px;padding:14px;background:#f1f5f9;font-size:12px;line-height:1.6}</style></head><body><div class=\"brand\">DUTSTAR BANK</div><h2>Transaction receipt</h2>"+fields.map(([k,v])=>"<div class=\"row\"><span>"+esc(k)+"</span><strong>"+esc(v)+"</strong></div>").join("")+"<div class=\"notice\">This receipt confirms a transaction recorded in DUTSTAR only; it does not confirm external bank settlement.</div><script>window.onload=()=>window.print()<\\/script></body></html>");w.document.close()};
  $("#saveTransactionReceiptImage").onclick=()=>saveReceiptImage(fields,"dutstar-"+String(t.reference||"transaction").replace(/[^a-z0-9_-]/gi,"-")+".png").catch(e=>toast(e.message,"error"));
  
@@ -777,21 +730,21 @@ async function settings(section="home"){
  if(section==="security"){
   setView(`<div class="settings-subhead"><button type="button" class="btn light settings-back" id="settingsBack">← Settings</button><div><h2>Security & privacy centre</h2><p class="muted">Manage the protections and private areas available on your DUTSTAR account.</p></div></div>
   <section class="card settings-list-card"><h3>ACCOUNT PROTECTION</h3>${row("♙","Password & transaction PIN","Update credentials with email verification","account")}${row("♢","Private Vault","Open your protected private dashboard","vault")}</section>
-  <section class="card settings-list-card"><h3>ALERTS & ACCOUNT ACTIVITY</h3>${row("♧","Security notifications","Choose the in-app alerts you receive","notifications")}${row("≡","Review account activity","Check recent transactions and account records","activity")}</section>
+  <section class="card settings-list-card"><h3>ALERTS & ACCOUNT ACTIVITY</h3>${row("♧","Security notifications","Choose the in-app alerts you receive","notifications")}</section>
   <p class="field-hint">Never share your password, transaction PIN or email verification code with anyone, including someone claiming to be DUTSTAR support.</p>`);
   $("#settingsBack").onclick=back;
-  document.querySelectorAll("[data-settings-action]").forEach(b=>b.onclick=()=>{const a=b.dataset.settingsAction;if(a==="account")settings("account");else if(a==="vault")loadPage("Private Vault");else if(a==="notifications")settings("notifications");else if(a==="activity")loadPage("Transactions")});
+  document.querySelectorAll("[data-settings-action]").forEach(b=>b.onclick=()=>{const a=b.dataset.settingsAction;if(a==="account")settings("account");else if(a==="vault")loadPage("Private Vault");else if(a==="notifications")settings("notifications")});
   return;
  }
  if(section==="transactions"){
-  setView(`${header("Transaction settings","Manage your transaction security and quickly access your account activity and wallet limits.")}<div class="settings-grid">
+  setView(`${header("Transaction settings","Manage your transaction security and wallet limits.")}<div class="settings-grid">
   <section class="card settings-card"><div class="settings-title"><span>♢</span><div><h3>Transaction PIN</h3><p>Update your four-digit transaction PIN and email verification settings.</p></div></div><button class="btn light" type="button" id="openTransactionPin">Manage transaction PIN →</button></section>
-  <section class="card settings-card"><div class="settings-title"><span>≡</span><div><h3>Transaction history</h3><p>Review transfers, payments and other account activity.</p></div></div><button class="btn light" type="button" id="openTransactionHistory">View transactions →</button></section>
+  
   <section class="card settings-card"><div class="settings-title"><span>◈</span><div><h3>Wallet limits</h3><p>View and manage daily and monthly limits for your wallets.</p></div></div><button class="btn light" type="button" id="openWalletLimits">Manage wallet limits →</button></section>
   </div>`);
   $("#settingsBack").onclick=back;
   $("#openTransactionPin").onclick=()=>settings("account");
-  $("#openTransactionHistory").onclick=()=>loadPage("Transactions");
+  
   $("#openWalletLimits").onclick=()=>loadPage("Wallets");
   return;
  }
