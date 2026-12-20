@@ -3094,3 +3094,61 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .vault-mail-fullchat-compose .field:nth-child(3){grid-column:auto}
  .vault-mail-fullchat-compose button{width:100%}
 }
+
+
+/* DUTSTAR authentication: mobile-first layout, safe scrolling and overlap prevention */
+.auth-wrap.auth-refined,
+.auth-wrap.auth-refined *{box-sizing:border-box}
+.auth-wrap.auth-refined{width:100%;min-width:0;min-height:100vh;min-height:100dvh;overflow-x:hidden;overflow-y:auto;align-items:stretch}
+.auth-refined .brand-panel,.auth-refined .auth-main{min-width:0}
+.auth-refined .auth-main{width:100%;gap:18px}
+.auth-refined .auth-card{min-width:0;max-width:100%;overflow:visible}
+.auth-refined .auth-form{width:100%;min-width:0}
+.auth-refined .auth-heading h2{line-height:1.2;overflow-wrap:anywhere}
+.auth-refined .auth-heading p{line-height:1.55}
+.auth-refined .field{min-width:0}
+.auth-refined .field input,
+.auth-refined .field select,
+.auth-refined .field textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.auth-refined .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;min-width:0}
+.auth-refined .form-grid>.field{min-width:0}
+.auth-refined .auth-recovery{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px 16px}
+.auth-refined .auth-recovery .link{max-width:100%;white-space:normal;text-align:left;line-height:1.45}
+.auth-refined .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.auth-refined .actions>.btn{min-width:0;white-space:normal}
+.auth-refined .auth-switch{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;line-height:1.5}
+.auth-refined .auth-recover-box{min-width:0;overflow-wrap:anywhere}
+.auth-refined .auth-recover-box .field{margin:11px 0}
+.auth-refined .error,.auth-refined .success{overflow-wrap:anywhere;line-height:1.45}
+@media(max-width:700px){
+ .auth-wrap.auth-refined{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;height:auto;overflow:visible}
+ .auth-refined .auth-main{flex:1 0 auto;min-height:100vh;min-height:100dvh;height:auto;justify-content:flex-start;align-items:center;padding:calc(18px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));gap:14px;background:linear-gradient(180deg,#102b50 0,#102b50 118px,#f5f7fa 118px,#f5f7fa 100%)}
+ .auth-refined .auth-mobile-brand{width:100%;max-width:520px;min-width:0;margin:0 auto 6px;gap:8px}
+ .auth-refined .auth-mobile-brand>span{flex:0 0 auto;white-space:nowrap}
+ .auth-refined .auth-card{width:100%;max-width:520px;margin:0 auto;padding:clamp(19px,5vw,26px);border-radius:18px}
+ .auth-refined .auth-card-mark{margin-bottom:19px}
+ .auth-refined .auth-heading{margin-bottom:15px}
+ .auth-refined .auth-heading h2{font-size:clamp(22px,6vw,27px);line-height:1.2}
+ .auth-refined .auth-heading p{font-size:13px}
+ .auth-refined .field{margin:11px 0}
+ .auth-refined .field input,.auth-refined .field select{min-height:48px;font-size:16px}
+ .auth-refined .form-grid{grid-template-columns:minmax(0,1fr);gap:0}
+ .auth-refined .auth-primary{min-height:49px;width:100%}
+ .auth-refined .auth-recovery{align-items:flex-start;flex-direction:column;gap:10px}
+ .auth-refined .auth-recovery .link{font-size:12px}
+ .auth-refined .actions{grid-template-columns:minmax(0,1fr)}
+ .auth-refined .auth-main-foot{width:100%;max-width:520px;margin:5px auto 0;text-align:center}
+}
+@media(max-width:380px){
+ .auth-refined .auth-main{padding-left:10px;padding-right:10px}
+ .auth-refined .auth-card{padding:18px 14px}
+ .auth-refined .auth-mobile-brand .brand{font-size:16px}
+ .auth-refined .auth-mobile-brand>span{font-size:7px;padding:6px 7px}
+ .auth-refined .auth-card-mark small{font-size:8px;letter-spacing:.7px}
+}
+@media(min-width:701px) and (max-width:1050px){
+ .auth-wrap.auth-refined{grid-template-columns:minmax(250px,.72fr) minmax(0,1.28fr)}
+ .auth-refined .brand-panel{padding:28px}
+ .auth-refined .auth-main{padding:28px 22px}
+ .auth-refined .auth-card{padding:26px}
+}
