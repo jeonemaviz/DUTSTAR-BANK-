@@ -140,7 +140,7 @@ module.exports = function createDutstarBackend(deps) {
   router.post("/push/test",current,wrap(async(req,res)=>{
     const config=vapidConfig();if(!config)return fail(res,503,"Push notifications are not configured on this environment.");
     const payload={title:"DUTSTAR BANK test alert",body:"Push notifications are working on this device.",page:req.user.role==="customer"?"Notifications":"Admin Dashboard",tag:"dutstar-test-"+Date.now(),category:"systemAlerts"};
-    if(req.user.role==="customer"){await ensureCustomerSchema(pool);await sendCustomerPush(pool,req.user.id,payload);return res.json({ok:true,message:"Test push request processed for this customer device."});}
+    if(req.user.role==="customer"){await ensureCustomerSchema(pool);const delivery=await sendCustomerPush(pool,req.user.id,payload);return res.json({ok:true,message:delivery?.sent?"Test alert sent to this device.":delivery?.skipped?"Push alerts are disabled for this notification category.":"Test request processed; check permission and subscription status.",delivery});}
     if(!["super_admin","staff_admin"].includes(req.user.role))return fail(res,403,"Administrator access is required.");
     await ensureAdminPushSchema(pool);const result=await sendAdminPush(pool,payload,req.user.id);
     res.json({ok:true,message:result.sent?"Test alert sent to "+result.sent+" registered device(s).":"Test alert processed; check device permission and subscription status.",delivery:result});
