@@ -162,5 +162,25 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
     const row=await pool.query("UPDATE public.admin_mailbox_messages SET folder='trash',updated_at=now() WHERE id=$1 RETURNING id",[id]);
     if(!row.rowCount)return fail(res,404,"Email not found.");res.json({ok:true});
   }));
+  router.delete("/mailbox/trash",wrap(async(req,res)=>{
+    await ensureSchema;
+    const result=await pool.query("DELETE FROM public.admin_mailbox_messages WHERE folder='trash' RETURNING id");
+    await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAILBOX_TRASH_EMPTIED',$2)",[req.user.id,"Permanently deleted "+result.rowCount+" trashed mailbox message(s)."]);
+    res.json({ok:true,deleted:result.rowCount});
+  }));
+  router.patch("/mailbox/thread/:key",wrap(async(req,res)=>{
+    await ensureSchema;const key=clean(req.params.key,128),folder=clean(req.body.folder,20);
+    if(!key||!["inbox","sent","drafts","archive","trash"].includes(folder))return fail(res,400,"Invalid conversation update.");
+    const result=await pool.query("UPDATE public.admin_mailbox_messages SET folder=$1,updated_at=now() WHERE thread_key=$2 RETURNING id",[folder,key]);
+    if(!result.rowCount)return fail(res,404,"Conversation not found.");res.json({ok:true,updated:result.rowCount,folder});
+  }));
+  router.delete("/mailbox/thread/:key",wrap(async(req,res)=>{
+    await ensureSchema;const key=clean(req.params.key,128);
+    if(!key)return fail(res,400,"Invalid conversation.");
+    const result=await pool.query("DELETE FROM public.admin_mailbox_messages WHERE thread_key=$1 AND folder='trash' RETURNING id",[key]);
+    if(!result.rowCount)return fail(res,404,"No trashed messages were found in this conversation.");
+    await pool.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,'ADMIN_MAILBOX_THREAD_DELETED',$2)",[req.user.id,"Permanently deleted "+result.rowCount+" trashed message(s) from conversation "+key.slice(0,24)+"."]);
+    res.json({ok:true,deleted:result.rowCount});
+  }));
   return router;
 };
