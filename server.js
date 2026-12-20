@@ -224,7 +224,9 @@ const neonSignupStore = AUTH_PROVIDER === "neon"
 const neonSessionManager = AUTH_PROVIDER === "neon"
   ? require("./lib/neon-session-manager").createNeonSessionManager({ auth: neonAuth, ensureLocalUser })
   : null;
-const neonAuthWebhook = AUTH_PROVIDER === "neon"
+// Keep the Neon email webhook available during the provider cutover, even while
+// existing customer authentication is still using the legacy provider.
+const neonAuthWebhook = process.env.NEON_AUTH_BASE_URL && process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL
   ? require("./lib/neon-auth-webhook").createNeonAuthWebhookHandler({
       neonAuthBaseUrl: process.env.NEON_AUTH_BASE_URL,
       resendApiKey: process.env.RESEND_API_KEY,
