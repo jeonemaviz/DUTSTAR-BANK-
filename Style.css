@@ -1874,3 +1874,63 @@ td{font-size:12px}
 .transfer-card .amount-input input{flex:1;min-width:0}
 @media(max-width:600px){.transfer-page-title{align-items:flex-start;flex-wrap:wrap;gap:4px}.transfer-page-title p{width:100%;font-size:11px}.transfer-card,.intl-wizard{padding:13px;border-radius:14px}.transfer-card .field,.intl-wizard .field{margin-bottom:11px}.transfer-card input,.transfer-card select,.transfer-card textarea,.intl-wizard input,.intl-wizard select,.intl-wizard textarea,.intl-wizard .country-picker-trigger{min-height:45px;font-size:14px;padding:10px 11px}.transfer-card textarea,.intl-wizard textarea{min-height:76px}.intl-wizard .transfer-steps{gap:5px;margin-bottom:12px}.intl-wizard .transfer-steps>span{font-size:10px}.intl-wizard .transfer-steps small{font-size:9px}.transfer-card .actions,.intl-wizard .actions{display:grid;grid-template-columns:1fr;gap:8px}.transfer-card .actions .btn,.intl-wizard .actions .btn{width:100%;min-height:44px}}
 @media(max-width:360px){.transfer-card,.intl-wizard{padding:11px}.transfer-card input,.transfer-card select,.transfer-card textarea,.intl-wizard input,.intl-wizard select,.intl-wizard textarea{font-size:13px}}
+
+
+/* Development preview dashboard refresh — premium compact banking layout */
+#view:has(.dash-balance-panel){display:grid;gap:15px;align-content:start}
+#view:has(.dash-balance-panel) .dash-balance-panel{border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:clamp(20px,3vw,30px);background:radial-gradient(circle at 92% 8%,rgba(48,191,184,.22),transparent 32%),linear-gradient(125deg,#0b2341 0%,#123b61 56%,#116b72 115%);box-shadow:0 18px 44px rgba(13,42,72,.18)}
+#view:has(.dash-balance-panel) .dash-balance-orbit{right:-15px;top:-115px;width:320px;height:320px;border-color:#ffffff20;box-shadow:0 0 0 42px #ffffff09,0 0 0 86px #ffffff06}
+#view:has(.dash-balance-panel) .dash-balance-amount{font-size:clamp(32px,5vw,48px);letter-spacing:-1.8px;line-height:1.08;margin:12px 0}
+#view:has(.dash-balance-panel) .dash-tier{margin-top:4px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);letter-spacing:.8px}
+#view:has(.dash-balance-panel) .account-tier-badge{display:inline-flex;margin:7px 0 0 6px;padding:5px 9px;border-radius:30px;background:rgba(214,182,110,.18);border:1px solid rgba(214,182,110,.38);color:#f0d99f;font-size:9px;font-weight:800;letter-spacing:.6px}
+#view:has(.dash-balance-panel) .dash-live-status{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);padding:8px 11px}
+#view:has(.dash-balance-panel) .dash-wallet-switch{margin-top:22px;padding-top:17px}
+#view:has(.dash-balance-panel) .wallet-switch-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+#view:has(.dash-balance-panel) .wallet-switch-head>span{font-size:9px;font-weight:800;letter-spacing:1.4px;color:#c7d9e4}
+#view:has(.dash-balance-panel) .balance-toggle{border:1px solid #ffffff35;border-radius:30px;background:#ffffff12;color:#fff;padding:7px 11px;font-size:10px;font-weight:700}
+#view:has(.dash-balance-panel) .dash-wallet-pills{gap:10px;scrollbar-width:thin;scrollbar-color:#ffffff45 transparent}
+#view:has(.dash-balance-panel) .dash-wallet-pill{min-width:128px;text-align:left;border-radius:12px;background:#ffffff0c;border-color:#ffffff25;padding:11px 13px;transition:background .18s,border-color .18s,transform .18s}
+#view:has(.dash-balance-panel) .dash-wallet-pill.selected{background:rgba(255,255,255,.2);border-color:rgba(220,195,132,.8);box-shadow:inset 0 0 0 1px rgba(220,195,132,.18)}
+#view:has(.dash-balance-panel) .dash-wallet-pill:hover{transform:translateY(-2px);background:#ffffff20}
+#view:has(.dash-balance-panel) .dash-wallet-pill strong{font-size:14px;letter-spacing:.1px}
+#view:has(.dash-balance-panel) .dash-stat-grid{gap:12px;margin:0}
+#view:has(.dash-balance-panel) .dash-stat{border:1px solid #e5ebf0;border-radius:14px;padding:16px 17px;box-shadow:0 5px 18px rgba(24,48,74,.045);transition:transform .18s,box-shadow .18s}
+#view:has(.dash-balance-panel) .dash-stat:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(24,48,74,.08)}
+#view:has(.dash-balance-panel) .dash-stat span{font-size:9px;letter-spacing:1.1px;color:#7b8b9c}
+#view:has(.dash-balance-panel) .dash-stat strong{font-size:clamp(14px,1.7vw,18px);color:#183653;letter-spacing:-.25px}
+#view:has(.dash-balance-panel) .dash-lower-grid{gap:15px}
+#view:has(.dash-balance-panel) .dash-actions-card,#view:has(.dash-balance-panel) .dash-activity-card{border:1px solid #e5ebf0;border-radius:16px;padding:18px;box-shadow:0 7px 24px rgba(24,48,74,.045)}
+#view:has(.dash-balance-panel) .dash-section-heading{margin-bottom:16px}
+#view:has(.dash-balance-panel) .dash-section-heading h3{font-size:17px;letter-spacing:-.3px}
+#view:has(.dash-balance-panel) .dash-section-kicker{font-size:9px;letter-spacing:1.5px;color:#178b91}
+#view:has(.dash-balance-panel) .dash-action-grid{gap:10px}
+#view:has(.dash-balance-panel) .dash-action-tile{position:relative;min-height:112px;border:1px solid #e7edf1;border-radius:13px;background:linear-gradient(145deg,#fff,#f8fafc);padding:14px;gap:7px}
+#view:has(.dash-balance-panel) .dash-action-tile>span{width:36px;height:36px;border-radius:11px;background:#e8f4f3;color:#087f87;font-size:20px}
+#view:has(.dash-balance-panel) .dash-action-tile b{font-size:12px;color:#1b3853}
+#view:has(.dash-balance-panel) .dash-action-tile small{font-size:10px;color:#7e8c9a}
+#view:has(.dash-balance-panel) .dash-action-tile:hover{border-color:#a8d4d2;background:#f3faf9;box-shadow:0 8px 18px rgba(8,127,135,.08)}
+#view:has(.dash-balance-panel) .dash-activity-card .table-wrap{border:0;box-shadow:none}
+#view:has(.dash-balance-panel) .dash-activity-card table{min-width:540px;font-size:12px}
+#view:has(.dash-balance-panel) .dash-activity-card th{color:#8291a0;font-size:9px;letter-spacing:.8px}
+#view:has(.dash-balance-panel) .dash-activity-card td{color:#344a60;padding-top:12px;padding-bottom:12px}
+#view:has(.dash-balance-panel) .dash-activity-card tbody tr:hover{background:#f6fafb}
+@media(max-width:700px){
+ #view:has(.dash-balance-panel){gap:11px}
+ #view:has(.dash-balance-panel) .dash-balance-panel{padding:18px 15px;border-radius:17px}
+ #view:has(.dash-balance-panel) .dash-balance-amount{font-size:32px}
+ #view:has(.dash-balance-panel) .dash-wallet-switch{margin-top:17px;padding-top:13px}
+ #view:has(.dash-balance-panel) .dash-wallet-pill{min-width:116px;padding:10px}
+ #view:has(.dash-balance-panel) .dash-stat-grid{gap:8px}
+ #view:has(.dash-balance-panel) .dash-stat{padding:12px 10px;border-radius:12px}
+ #view:has(.dash-balance-panel) .dash-stat span{font-size:8px;line-height:1.4}
+ #view:has(.dash-balance-panel) .dash-stat strong{font-size:12px;line-height:1.35}
+ #view:has(.dash-balance-panel) .dash-lower-grid{gap:11px}
+ #view:has(.dash-balance-panel) .dash-actions-card,#view:has(.dash-balance-panel) .dash-activity-card{padding:14px;border-radius:14px}
+ #view:has(.dash-balance-panel) .dash-action-tile{min-height:102px;padding:11px}
+ #view:has(.dash-balance-panel) .dash-activity-card table{min-width:510px}
+}
+@media(max-width:390px){
+ #view:has(.dash-balance-panel) .dash-stat-grid{grid-template-columns:1fr 1fr}
+ #view:has(.dash-balance-panel) .dash-stat:last-child{grid-column:1/-1}
+ #view:has(.dash-balance-panel) .dash-balance-amount{font-size:29px}
+}
