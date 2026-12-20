@@ -2663,3 +2663,87 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .customer-shell .tx-history-value>strong{font-size:8px}
  .customer-shell .tx-history-value .status{font-size:6px}
 }
+
+
+/* DUTSTAR BANK — production transaction history visual refinement */
+.customer-shell .content:has(.tx-history-page){background:#f5f8fc}
+.customer-shell .tx-history-page{gap:15px;padding-bottom:4px}
+.customer-shell .tx-history-header{align-items:center;padding:5px 2px 3px}
+.customer-shell .tx-history-header h1{font-size:clamp(25px,3vw,32px);letter-spacing:-.9px;color:#102f50}
+.customer-shell .tx-history-header p{font-size:12px;color:#71849a}
+.customer-shell .tx-history-kicker{color:#a77b35;letter-spacing:1.5px}
+.customer-shell .tx-history-summary{gap:12px}
+.customer-shell .tx-summary-card{min-height:82px;padding:15px 16px;border-color:#e3eaf2;border-radius:15px;background:#fff;box-shadow:0 5px 18px rgba(20,48,78,.045)}
+.customer-shell .tx-summary-icon{width:40px;height:40px;flex-basis:40px;border-radius:12px;background:#edf3f9;color:#315b82}
+.customer-shell .tx-summary-icon.tx-summary-in{background:#eaf6ef;color:#18794e}
+.customer-shell .tx-summary-icon.tx-summary-out{background:#eef1f6;color:#536a84}
+.customer-shell .tx-summary-icon.tx-summary-done{background:#fbf4e7;color:#9b742f}
+.customer-shell .tx-summary-card small{font-size:9px;letter-spacing:.85px;color:#71849a}
+.customer-shell .tx-summary-card strong{font-size:23px;color:#143555;letter-spacing:-.4px}
+.customer-shell .tx-summary-card>div>span{font-size:10px;color:#8292a4}
+.customer-shell .tx-history-toolbar{padding:12px;gap:11px;border-color:#e1e9f1;border-radius:14px;box-shadow:0 4px 15px rgba(20,48,78,.035)}
+.customer-shell .tx-history-search{height:44px;border-color:#e2eaf2;background:#f8fafd}
+.customer-shell .tx-history-search:focus-within{border-color:#8ba9c8;box-shadow:0 0 0 3px rgba(49,91,130,.09)}
+.customer-shell .tx-history-search input{font-size:12px}
+.customer-shell .tx-history-period{background:#f8fafd;border-color:#e2eaf2}
+.customer-shell .tx-history-panel{border-color:#e1e8f0;border-radius:16px;box-shadow:0 7px 24px rgba(20,48,78,.05)}
+.customer-shell .tx-history-panel-head{padding:19px 20px 15px}
+.customer-shell .tx-history-panel-head h2{font-size:16px;color:#163958}
+.customer-shell .tx-history-panel-head p{font-size:11px}
+.customer-shell .tx-history-sort{background:#eef3f8;color:#526d88;border-radius:8px}
+.customer-shell .tx-history-filters{gap:7px;padding:0 20px 13px;border-color:#eaf0f5}
+.customer-shell .tx-history-filter{min-height:34px;padding:8px 14px;border-radius:9px;font-size:11px;transition:background .15s ease,color .15s ease}
+.customer-shell .tx-history-filter:hover{background:#f3f6fa;color:#244d73}
+.customer-shell .tx-history-filter.is-active{background:#e8f0f8;color:#153f68;box-shadow:inset 0 0 0 1px #d9e5f0}
+.customer-shell .tx-history-row{min-height:76px;padding:13px 20px;grid-template-columns:42px minmax(0,1fr) minmax(105px,auto) 12px;gap:14px}
+.customer-shell .tx-history-row:hover{background:#f8fbfe}
+.customer-shell .tx-history-icon{width:41px;height:41px;border-radius:13px}
+.customer-shell .tx-history-copy{gap:5px}
+.customer-shell .tx-history-copy>strong{font-size:12px;color:#193a5a}
+.customer-shell .tx-history-copy>small{font-size:10px}
+.customer-shell .tx-history-copy .tx-history-reference{font-size:9px;color:#8c9bad}
+.customer-shell .tx-history-value{gap:6px;max-width:220px}
+.customer-shell .tx-history-value>strong{font-size:12px;letter-spacing:.05px}
+.customer-shell .tx-history-value .status{font-size:9px;padding:5px 8px;border-radius:20px}
+.customer-shell .tx-history-arrow{font-size:23px;color:#9aabba}
+.customer-shell .tx-history-empty{min-height:250px}
+.customer-shell .tx-history-empty>span{width:52px;height:52px;border-radius:16px;background:#edf3f9;color:#315b82}
+@media(max-width:760px){
+ .customer-shell .content:has(.tx-history-page){background:#f5f8fc;padding-top:12px}
+ .customer-shell .tx-history-page{gap:11px}
+ .customer-shell .tx-history-header{padding:2px 1px}
+ .customer-shell .tx-history-header h1{font-size:24px}
+ .customer-shell .tx-history-summary{gap:9px}
+ .customer-shell .tx-summary-card{min-height:72px;padding:11px;border-radius:13px}
+ .customer-shell .tx-summary-icon{width:34px;height:34px;flex-basis:34px}
+ .customer-shell .tx-summary-card strong{font-size:20px}
+ .customer-shell .tx-history-toolbar{padding:10px;border-radius:13px}
+ .customer-shell .tx-history-panel{border-radius:14px}
+ .customer-shell .tx-history-panel-head{padding:14px 13px 12px}
+ .customer-shell .tx-history-filters{gap:3px;padding:0 10px 11px}
+ .customer-shell .tx-history-filter{min-height:34px;padding:7px 3px;font-size:10px}
+ .customer-shell .tx-history-row{min-height:68px;grid-template-columns:35px minmax(0,1fr) minmax(78px,auto) 8px;gap:9px;padding:11px 10px}
+ .customer-shell .tx-history-icon{width:35px;height:35px}
+ .customer-shell .tx-history-copy>strong{font-size:11px}
+ .customer-shell .tx-history-value{max-width:34vw}
+ .customer-shell .tx-history-value>strong{font-size:10px}
+ .customer-shell .tx-history-value .status{font-size:8px;padding:4px 6px}
+}
+@media(max-width:390px){
+ .customer-shell .tx-history-header h1{font-size:22px}
+ .customer-shell .tx-history-summary{gap:7px}
+ .customer-shell .tx-summary-card{padding:9px}
+ .customer-shell .tx-summary-card small{font-size:7px}
+ .customer-shell .tx-summary-card strong{font-size:18px}
+ .customer-shell .tx-history-row{grid-template-columns:31px minmax(0,1fr) minmax(70px,auto) 7px;gap:7px;padding:10px 8px}
+ .customer-shell .tx-history-icon{width:31px;height:31px}
+ .customer-shell .tx-history-copy>strong{font-size:10px}
+ .customer-shell .tx-history-copy>small{font-size:8px}
+ .customer-shell .tx-history-value{max-width:31vw}
+ .customer-shell .tx-history-value>strong{font-size:9px}
+ .customer-shell .tx-history-value .status{font-size:7px;padding:3px 5px}
+}
+@media(max-width:330px){
+ .customer-shell .tx-history-row{grid-template-columns:28px minmax(0,1fr) minmax(64px,auto) 6px;gap:6px;padding:9px 6px}
+ .customer-shell .tx-history-value{max-width:64px}
+}
