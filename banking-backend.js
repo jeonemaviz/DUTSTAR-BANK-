@@ -427,15 +427,14 @@ router.put("/profile", current, wrap(async (req, res) => {
     const duplicateEmail=await pool.query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",[email,id]);
     if(duplicateEmail.rowCount)return fail(res,409,"That email address is already assigned to another account.");
     if(username){const duplicate=await pool.query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=$1 AND user_id<>$2 LIMIT 1",[username,id]);if(duplicate.rowCount)return fail(res,409,"That username is already assigned to another account.");}
-    if(target.auth_user_id&&email!==String(target.email).toLowerCase()&&deps.neonAuth){
-      return fail(res,409,"Changing a customer's sign-in email is temporarily disabled on Neon until the verified email-change workflow is enabled. No profile changes were saved.");
-    }
     if(target.auth_user_id&&email!==String(target.email).toLowerCase()&&!deps.supabaseAdmin&&!deps.neonAuth){
       return fail(res,503,"Email updates require an authentication administrator connection. No profile changes were saved.");
     }
     if(target.auth_user_id&&deps.neonAuth){
       if(!req.session?.neonAuthCookies?.length)return fail(res,401,"Your administrator session must be refreshed before editing customer authentication details.");
-      const authUpdate=await deps.neonAuth.adminUpdateUser(req.session.neonAuthCookies,{userId:target.auth_user_id,data:{name}});
+      const authData={name};
+      if(email!==String(target.email).toLowerCase())authData.email=email;
+      const authUpdate=await deps.neonAuth.adminUpdateUser(req.session.neonAuthCookies,{userId:target.auth_user_id,data:authData});
       if(authUpdate.error)return fail(res,400,"Neon Auth profile update failed: "+authUpdate.error.message);
     }else if(target.auth_user_id&&email!==String(target.email).toLowerCase()){
       const authUpdate=await deps.supabaseAdmin.auth.admin.updateUserById(target.auth_user_id,{email,email_confirm:true,user_metadata:{full_name:name}});
