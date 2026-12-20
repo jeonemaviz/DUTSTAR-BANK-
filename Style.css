@@ -2781,7 +2781,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .history-transaction-reference{color:#9aa6b3;font-size:9px;overflow-wrap:anywhere}
 .history-transaction-amount{display:grid;justify-items:end;gap:5px;white-space:nowrap;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
 .history-transaction-amount.is-incoming{color:#07845f}
-.history-transaction-amount.is-outgoing{color:#e58a24}
+.history-transaction-amount.is-outgoing{color:#dc2626}
 .history-transaction-amount>span{font-size:9px;font-weight:650;color:#8b9aaa}
 @media(max-width:700px){
  .history-list-toolbar{padding:9px 12px}
@@ -2806,8 +2806,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Direction-based colours for transaction activity and totals. */
 .history-transaction-icon.is-incoming{background:#eaf7f0;color:#07845f}
-.history-transaction-icon.is-outgoing{background:#fff2e5;color:#e58a24}
-.history-kpis strong.is-outgoing{color:#e58a24}
+.history-transaction-icon.is-outgoing{background:#fef2f2;color:#dc2626}
+.history-kpis strong.is-outgoing{color:#dc2626}
 .history-kpis strong.is-outgoing span{color:inherit}
 .history-kpis strong.is-credit span{color:inherit}
 .history-status i{display:none}
