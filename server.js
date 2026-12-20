@@ -460,7 +460,7 @@ app.post("/api/admin/users", current, admin, async (req, res) => {
 });
 
 // DUTSTAR-owned backend modules: independent implementation, no imported GLOBUS server code.
-app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies, supabaseAdmin }));
+app.use("/api", require("./banking-backend")({ pool, current, admin, superAdmin, currencies, supabaseAdmin, neonAuth }));
 app.use("/api", require("./mailbox-backend")({ pool, current, admin }));
 async function getWallet(uid, currency, runner) {
   const result = await (runner || pool).query("SELECT * FROM public.wallets WHERE user_id=$1 AND currency=$2", [uid, currency]);
@@ -725,6 +725,7 @@ async function ensureProfilePhotoSchema(){
   profilePhotoSchemaReady=(async()=>{
    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_path text");
    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_url text");
+   await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text NOT NULL DEFAULT 'default'");
   })().catch(error=>{profilePhotoSchemaReady=null;throw error});
  }
@@ -741,32 +742,17 @@ async function ensureCustomerProfileDetailsSchema(){
  }
  return customerProfileDetailsSchemaReady;
 }
-let profilePhotoBucketReady;
-async function ensureProfilePhotoBucket(){
- if(!supabaseAdmin)throw new Error("Profile photo storage is not configured.");
- if(!profilePhotoBucketReady){
-  profilePhotoBucketReady=(async()=>{
-   const bucket="dutstar-profile-photos";
-   const {data,error}=await supabaseAdmin.storage.getBucket(bucket);
-   if(!data){
-    const created=await supabaseAdmin.storage.createBucket(bucket,{public:true,fileSizeLimit:1048576,allowedMimeTypes:["image/jpeg","image/png","image/webp"]});
-    if(created.error && !/already exists/i.test(created.error.message||""))throw created.error;
-   }
-  })().catch(error=>{profilePhotoBucketReady=null;throw error});
- }
- return profilePhotoBucketReady;
-}
 app.get("/api/profile",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();await ensureCustomerProfileDetailsSchema();
-  const result=await query("SELECT u.name,u.email,u.account_no,u.status,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.nationality,cp.employment_status,cp.employer_name,cp.industry,cp.source_of_funds,cp.preferred_language,cp.statement_delivery,cp.residential_status,cp.tax_residence_country,cp.account_purpose,cp.next_of_kin_name,cp.next_of_kin_relationship,cp.next_of_kin_phone,cp.preferred_contact_method,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
+  const result=await query("SELECT u.name,u.email,u.account_no,u.status,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.nationality,cp.employment_status,cp.employer_name,cp.industry,cp.source_of_funds,cp.preferred_language,cp.statement_delivery,cp.residential_status,cp.tax_residence_country,cp.account_purpose,cp.next_of_kin_name,cp.next_of_kin_relationship,cp.next_of_kin_phone,cp.preferred_contact_method,cp.profile_photo_path,cp.profile_photo_url,cp.profile_photo_data,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
   const p=result.rows[0]||{};
   const profileEmail=String(p.email||req.user.email||"").trim().toLowerCase();
   const storedUsername=String(p.username||"").trim().toLowerCase();
   const emailLocalPart=profileEmail.split("@")[0]||"";
   const usernameIsUnclaimedPlaceholder=!!storedUsername&&!!emailLocalPart&&storedUsername===emailLocalPart;
   res.setHeader("Cache-Control","private, no-store");
-  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",residential_status:p.residential_status||"",tax_residence_country:p.tax_residence_country||"",account_purpose:p.account_purpose||"",next_of_kin_name:p.next_of_kin_name||"",next_of_kin_relationship:p.next_of_kin_relationship||"",next_of_kin_phone:p.next_of_kin_phone||"",preferred_contact_method:p.preferred_contact_method||"email",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
+  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",residential_status:p.residential_status||"",tax_residence_country:p.tax_residence_country||"",account_purpose:p.account_purpose||"",next_of_kin_name:p.next_of_kin_name||"",next_of_kin_relationship:p.next_of_kin_relationship||"",next_of_kin_phone:p.next_of_kin_phone||"",preferred_contact_method:p.preferred_contact_method||"email",profile_photo_data:p.profile_photo_data||p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
  }catch(error){next(error)}
 });
 app.put("/api/profile",current,async(req,res,next)=>{
@@ -826,29 +812,23 @@ app.put("/api/profile/avatar",current,async(req,res,next)=>{
   const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon"]);
   const avatar=String(req.body?.avatar||"default");
   if(!allowed.has(avatar))return res.status(400).json({error:"Choose a valid profile avatar."});
-  await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,updated_at=now()",[req.user.id,avatar]);
+  await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
  }catch(error){next(error)}
 });
 app.put("/api/profile/photo",current,async(req,res,next)=>{
  try{
-  await ensureProfilePhotoSchema();await ensureProfilePhotoBucket();
+  await ensureProfilePhotoSchema();
   const data=String(req.body?.photo||"");
   const match=data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/);
   if(!match)return res.status(400).json({error:"Upload a valid JPG, PNG or WebP image."});
   const mime=match[1],buffer=Buffer.from(match[2],"base64");
   if(!buffer.length||buffer.length>1048576)return res.status(413).json({error:"Profile photos must be smaller than 1 MB."});
-  const ext=mime==="image/jpeg"?"jpg":mime.split("/")[1];
-  const objectPath=req.user.id+"/"+crypto.randomUUID()+"."+ext,bucket="dutstar-profile-photos";
-  const uploaded=await supabaseAdmin.storage.from(bucket).upload(objectPath,buffer,{contentType:mime,cacheControl:"31536000",upsert:false});
-  if(uploaded.error)throw uploaded.error;
-  const publicUrl=supabaseAdmin.storage.from(bucket).getPublicUrl(objectPath).data.publicUrl;
-  const previous=await query("SELECT profile_photo_path FROM public.customer_profiles WHERE user_id=$1",[req.user.id]);
-  await query("INSERT INTO public.customer_profiles(user_id,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,$2,$3,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=EXCLUDED.profile_photo_url,updated_at=now()",[req.user.id,objectPath,publicUrl]);
-  const oldPath=previous.rows[0]?.profile_photo_path;
-  if(oldPath){const removed=await supabaseAdmin.storage.from(bucket).remove([oldPath]);if(removed.error)console.warn("Old profile photo cleanup failed:",removed.error.message)}
+  // Keep profile photos in the DUTSTAR database so profile uploads do not depend
+  // on a separate Supabase Storage project or public object URLs.
+  await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,$2,NULL,NULL,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=EXCLUDED.profile_photo_data,profile_photo_path=NULL,profile_photo_url=NULL,profile_avatar_key='default',updated_at=now()",[req.user.id,data]);
   res.setHeader("Cache-Control","private, no-store");
-  res.json({ok:true,profile_photo_data:publicUrl,profile_avatar_key:"default"});
+  res.json({ok:true,profile_photo_data:data,profile_avatar_key:"default"});
  }catch(error){next(error)}
 });
 app.get("/api/preferences", current, async (req,res,next) => {
