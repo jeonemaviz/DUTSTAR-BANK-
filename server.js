@@ -587,6 +587,21 @@ app.post("/api/password-reset/send-code", passwordResetSendLimiter, async (req,r
   }
   res.json({ok:true,message:"If this email belongs to a DUTSTAR account, a password reset code has been sent."});
 });
+app.post("/api/password-reset/verify-code", passwordResetConfirmLimiter, async (req,res) => {
+  if (!authReady(res)) return;
+  const email=String(req.body.email||"").trim().toLowerCase();
+  const otp=String(req.body.otp||"").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6,8}$/.test(otp)) {
+    return res.status(400).json({error:"Enter a valid email address and the complete verification code."});
+  }
+  if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
+  try {
+    await neonAuth.checkVerificationOtp({email,otp,type:"forget-password"});
+    return res.json({ok:true,verified:true,message:"Email verified. Create your new password."});
+  } catch (error) {
+    return res.status(400).json({error:"That verification code is invalid or expired. Request a new code and try again."});
+  }
+});
 app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,res) => {
   if (!authReady(res)) return;
   const email=String(req.body.email||"").trim().toLowerCase();
@@ -598,10 +613,12 @@ app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,
   if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
   try {
     await neonAuth.resetPasswordWithOtp({email,otp,password});
-    await neonSessionManager.clearLocalSession(req);
-    res.json({ok:true,message:"Your password has been set. You can now sign in with your email or username."});
+    const authenticated = await neonSessionManager.signInAfterPasswordReset(req,{email,password});
+    await audit(authenticated.localUser.id,"PASSWORD_RESET","Customer reset password using verified email OTP.");
+    return res.json({ok:true,user:publicUser(authenticated.localUser),message:"Your password has been updated. Opening your dashboard…"});
   } catch (error) {
-    res.status(400).json({error:"The code is invalid or expired, or the password could not be updated. Request a new code and try again."});
+    console.error("Password reset completion failed:",error.message);
+    return res.status(400).json({error:"The code is invalid or expired, or the password could not be updated. Request a new code and try again."});
   }
 });
 app.post("/api/login", authLoginLimiter, async (req, res) => {
