@@ -497,7 +497,7 @@ async function wallets(){
 async function walletDetails(){
  const rows=await api("/wallets"),w=rows.find(x=>x.currency===state.selectedCurrency)||rows.find(x=>x.status==="active");
  if(!w){setView('<div class="empty">No wallet available.</div>');return}
- const holder=(state.user?.name||"DUTSTAR CUSTOMER").toUpperCase(),accountNo=String(w.account_no||"PENDING"),walletId=String(w.id||"—");
+ const holder=(state.user?.name||"DUTSTAR CUSTOMER").toUpperCase(),accountNo=String(w.account_no||"PENDING"),walletId=String(w.id||"—"),num="•••• •••• •••• 0000",cvv="•••";
  const activity=(state.dashboard?.transactions||[]).filter(t=>String(t.currency||"").toUpperCase()===w.currency).slice(0,6);
  const incoming=activity.filter(t=>String(t.to_user_id)===String(state.user?.id)).reduce((n,t)=>n+Number(t.amount||0),0);
  const outgoing=activity.filter(t=>String(t.from_user_id)===String(state.user?.id)).reduce((n,t)=>n+Number(t.amount||0),0);
