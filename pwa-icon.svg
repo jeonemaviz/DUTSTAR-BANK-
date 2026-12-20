@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#102b50"/><path d="M256 72 414 164v184l-158 92L98 348V164z" fill="none" stroke="#d4b36a" stroke-width="22"/><path d="M256 142 352 198v116l-96 56-96-56V198z" fill="#183d67" stroke="#f2d38e" stroke-width="12"/><text x="256" y="282" text-anchor="middle" font-family="Arial,sans-serif" font-size="92" font-weight="800" fill="#fff">D</text><path d="M178 380h156" stroke="#d4b36a" stroke-width="12" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">DUTSTAR BANK</title><desc id="desc">Bank emoji above the DUTSTAR BANK wordmark.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#173d68"/><stop offset="1" stop-color="#091d38"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4dfa5"/><stop offset="1" stop-color="#c69a4c"/></linearGradient></defs>
+<rect width="512" height="512" rx="104" fill="url(#bg)"/>
+<circle cx="256" cy="190" r="132" fill="#fff" fill-opacity=".055" stroke="url(#gold)" stroke-width="5"/>
+<text x="256" y="245" text-anchor="middle" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif" font-size="172">🏦</text>
+<path d="M104 350h304" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+<text x="256" y="399" text-anchor="middle" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="43" font-weight="800" letter-spacing="2.5">DUTSTAR</text>
+<text x="256" y="444" text-anchor="middle" fill="#e8c987" font-family="Arial,Helvetica,sans-serif" font-size="29" font-weight="700" letter-spacing="8">BANK</text>
+</svg>
