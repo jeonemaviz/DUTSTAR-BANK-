@@ -20,8 +20,10 @@ if (!["supabase", "neon"].includes(AUTH_PROVIDER)) throw new Error("AUTH_PROVIDE
 // Supabase continues validating existing customer sessions and passwords.
 const DATABASE_PROVIDER = String(process.env.DATABASE_PROVIDER || AUTH_PROVIDER).trim().toLowerCase();
 if (!["supabase", "neon"].includes(DATABASE_PROVIDER)) throw new Error("DATABASE_PROVIDER must be supabase or neon.");
-// Keep Supabase available for the existing session store and rollback while Neon serves app data.
-const LEGACY_SUPABASE_DATABASE_URL = DATABASE_PROVIDER === "neon" && process.env.NEON_DATABASE_URL
+// Supabase standby is opt-in only. With the Neon cutover complete, no Supabase
+// database or session connection is created unless an operator explicitly enables it.
+const SUPABASE_SESSION_STANDBY = process.env.SUPABASE_SESSION_STANDBY === "true";
+const LEGACY_SUPABASE_DATABASE_URL = DATABASE_PROVIDER === "neon" && SUPABASE_SESSION_STANDBY
   ? (process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL || "")
   : "";
 const DATABASE_URL = DATABASE_PROVIDER === "neon"
@@ -46,8 +48,7 @@ const pool = new Pool({
   connectionTimeoutMillis: 15000
 });
 pool.on("error", err => console.error("PostgreSQL pool error:", err.message));
-// Keep a separate low-volume connection to the existing Supabase database during the Neon transition.
-// This pool is for availability checks/rollback readiness only; application writes use the Neon pool.
+// Optional legacy session pool; disabled by default after the Neon cutover.
 const legacySupabasePool = LEGACY_SUPABASE_DATABASE_URL && LEGACY_SUPABASE_DATABASE_URL !== DATABASE_URL
   ? new Pool({ connectionString: LEGACY_SUPABASE_DATABASE_URL, ssl: postgresSslOptions({ supabase: true }), max: 1, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, application_name: "dutstar-supabase-hot-standby" })
   : null;
@@ -55,20 +56,21 @@ if (legacySupabasePool) legacySupabasePool.on("error", err => console.error("Sup
 const sessionStorePool = DATABASE_PROVIDER === "neon" && legacySupabasePool
   ? legacySupabasePool
   : pool;
-if (!sessionStorePool) throw new Error("The Supabase session store is required when Neon data is used with Supabase authentication.");
+if (!sessionStorePool) throw new Error("A PostgreSQL session store is required.");
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-// Keep a Supabase Auth client available during the transition so existing Supabase
-// session tokens can still be validated after Neon Auth is enabled for new sign-ins.
-const supabase = SUPABASE_URL && SUPABASE_KEY
+// Create Supabase clients only when Supabase Auth is actively selected or its
+// explicitly enabled session standby is required.
+const SUPABASE_CLIENT_ENABLED = AUTH_PROVIDER === "supabase" || SUPABASE_SESSION_STANDBY;
+const supabase = SUPABASE_CLIENT_ENABLED && SUPABASE_URL && SUPABASE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       realtime: { transport: WebSocket }
     })
   : null;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const supabaseAdmin = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
+const supabaseAdmin = SUPABASE_CLIENT_ENABLED && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
 const adminEmail = (process.env.ADMIN_EMAIL || "offixiatoolz@gmail.com").trim().toLowerCase();
 const staffEmails = new Set((process.env.STAFF_EMAIL_ALLOWLIST || "bg.offixia@gmail.com").split(",").map(v => v.trim().toLowerCase()).filter(Boolean));
 const currencies = ["USD", "EUR", "GBP"];
