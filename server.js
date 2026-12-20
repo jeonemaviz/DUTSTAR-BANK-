@@ -370,7 +370,7 @@ async function current(req, res, next) {
     // Check their original tokens first; do not destroy or rewrite them merely
     // because the application has switched its new-login provider.
     if (req.session.authAccessToken && req.session.authRefreshToken) {
-      if (!supabase) return res.status(503).json({ error: "Supabase session compatibility is not configured." });
+      if (!supabase) return res.status(401).json({ error: "Your previous Supabase session has expired. Please sign in again using your account credentials." });
       const initialCacheKey = authCacheKey(req);
       const cached = authValidationCache.get(initialCacheKey);
       if (cached && cached.expiresAt > Date.now()) {
