@@ -2454,3 +2454,23 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .customer-shell .history-side .status{font-size:7px;padding:3px 5px}
  .customer-shell .history-main>strong{font-size:10px}
 }
+
+
+/* Let transaction history occupy the available app viewport */
+.customer-shell .main{display:flex;flex-direction:column;min-width:0;min-height:100vh;min-height:100dvh}
+.customer-shell .content:has(.history-page){flex:1 1 auto;display:flex;flex-direction:column;width:100%;min-height:calc(100vh - 70px);min-height:calc(100dvh - 70px);padding-top:clamp(14px,2vh,26px);padding-bottom:clamp(14px,2vh,28px)}
+.customer-shell .history-page{flex:1 1 auto;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto;align-content:stretch;gap:clamp(10px,1.5vh,16px)}
+.customer-shell .history-list-card{display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden}
+.customer-shell .history-list-head{flex:0 0 auto}
+.customer-shell .history-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;align-content:start}
+.customer-shell .history-row{flex:0 0 auto}
+.customer-shell .history-empty{min-height:100%;align-content:center}
+@media(max-width:760px){
+ .customer-shell .content:has(.history-page){min-height:calc(100vh - 62px - 78px);min-height:calc(100dvh - 62px - 78px);padding-top:12px;padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+ .customer-shell .history-page{gap:10px}
+ .customer-shell .history-list-card{min-height:220px}
+ .customer-shell .history-list{scrollbar-width:thin}
+}
+@media(max-width:390px){
+ .customer-shell .content:has(.history-page){min-height:calc(100vh - 62px - 76px);min-height:calc(100dvh - 62px - 76px);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
