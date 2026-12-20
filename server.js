@@ -758,8 +758,12 @@ app.get("/api/profile",current,async(req,res,next)=>{
   await ensureProfilePhotoSchema();await ensureCustomerProfileDetailsSchema();
   const result=await query("SELECT u.name,u.email,u.account_no,u.status,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.nationality,cp.employment_status,cp.employer_name,cp.industry,cp.source_of_funds,cp.preferred_language,cp.statement_delivery,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
   const p=result.rows[0]||{};
+  const profileEmail=String(p.email||req.user.email||"").trim().toLowerCase();
+  const storedUsername=String(p.username||"").trim().toLowerCase();
+  const emailLocalPart=profileEmail.split("@")[0]||"";
+  const usernameIsUnclaimedPlaceholder=!!storedUsername&&!!emailLocalPart&&storedUsername===emailLocalPart;
   res.setHeader("Cache-Control","private, no-store");
-  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:p.username||"",account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
+  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
  }catch(error){next(error)}
 });
 app.put("/api/profile",current,async(req,res,next)=>{
@@ -795,8 +799,11 @@ app.put("/api/profile/username",current,async(req,res,next)=>{
   await ensureCustomerProfileUsername();
   const username=String(req.body?.username||"").trim().toLowerCase();
   if(!/^[a-z0-9_]{6,12}$/.test(username))return res.status(400).json({error:"Username must be 6–12 letters, numbers or underscores."});
-  const existing=await query("SELECT username FROM public.customer_profiles WHERE user_id=$1",[req.user.id]);
-  if(existing.rows[0]?.username)return res.status(409).json({error:"Your username is already set and cannot be changed."});
+  const existing=await query("SELECT cp.username,u.email FROM public.customer_profiles cp JOIN public.users u ON u.id=cp.user_id WHERE cp.user_id=$1",[req.user.id]);
+  const storedUsername=String(existing.rows[0]?.username||"").trim().toLowerCase();
+  const emailLocalPart=String(existing.rows[0]?.email||"").trim().toLowerCase().split("@")[0]||"";
+  const isUnclaimedPlaceholder=!!storedUsername&&!!emailLocalPart&&storedUsername===emailLocalPart;
+  if(storedUsername&&!isUnclaimedPlaceholder)return res.status(409).json({error:"A username is already registered on this account. Contact support if you did not choose it."});
   const collision=await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=lower($1) AND user_id<>$2 LIMIT 1",[username,req.user.id]);
   if(collision.rowCount)return res.status(409).json({error:"That username is already in use. Choose another username."});
   await query("INSERT INTO public.customer_profiles(user_id,username,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,updated_at=now()",[req.user.id,username]);
