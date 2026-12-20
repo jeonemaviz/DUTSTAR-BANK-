@@ -380,7 +380,7 @@ async function loadPage(page,fromBack=false){
  syncdashboardTopbar();renderNav();
  $("#view").setAttribute("aria-busy","true");$("#view").innerHTML=`<section class="page-loading" role="status" aria-live="polite" aria-label="Loading ${esc(page)}"><span class="loading-mark" aria-hidden="true">🏦</span><b class="loading-title">Loading ${esc(page)}</b><div class="loading-progress" aria-hidden="true"><i></i></div><small class="loading-footnote">DUTSTAR BANK <span>•</span> SECURE dashboard</small></section>`;
  try{
-  if(["Overview","Wallets","Transfer","Budget Tracker","Loans"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
+  if(["Overview","Wallets","Wallet Details","Transfer","Budget Tracker","Loans"].includes(page)&&(!state.dashboard||Date.now()-state.dashboardLoadedAt>15000)){state.dashboard=await api("/dashboard");state.dashboardLoadedAt=Date.now()}
   if(loadId!==state.pageLoadId)return;
   const render=async()=>{
    if(page==="Overview"){const modeInfo=await api("/vault/modes");state.user.accountTierLabel=modeTierLabel(modeInfo.accountTier?.level);state.user.account_tier=modeInfo.accountTier?.name||"STANDARD";return overview()}
