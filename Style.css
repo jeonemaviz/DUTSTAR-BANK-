@@ -2803,3 +2803,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .history-transaction-amount{font-size:10px;max-width:29vw}
  .history-transaction-amount>span{font-size:8px}
 }
+
+/* Direction-based colours for transaction activity and totals. */
+.history-transaction-icon.is-incoming{background:#eaf7f0;color:#07845f}
+.history-transaction-icon.is-outgoing{background:#fff2e5;color:#e58a24}
+.history-kpis strong.is-outgoing{color:#e58a24}
+.history-kpis strong.is-outgoing span{color:inherit}
+.history-kpis strong.is-credit span{color:inherit}
+.history-status i{display:none}
