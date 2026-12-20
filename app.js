@@ -144,7 +144,8 @@ async function notificationsPage(){
  document.querySelectorAll("[data-notification-read]").forEach(btn=>btn.onclick=async()=>{try{await api("/notifications/"+btn.dataset.notificationRead+"/read",{method:"POST"});await refresh()}catch(e){toast(e.message,"error")}});
  document.querySelectorAll("[data-notification-delete]").forEach(btn=>btn.onclick=async()=>{try{await api("/notifications/"+btn.dataset.notificationDelete,{method:"DELETE"});await refresh();toast("Notification deleted.")}catch(e){toast(e.message,"error")}});
  $("#notificationSettingsLink").onclick=()=>{state.settingsSection="notifications";loadPage("Settings")};
- $("#customerPushEnable")?.addEventListener("click",()=>enableCustomerPushNotifications($("#customerPushEnable")));
+ $("#customerPushEnable")?.addEventListener("click",toggleCustomerPushNotifications);
+ refreshPushEnrollmentButton($("#customerPushEnable"),false);
  const badge=$("#notificationBadge");if(badge){badge.textContent=data.unreadCount>99?"99+":String(data.unreadCount);badge.classList.toggle("hidden",!data.unreadCount)}
 }
 
@@ -154,6 +155,38 @@ function pushApplicationServerKey(value){
  const raw=atob(base64+"=".repeat((4-base64.length%4)%4));
  return Uint8Array.from(raw,ch=>ch.charCodeAt(0));
 }
+
+async function refreshPushEnrollmentButton(button,admin=false){
+ if(!button||!("serviceWorker"in navigator))return;
+ try{
+  const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
+  button.dataset.enabled=subscription?"true":"false";
+  button.textContent=subscription?(admin?"Disable alerts":"Disable push notifications"):(admin?"Enable alerts":"Enable push notifications");
+  button.classList.toggle("is-enabled",!!subscription);
+ }catch{}
+}
+async function disablePushNotifications(button,admin=false){
+ if(button){button.disabled=true;button.textContent="Disabling…";}
+ try{
+  const registration=await navigator.serviceWorker.ready,subscription=await registration.pushManager.getSubscription();
+  if(subscription){
+   await api("/push/unsubscribe",{method:"POST",body:JSON.stringify({endpoint:subscription.endpoint})});
+   await subscription.unsubscribe();
+  }
+  if(button){button.dataset.enabled="false";button.textContent=admin?"Enable alerts":"Enable push notifications";button.classList.remove("is-enabled");}
+  toast("Push notifications are disabled on this device.");
+ }catch(error){toast(error.message||"Could not disable push notifications.","error");await refreshPushEnrollmentButton(button,admin);}
+ finally{if(button)button.disabled=false;}
+}
+async function toggleAdminPushNotifications(){
+ const button=$("#adminPushEnable");if(button?.dataset.enabled==="true")return disablePushNotifications(button,true);
+ return enableAdminPushNotifications();
+}
+async function toggleCustomerPushNotifications(){
+ const button=$("#customerPushEnable");if(button?.dataset.enabled==="true")return disablePushNotifications(button,false);
+ return enableCustomerPushNotifications(button);
+}
+
 async function enableAdminPushNotifications(){
  if(!isAdmin())return;
  const button=$("#adminPushEnable");if(button){button.disabled=true;button.textContent="Enabling…";}
@@ -205,7 +238,8 @@ function syncdashboardTopbar(){
  const markup=admin?`<header class="topbar admin-topbar"><button class="btn light global-return-btn" id="globalReturn" type="button" aria-label="Go back">↩ Back</button><div class="admin-topbar-brand"><span class="admin-topbar-mark">D</span><div><strong>DUTSTAR <b>ADMIN</b></strong><small>CONTROL CENTER</small></div><span class="admin-role-tag">ADMIN CONSOLE</span></div><div class="admin-topbar-context"><span class="admin-context-dot"></span><div><strong id="pageTitle">${esc(state.page==="Admin Dashboard"?"Admin overview":state.page)}</strong><small>Secure operations dashboard</small></div></div><div class="admin-topbar-actions"><button class="btn light" id="adminPushEnable" type="button">Enable alerts</button><button class="btn light admin-return-link" id="customerdashboardLink">Customer dashboard</button></div></header>`:`<header class="topbar"><div class="topbar-left"><button class="btn light global-return-btn" id="globalReturn" type="button" aria-label="Go back">↩</button><button class="profile-avatar-btn" id="headerProfile" type="button" aria-label="Open customer profile">${avatarContent(state.user)}</button><h2 id="pageTitle">${esc(state.page||"Overview")}</h2></div><div class="user-chip"><button type="button" class="notification-bell" id="notificationBell" aria-label="Open notifications"><span aria-hidden="true">🔔</span><i id="notificationBadge" class="notification-badge hidden">0</i></button><span class="user-name">${esc(state.user.name)}</span><button class="btn light" id="publicHomeLink">Public home</button><button class="btn light admin-return-link" id="customerdashboardLink">Customer dashboard</button><button class="btn light" id="logout">Sign out</button></div></header>`;
  if(current)current.outerHTML=markup;else main.insertAdjacentHTML("afterbegin",markup);
  $("#customerdashboardLink")?.addEventListener("click",()=>loadPage("Overview"));
- $("#adminPushEnable")?.addEventListener("click",enableAdminPushNotifications);
+ $("#adminPushEnable")?.addEventListener("click",toggleAdminPushNotifications);
+ refreshPushEnrollmentButton($("#adminPushEnable"),true);
  $("#globalReturn")?.addEventListener("click",()=>{if(window.history.length>1)window.history.back();else{const stack=readNavStack();if(stack.length>1){stack.pop();writeNavStack(stack);loadPage(stack[stack.length-1],true)}else loadPage(isAdmin()?"Admin Dashboard":"Overview")}});
  $("#headerProfile")?.addEventListener("click",()=>loadPage("Profile"));
  $("#publicHomeLink")?.addEventListener("click",()=>landing());
@@ -216,7 +250,8 @@ function syncdashboardTopbar(){
 function shell(){
  $("#app").innerHTML=`<div class="shell ${isAdmin()?"admin-shell":"customer-shell"} ${isAdmindashboard()?"admin-dashboard":""}"><button class="nav-backdrop" id="navBackdrop" aria-label="Close navigation"></button><aside class="sidebar" id="sidebar">${brand()}<nav class="nav" id="nav" aria-label="Main navigation"></nav><div class="side-foot">${isAdmindashboard()?"ADMIN CONTROL CENTER<br>Role-protected operations":"DUTSTAR BANK<br>Secure customer dashboard"}</div></aside><main class="main">${isAdmindashboard()?`<header class="topbar admin-topbar"><button class="btn light global-return-btn" id="globalReturn" type="button" aria-label="Go back">↩ Back</button><div class="admin-topbar-brand"><span class="admin-topbar-mark">D</span><div><strong>DUTSTAR <b>ADMIN</b></strong><small>ADMIN CONSOLE</small></div></div><div class="admin-topbar-context"><span class="admin-context-dot"></span><div><strong id="pageTitle">Admin Dashboard</strong><small>Management dashboard</small></div></div><div class="admin-topbar-actions"><span class="admin-topbar-user">${esc(state.user.name||"Administrator")}</span><button class="btn light" id="adminPushEnable" type="button">Enable alerts</button><button class="btn light admin-return-link" id="customerdashboardLink">Customer view</button></div></header>`:`<header class="topbar"><div class="topbar-left"><button class="btn light global-return-btn" id="globalReturn" type="button" aria-label="Go back">↩</button><button class="profile-avatar-btn" id="headerProfile" type="button" aria-label="Open customer profile"><span>${esc((state.user.name||"U").trim().charAt(0).toUpperCase())}</span></button><h2 id="pageTitle">Overview</h2></div><div class="user-chip"><button type="button" class="notification-bell" id="notificationBell" aria-label="Open notifications"><span aria-hidden="true">🔔</span><i id="notificationBadge" class="notification-badge hidden">0</i></button><span class="user-name">${esc(state.user.name)}</span><button class="btn light" id="publicHomeLink">Public home</button><button class="btn light admin-return-link" id="customerdashboardLink">Customer dashboard</button><button class="btn light" id="logout">Sign out</button></div></header>`}<div class="content" id="view"></div></main><nav class="mobile-tools" id="mobileTools" aria-label="${isAdmin()?"Administrator":"Customer"} quick navigation"></nav><div class="mobile-more-backdrop" id="mobileMoreBackdrop" hidden></div><div class="mobile-more-panel" id="mobileMorePanel" hidden></div></div>`;
  const closeNav=()=>{$("#sidebar").classList.remove("open");$("#navBackdrop").classList.remove("show");window.__dutstarOverlay=null};$("#headerProfile")?.addEventListener("click",()=>loadPage("Profile"));$("#navBackdrop").onclick=closeNav;$("#mobileMoreBackdrop").onclick=closeMobileMore;document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(!$("#mobileMorePanel")?.hidden)closeMobileMore();else if($("#sidebar")?.classList.contains("open"))closeNav()}});
- $("#publicHomeLink")?.addEventListener("click",()=>landing());$("#adminPushEnable")?.addEventListener("click",enableAdminPushNotifications);$("#customerdashboardLink")?.addEventListener("click",()=>loadPage("Overview"));$("#logout").onclick=async()=>{await api("/logout",{method:"POST"});state.user=null;try{sessionStorage.removeItem("dutstar.lastPage")}catch{}auth()};
+ $("#publicHomeLink")?.addEventListener("click",()=>landing());$("#adminPushEnable")?.addEventListener("click",toggleAdminPushNotifications);
+ refreshPushEnrollmentButton($("#adminPushEnable"),true);$("#customerdashboardLink")?.addEventListener("click",()=>loadPage("Overview"));$("#logout").onclick=async()=>{await api("/logout",{method:"POST"});state.user=null;try{sessionStorage.removeItem("dutstar.lastPage")}catch{}auth()};
  renderNav();renderMobileTools();loadHeaderProfilePhoto();initNotifications();const savedPage=sessionStorage.getItem("dutstar.lastPage");const allowed=navItems().map(x=>x[0]);const internalPages=["Private Vault","Wallet Details","International Transfer","Transaction Details",...(savedPage?.startsWith("Bill Payment - ")?[savedPage]:[])];const adminPages=["Admin Overview","Admin Dashboard","Users","Customers","Ledger Adjustments","All Transactions","International Operations","Restrictions","Audit Logs","Ledger Requests","Support"];const canRestore=allowed.includes(savedPage)||internalPages.includes(savedPage)||(isAdmin()&&adminPages.includes(savedPage));const pushTarget=new URLSearchParams(location.search).get("dutstarPush");const pushPage=isAdmin()&&["Admin Dashboard","Support","Mailbox"].includes(pushTarget)?pushTarget:(!isAdmin()&&pushTarget==="Notifications"?"Notifications":null);if(pushTarget)history.replaceState({}, "", location.pathname+location.hash);loadPage(pushPage||(savedPage&&canRestore?savedPage:"Overview"));preloaddashboardPages();
 }
 async function navigateFromButton(page,button){
