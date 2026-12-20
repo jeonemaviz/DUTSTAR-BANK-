@@ -2900,3 +2900,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-preferences-card{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:13px;background:#fbfcfd}
 .profile-preferences-card .profile-section-heading{margin-bottom:12px}
 .profile-preferences-card .profile-section-heading h2{font-size:15px}
+
+/* Expanded customer profile banking-information groups */
+.profile-subsection-heading{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:13px 0 2px;margin-top:5px;border-top:1px solid var(--line,#e5eaf0);color:var(--text,#263e57)}.profile-subsection-heading b{font-size:12px;font-weight:800}.profile-subsection-heading small{font-size:10px;color:var(--muted,#8290a0);line-height:1.5}
