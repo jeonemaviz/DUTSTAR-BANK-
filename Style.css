@@ -2994,3 +2994,35 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .mail-thread-message time{text-align:left}
  .mailbox-thread-row .mail-thread-meta{white-space:normal}
 }
+
+
+/* Private Vault professional grouped messaging inbox */
+.vault-mail-chat-layout{display:grid;grid-template-columns:minmax(230px,34%) minmax(0,1fr);gap:12px;min-width:0;min-height:430px;margin-top:14px}
+.vault-mail-chat-list,.vault-mail-chat-view{min-width:0;border:1px solid var(--line);border-radius:15px;background:var(--surface,#fff);overflow:hidden}
+.vault-mail-chat-list{display:flex;flex-direction:column}
+.vault-mail-chat-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px;border-bottom:1px solid var(--line)}
+.vault-mail-chat-list-head>div{display:grid;gap:3px}.vault-mail-chat-list-head small{font-size:10px;color:var(--muted)}
+.vault-mail-chat-items{overflow-y:auto;max-height:520px}
+.vault-mail-chat-item{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:12px;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.vault-mail-chat-item:hover,.vault-mail-chat-item.is-unread{background:var(--surface-soft,#f3f7fb)}
+.vault-mail-chat-avatar{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:50%;background:#e7eef8;color:#193e67;font-weight:800}
+.vault-mail-chat-summary{display:grid;gap:4px;flex:1;min-width:0}
+.vault-mail-chat-summary b,.vault-mail-chat-summary small,.vault-mail-chat-summary>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vault-mail-chat-summary b{font-size:12px}.vault-mail-chat-summary small,.vault-mail-chat-summary>span{font-size:10px;color:var(--muted)}
+.vault-mail-chat-meta{display:grid;justify-items:end;gap:7px;flex:0 0 auto;color:var(--muted);font-size:9px}
+.vault-mail-chat-meta i{font-style:normal;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:20px;background:#174b7c;color:white;font-weight:800}
+.vault-mail-chat-view{display:flex;flex-direction:column;min-height:430px}
+.vault-mail-chat-placeholder{display:grid;place-content:center;justify-items:center;gap:10px;flex:1;min-height:300px;text-align:center;color:var(--muted)}
+.vault-mail-chat-placeholder>span{font-size:34px;color:#52749b}.vault-mail-chat-placeholder b{color:var(--text)}
+.vault-mail-chat-placeholder small{font-size:11px}
+.vault-mail-chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.vault-mail-chat-head>div{display:flex;align-items:center;gap:10px;min-width:0}
+.vault-mail-chat-head>div>div{display:grid;gap:3px;min-width:0}.vault-mail-chat-head b{overflow-wrap:anywhere}.vault-mail-chat-head small{font-size:10px;color:var(--muted)}
+.vault-mail-chat-stream{display:flex;flex-direction:column;gap:10px;flex:1;max-height:480px;min-height:260px;padding:14px;overflow-y:auto;background:var(--surface-soft,#f7f9fc)}
+.vault-mail-bubble{max-width:88%;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:13px;background:var(--surface,#fff);overflow-wrap:anywhere}
+.vault-mail-bubble.outgoing{align-self:flex-end;background:#eaf2fb;border-color:#d5e3f3}
+.vault-mail-bubble.incoming{align-self:flex-start}
+.vault-mail-bubble small,.vault-mail-bubble time{display:block;font-size:9px;color:var(--muted)}
+.vault-mail-bubble b{display:block;margin-top:5px;font-size:12px}.vault-mail-bubble p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55}
+.vault-mail-chat-reply{padding:11px;border-top:1px solid var(--line)}
+@media(max-width:700px){.vault-mail-chat-layout{grid-template-columns:minmax(0,1fr);min-height:0}.vault-mail-chat-items{max-height:300px}.vault-mail-chat-view{min-height:350px}.vault-mail-chat-stream{max-height:55vh;min-height:220px}.vault-mail-chat-head{align-items:flex-start;flex-wrap:wrap}.vault-mail-bubble{max-width:96%}}
