@@ -80,9 +80,9 @@ module.exports = function createDutstarBackend(deps) {
     res.json({notifications:items.rows,unreadCount:unread.rows[0]?.count||0,preferences:prefs.rows[0]?.preferences||{transactions:true,wallets:true,security:true,account:true,announcements:true}});
   }));
   router.put("/notifications/preferences", current, wrap(async(req,res)=>{
-    const allowed=["transactions","wallets","security","account","announcements"], input=req.body.preferences||{};
+    const allowed=["transactions","wallets","security","account","announcements","pushEnabled","push_transactions","push_wallets","push_security","push_account","push_announcements"], input=req.body.preferences||{};
     const preferences={};
-    for(const key of allowed) preferences[key]=typeof input[key]==="boolean"?input[key]:true;
+    for(const key of allowed) preferences[key]=typeof input[key]==="boolean"?input[key]:(key==="pushEnabled"?false:true);
     await pool.query("INSERT INTO public.user_notification_preferences(user_id,preferences,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(user_id) DO UPDATE SET preferences=EXCLUDED.preferences,updated_at=now()",[req.user.id,JSON.stringify(preferences)]);
     res.json({ok:true,preferences});
   }));
