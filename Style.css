@@ -2911,3 +2911,58 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Wallet detail responsive containment and restored visual card */
 .wallet-detail-page,.wallet-detail-page *{box-sizing:border-box}.wallet-detail-page{width:100%;max-width:100%;min-width:0;overflow-x:clip}.wallet-detail-page>*,.wallet-detail-page .wallet-account-panel,.wallet-detail-page .wallet-transaction-limits,.wallet-detail-page .wallet-recent-activity{min-width:0;max-width:100%}.wallet-detail-page .wallets-heading{min-width:0;flex-wrap:wrap}.wallet-detail-page .wallets-heading>div{min-width:0;max-width:100%}.wallet-detail-page .wallets-heading h1,.wallet-detail-page .wallets-heading p{overflow-wrap:anywhere}.wallet-detail-page .wallet-account-number{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;max-width:100%;flex-wrap:wrap}.wallet-detail-page .wallet-account-number>div{min-width:0;max-width:100%}.wallet-detail-page .wallet-account-number strong{display:block;overflow-wrap:anywhere;word-break:break-word}.wallet-detail-page .wallet-limit-control-head,.wallet-detail-page .wallet-limit-slider-line{min-width:0;max-width:100%;flex-wrap:wrap}.wallet-detail-page input[type=range]{min-width:0;max-width:100%}.wallet-detail-page .wallet-limit-number{min-width:0;max-width:100%}.wallet-detail-page .wallet-limit-number input{width:100%;min-width:0}.wallet-detail-page .wallet-activity-row{min-width:0;max-width:100%}.wallet-detail-page .wallet-activity-row>strong{max-width:42%;overflow-wrap:anywhere}.wallet-visual-card-wrap{width:100%;max-width:470px;min-width:0;margin:14px auto 18px}.wallet-detail-visual-card{width:100%;max-width:100%;height:auto;aspect-ratio:1.586/1;min-width:0}.wallet-detail-visual-card .dutstar-card-face{padding:clamp(13px,4vw,22px)}.wallet-detail-visual-card .dutstar-card-number{font-size:clamp(16px,4.5vw,23px);overflow-wrap:anywhere}.wallet-visual-card-account{display:grid;gap:5px;padding:9px 12px;background:#ffffff16;border:1px solid #ffffff30;border-radius:8px;overflow-wrap:anywhere}.wallet-visual-card-account small{font-size:8px;letter-spacing:.12em;color:#c4d6e5}.wallet-visual-card-account b{font:700 clamp(11px,3vw,15px) ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;overflow-wrap:anywhere}.wallet-detail-visual-card .dutstar-card-back p{margin:0;line-height:1.45}.wallet-detail-page .wallet-detail-hero-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:8px auto 16px}.wallet-detail-page .wallet-detail-hero-actions .wallet-card-hint{flex-basis:100%}
 @media(max-width:480px){.wallet-detail-page{gap:12px}.wallet-detail-page .wallets-heading{align-items:flex-start}.wallet-detail-page .wallet-account-panel>header{align-items:flex-start}.wallet-detail-page .wallet-detail-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wallet-detail-page .wallet-detail-visual-card{width:100%;height:auto;aspect-ratio:1.586/1}.wallet-detail-page .wallet-detail-visual-card .dutstar-card-face{padding:13px}.wallet-detail-page .wallet-detail-visual-card .dutstar-card-brand{font-size:16px}.wallet-detail-page .wallet-detail-visual-card .dutstar-card-chip{width:34px;height:25px}.wallet-detail-page .wallet-detail-visual-card .dutstar-card-number{font-size:clamp(14px,4.3vw,19px)}.wallet-detail-page .wallet-detail-visual-card .dutstar-card-currency{right:14px;top:55px}}
+
+
+/* Admin support inbox — responsive, non-overlapping layout */
+.admin-support-page{display:grid;gap:14px;width:100%;max-width:1120px;min-width:0}
+.admin-support-heading{align-items:flex-start;gap:12px;min-width:0}
+.admin-support-heading>div{min-width:0;flex:1}
+.admin-support-heading h1{overflow-wrap:anywhere;line-height:1.2}
+.admin-support-toolbar{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(190px,.8fr);gap:14px;align-items:end}
+.admin-support-toolbar .field{min-width:0;margin:0}
+.admin-support-toolbar input,.admin-support-toolbar select{width:100%;min-width:0;max-width:100%}
+.admin-support-list{display:grid;gap:10px;min-width:0}
+.admin-support-ticket{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;min-width:0;padding:15px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);box-shadow:0 3px 12px rgba(18,43,76,.035)}
+.admin-support-ticket[hidden]{display:none!important}
+.admin-support-ticket-main{display:grid;grid-template-columns:minmax(170px,1fr) minmax(150px,1.2fr) minmax(130px,.8fr);gap:16px;align-items:center;min-width:0}
+.admin-support-customer{display:flex;align-items:center;gap:10px;min-width:0}
+.admin-support-avatar{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:50%;background:#eaf1f7;color:#244d73;font-weight:800}
+.admin-support-customer>div,.admin-support-subject,.admin-support-activity{display:grid;gap:4px;min-width:0}
+.admin-support-customer strong,.admin-support-subject b{font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.admin-support-customer small,.admin-support-subject small,.admin-support-activity small,.admin-support-activity span{font-size:10px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;word-break:break-word}
+.admin-support-ticket-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.admin-support-ticket-actions .btn{white-space:normal;min-width:0;max-width:180px}
+.admin-support-count{margin:0;font-size:11px}
+.admin-support-empty{text-align:center;padding:28px}
+.admin-support-detail{min-width:0;scroll-margin-top:16px}
+.admin-support-conversation{display:grid;gap:14px;min-width:0;overflow:hidden}
+.admin-support-conversation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;min-width:0}
+.admin-support-conversation-head>div{min-width:0}
+.admin-support-conversation-head h2{font-size:18px;line-height:1.25;overflow-wrap:anywhere;margin:5px 0}
+.admin-support-conversation-head p{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
+.admin-support-eyebrow{font-size:9px;font-weight:800;letter-spacing:.12em;color:var(--muted)}
+.admin-support-conversation .support-messages{max-height:min(52vh,520px);min-height:100px;overscroll-behavior:contain;padding:12px;background:var(--surface,#f6f8fb);border:1px solid var(--line);border-radius:12px}
+.admin-support-conversation .support-message{max-width:100%;min-width:0;background:var(--card,#fff)}
+.admin-support-conversation .support-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.admin-support-compose{display:grid;gap:10px;min-width:0}
+.admin-support-compose .field{min-width:0;margin:0}
+.admin-support-compose textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.admin-support-compose-actions{display:grid;grid-template-columns:minmax(140px,1fr) auto;gap:12px;align-items:end}
+.admin-support-compose-actions .field{min-width:0}
+.admin-support-compose-actions select{width:100%;min-width:0}
+.admin-support-compose-actions .btn{min-width:120px;white-space:normal}
+@media(max-width:760px){
+ .admin-support-toolbar{grid-template-columns:minmax(0,1fr)}
+ .admin-support-ticket{grid-template-columns:minmax(0,1fr);gap:12px;padding:13px}
+ .admin-support-ticket-main{grid-template-columns:minmax(0,1fr);gap:10px}
+ .admin-support-ticket-actions{justify-content:space-between;flex-wrap:wrap}
+ .admin-support-ticket-actions .btn{max-width:none}
+ .admin-support-conversation-head{flex-wrap:wrap}
+ .admin-support-conversation-head .btn{max-width:100%}
+}
+@media(max-width:420px){
+ .admin-support-compose-actions{grid-template-columns:minmax(0,1fr)}
+ .admin-support-compose-actions .btn{width:100%}
+ .admin-support-ticket-actions{align-items:stretch;flex-direction:column}
+ .admin-support-ticket-actions .btn{width:100%}
+}
