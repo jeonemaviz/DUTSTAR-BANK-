@@ -540,15 +540,38 @@ async function finance(){
  }catch(e){accountsHost.innerHTML='<div class="finance-empty"><b>Finance is temporarily unavailable</b><small>'+esc(e.message)+'</small><button class="btn light" id="financeRetry">Try again</button></div>';$("#financeRetry").onclick=finance}
 }
 async function transactions(){
- const rows=await api("/transactions");
+ const source=await api("/transactions");
+ const rows=Array.isArray(source)?source.slice():[];
  const isOutgoing=t=>/transfer|payment|bill|withdraw|fee|debit/i.test(String(t.type||"")+" "+String(t.description||""));
  const iconFor=t=>/transfer/i.test(String(t.type||""))?"⇄":/bill|payment/i.test(String(t.type||"")+" "+String(t.description||""))?"▤":/deposit|credit|fund/i.test(String(t.type||""))?"↙":"↗";
- const body=rows.map(t=>{
+ const timestamp=t=>{const value=Date.parse(t.created_at||"");return Number.isFinite(value)?value:0};
+ rows.sort((a,b)=>timestamp(b)-timestamp(a));
+ const renderRows=list=>list.map(t=>{
   const outgoing=isOutgoing(t),title=transactionTypeLabel(t.type),description=transactionDescriptionLabel(t.description)||title;
   return "<button type='button' class='history-row transaction-click-row' data-open-transaction='"+esc(t.id)+"' aria-label='View transaction "+esc(t.reference)+"'><span class='history-icon "+(outgoing?"is-outgoing":"is-incoming")+"' aria-hidden='true'>"+iconFor(t)+"</span><span class='history-main'><strong>"+esc(description)+"</strong><small>"+esc(title)+" <i>·</i> "+esc(t.created_at)+"</small><small class='history-reference'>"+esc(t.reference)+"</small></span><span class='history-side'><strong class='"+(outgoing?"history-debit":"history-credit")+"'>"+(outgoing?"−":"+")+fmt(t.amount,t.currency)+"</strong><span class='status "+esc(t.status)+"'>"+esc(transactionStatusLabel(t.status))+"</span></span><span class='history-chevron' aria-hidden='true'>›</span></button>";
  }).join("");
- setView('<section class="history-page"><div class="welcome history-heading"><div><span class="history-eyebrow">ACCOUNT ACTIVITY</span><h1>Transaction history</h1><div class="muted">Review your transfers, payments and wallet activity.</div></div><button class="btn light" id="exportTransactions">Export CSV</button></div><section class="card history-list-card"><div class="history-list-head"><div><h2>All activity</h2><p>'+rows.length+' transaction'+(rows.length===1?"":"s")+'</p></div><span class="history-list-mark">RECENT &amp; PAST</span></div><div class="history-list">'+(body||'<div class="history-empty"><span>◷</span><strong>No transactions yet</strong><p>Your completed and pending account activity will appear here.</p></div>')+'</div></section><div id="transactionDetail"></div></section>');
- document.querySelectorAll("[data-open-transaction]").forEach(row=>row.addEventListener("click",()=>openCustomerTransaction(row.dataset.openTransaction)));
+ setView('<section class="history-page"><header class="history-heading"><div class="history-title-block"><span class="history-eyebrow">ACCOUNT ACTIVITY</span><h1>Transaction history</h1><p class="muted">Review your transfers, payments and wallet activity.</p></div><button class="btn light history-export" id="exportTransactions" type="button">↓ Export CSV</button></header><section class="history-controls" aria-label="Search and filter transaction history"><label class="history-search"><span aria-hidden="true">⌕</span><input id="historySearch" type="search" placeholder="Search description, reference or status" autocomplete="off" aria-label="Search transactions"></label><div class="history-filter-group" role="group" aria-label="Filter transaction direction"><button type="button" class="history-filter is-active" data-history-filter="all" aria-pressed="true">All activity</button><button type="button" class="history-filter" data-history-filter="in" aria-pressed="false">Money in</button><button type="button" class="history-filter" data-history-filter="out" aria-pressed="false">Money out</button></div></section><section class="card history-list-card"><div class="history-list-head"><div><h2>Activity records</h2><p id="historyCount" aria-live="polite">'+rows.length+' of '+rows.length+' transactions</p></div><span class="history-list-mark">NEWEST FIRST</span></div><div class="history-list" id="historyList">'+(rows.length?renderRows(rows):'<div class="history-empty"><span>◷</span><strong>No transactions yet</strong><p>Your account activity will appear here when available.</p></div>')+'</div></section><div id="transactionDetail"></div></section>');
+ let direction="all",query="";
+ const list=$("#historyList"),count=$("#historyCount"),search=$("#historySearch");
+ const applyHistoryFilter=()=>{
+  const filtered=rows.filter(t=>{
+   const outgoing=isOutgoing(t);
+   if(direction==="in"&&outgoing)return false;
+   if(direction==="out"&&!outgoing)return false;
+   if(query){const haystack=[t.reference,t.type,t.description,t.status,t.amount,t.currency,t.created_at].join(" ").toLowerCase();if(!haystack.includes(query))return false}
+   return true;
+  });
+  list.innerHTML=filtered.length?renderRows(filtered):'<div class="history-empty"><span>⌕</span><strong>No matching transactions</strong><p>Try a different search or activity filter.</p></div>';
+  count.textContent=filtered.length+" of "+rows.length+" transactions";
+  list.querySelectorAll("[data-open-transaction]").forEach(row=>row.addEventListener("click",()=>openCustomerTransaction(row.dataset.openTransaction)));
+ };
+ search.addEventListener("input",()=>{query=search.value.trim().toLowerCase();applyHistoryFilter()});
+ document.querySelectorAll("[data-history-filter]").forEach(button=>button.addEventListener("click",()=>{
+  direction=button.dataset.historyFilter;
+  document.querySelectorAll("[data-history-filter]").forEach(item=>{const active=item===button;item.classList.toggle("is-active",active);item.setAttribute("aria-pressed",String(active))});
+  applyHistoryFilter();
+ }));
+ applyHistoryFilter();
  $("#exportTransactions").onclick=()=>{const cols=["reference","type","amount","currency","status","created_at"];const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const csv=[cols.join(","),...rows.map(t=>cols.map(k=>q(t[k])).join(","))].join("\r\n");const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="dutstar-transactions.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)};
 }
 async function openCustomerTransaction(id){state.transactionId=id;return loadPage("Transaction Details");}
