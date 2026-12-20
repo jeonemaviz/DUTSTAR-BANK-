@@ -184,7 +184,7 @@ async function main() {
         );
       }
       await targetClient.query(
-        "select setval(pg_get_serial_sequence('public.audit_logs','id'),coalesce((select max(id) from public.audit_logs),1),exists(select 1 from public.audit_logs))"
+        "select setval(pg_get_serial_sequence('public.audit_logs','id')::regclass,coalesce((select max(id) from public.audit_logs),1),exists(select 1 from public.audit_logs))"
       );
       await targetClient.query("commit");
 
