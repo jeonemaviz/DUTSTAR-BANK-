@@ -727,6 +727,17 @@ async function ensureProfilePhotoSchema(){
  }
  return profilePhotoSchemaReady;
 }
+let customerProfileDetailsSchemaReady;
+async function ensureCustomerProfileDetailsSchema(){
+ if(!customerProfileDetailsSchemaReady){
+  customerProfileDetailsSchemaReady=(async()=>{
+   for(const [column,type] of [["city","text"],["state","text"],["postal_code","text"],["occupation","text"],["nationality","text"],["employment_status","text"],["employer_name","text"],["industry","text"],["source_of_funds","text"],["preferred_language","text"],["statement_delivery","text"]]){
+    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS "+column+" "+type);
+   }
+  })().catch(error=>{customerProfileDetailsSchemaReady=null;throw error});
+ }
+ return customerProfileDetailsSchemaReady;
+}
 let profilePhotoBucketReady;
 async function ensureProfilePhotoBucket(){
  if(!supabaseAdmin)throw new Error("Profile photo storage is not configured.");
@@ -744,11 +755,39 @@ async function ensureProfilePhotoBucket(){
 }
 app.get("/api/profile",current,async(req,res,next)=>{
  try{
-  await ensureProfilePhotoSchema();
-  const result=await query("SELECT u.name,u.email,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
+  await ensureProfilePhotoSchema();await ensureCustomerProfileDetailsSchema();
+  const result=await query("SELECT u.name,u.email,u.account_no,u.status,cp.username,cp.phone,cp.date_of_birth,cp.address_line,cp.city,cp.state,cp.country,cp.postal_code,cp.occupation,cp.nationality,cp.employment_status,cp.employer_name,cp.industry,cp.source_of_funds,cp.preferred_language,cp.statement_delivery,cp.profile_photo_path,cp.profile_photo_url,cp.profile_avatar_key FROM public.users u LEFT JOIN public.customer_profiles cp ON cp.user_id=u.id WHERE u.id=$1",[req.user.id]);
   const p=result.rows[0]||{};
   res.setHeader("Cache-Control","private, no-store");
-  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:p.username||"",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
+  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:p.username||"",account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",profile_photo_data:p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default"});
+ }catch(error){next(error)}
+});
+app.put("/api/profile",current,async(req,res,next)=>{
+ try{
+  await ensureCustomerProfileDetailsSchema();
+  const body=req.body||{};
+  const fields={
+   phone:String(body.phone||"").trim().slice(0,30),
+   date_of_birth:body.dateOfBirth?String(body.dateOfBirth).slice(0,10):null,
+   address_line:String(body.addressLine||"").trim().slice(0,160),
+   city:String(body.city||"").trim().slice(0,80),
+   state:String(body.state||"").trim().slice(0,80),
+   country:String(body.country||"").trim().slice(0,80),
+   postal_code:String(body.postalCode||"").trim().slice(0,20),
+   occupation:String(body.occupation||"").trim().slice(0,100),
+   nationality:String(body.nationality||"").trim().slice(0,80),
+   employment_status:String(body.employmentStatus||"").trim().slice(0,40),
+   employer_name:String(body.employerName||"").trim().slice(0,120),
+   industry:String(body.industry||"").trim().slice(0,80),
+   source_of_funds:String(body.sourceOfFunds||"").trim().slice(0,100),
+   preferred_language:String(body.preferredLanguage||"English").trim().slice(0,40),
+   statement_delivery:["email","download"].includes(body.statementDelivery)?body.statementDelivery:"email"
+  };
+  if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return res.status(400).json({error:"Enter a valid date of birth."});
+  const cols=Object.keys(fields),values=cols.map(k=>fields[k]),insertCols=["user_id",...cols,"updated_at"],placeholders=["$1",...cols.map((_,i)=>"$"+(i+2)),"now()"];
+  const updates=cols.map(k=>k+"=EXCLUDED."+k).concat("updated_at=now()");
+  await query("INSERT INTO public.customer_profiles("+insertCols.join(",")+") VALUES("+placeholders.join(",")+") ON CONFLICT(user_id) DO UPDATE SET "+updates.join(","),[req.user.id,...values]);
+  res.setHeader("Cache-Control","private, no-store");res.json({ok:true,message:"Your profile details have been saved."});
  }catch(error){next(error)}
 });
 app.put("/api/profile/avatar",current,async(req,res,next)=>{
