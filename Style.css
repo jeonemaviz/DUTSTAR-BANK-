@@ -2031,3 +2031,46 @@ td{font-size:12px}
  .activity-transaction-icon{width:29px;height:29px}
  .activity-transaction-amount{font-size:10px}
 }
+
+
+/* Refined transaction activity list and filters */
+.activity-transaction-filters{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(2,minmax(125px,.8fr));gap:8px;margin:0 0 8px}
+.activity-transaction-filters input,.activity-transaction-filters select{width:100%;min-width:0;min-height:40px;padding:9px 11px;border:1px solid #e2e9ed;border-radius:10px;background:#fbfcfd;color:#344c60;font:inherit;font-size:11px;outline:none}
+.activity-transaction-filters input:focus,.activity-transaction-filters select:focus{border-color:#16888d;box-shadow:0 0 0 3px #16888d18}
+.activity-transaction-row{grid-template-columns:40px minmax(0,1fr) auto;min-height:76px;padding:12px 8px;border-radius:10px}
+.activity-transaction-icon.incoming{background:#eaf7f0;color:#198653}
+.activity-transaction-icon.outgoing{background:#fff2ec;color:#c66b3e}
+.activity-transaction-icon.neutral{background:#edf3f8;color:#53718c}
+.activity-transaction-main{gap:3px}
+.activity-transaction-main>strong{font-size:12px}
+.activity-transaction-description{color:#596f82;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.activity-transaction-reference{color:#9aa5ae;font-size:8px;overflow-wrap:anywhere}
+.activity-transaction-meta{gap:7px;margin-top:3px}
+.activity-transaction-meta time{font-size:9px;color:#82919d}
+.activity-transaction-meta .status{padding:3px 7px;font-size:8px}
+.activity-transaction-meta .status.pending,.activity-transaction-meta .status.under_review{background:#fff5e6;color:#9a6a16}
+.activity-transaction-meta .status.rejected,.activity-transaction-meta .status.reversed,.activity-transaction-meta .status.flagged{background:#fff0ef;color:#b94b46}
+.activity-transaction-amount.incoming{color:#16834f}
+.activity-transaction-amount.outgoing{color:#bd6240}
+.activity-transaction-amount.neutral{color:#1b3850}
+.activity-transaction-amount{font-variant-numeric:tabular-nums;font-size:13px}
+.activity-transaction-row:active{background:#eff8f7}
+@media(max-width:700px){
+ .activity-transaction-filters{grid-template-columns:1fr 1fr;gap:7px;margin-bottom:7px}
+ .activity-transaction-filters input{grid-column:1/-1}
+ .activity-transaction-filters input,.activity-transaction-filters select{min-height:42px;font-size:11px}
+ .activity-transaction-row{grid-template-columns:34px minmax(0,1fr) auto;gap:9px;min-height:74px;padding:11px 5px}
+ .activity-transaction-main>strong{font-size:11px}
+ .activity-transaction-description{font-size:9px}
+ .activity-transaction-reference{font-size:8px}
+ .activity-transaction-meta{gap:6px}
+ .activity-transaction-meta time{font-size:8px}
+ .activity-transaction-meta .status{font-size:7px;padding:3px 6px}
+ .activity-transaction-amount{font-size:11px}
+}
+@media(max-width:360px){
+ .activity-transaction-row{grid-template-columns:30px minmax(0,1fr) auto;gap:7px;padding:10px 2px}
+ .activity-transaction-icon{width:29px;height:29px}
+ .activity-transaction-amount{font-size:10px}
+ .activity-transaction-filters select{padding:8px 7px}
+}
