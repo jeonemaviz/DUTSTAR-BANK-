@@ -421,6 +421,49 @@ function superAdmin(req, res, next) {
   next();
 }
 
+const adminMagicLinkLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+app.post("/api/admin/users/:id/magic-link", current, admin, adminMagicLinkLimiter, async (req, res) => {
+  if (AUTH_PROVIDER !== "neon" || !neonAuth || typeof neonAuth.signInMagicLink !== "function") {
+    return res.status(503).json({ error: "Magic-link sign-in is not available in this authentication environment." });
+  }
+  const userId = String(req.params.id || "");
+  if (!/^\\d{1,18}$/.test(userId)) return res.status(400).json({ error: "Invalid customer account." });
+  try {
+    const result = await query("SELECT id,email,name,status,role FROM public.users WHERE id=$1 LIMIT 1", [userId]);
+    const target = result.rows[0];
+    if (!target || target.role !== "customer") return res.status(404).json({ error: "Customer account not found." });
+    if (target.status !== "active") return res.status(409).json({ error: "Activate this customer account before sending a sign-in link." });
+    await neonAuth.signInMagicLink({
+      email: target.email,
+      callbackURL: "https://dutstar.online/auth/magic-link/callback"
+    });
+    await audit(req.user.id, "ADMIN_MAGIC_SIGNIN_LINK_SENT", "Sent a one-time sign-in link to customer account " + target.id + ".");
+    return res.json({ ok: true, message: "A secure sign-in link has been sent to " + target.email + ". It expires in 5 minutes and can only be used once." });
+  } catch (error) {
+    console.error("Admin magic-link delivery request failed:", error.message);
+    return res.status(502).json({ error: "The sign-in link could not be sent. Check the authentication email delivery and try again." });
+  }
+});
+
+app.get("/auth/magic-link/callback", async (req, res) => {
+  const token = String(req.query.token || "");
+  if (!token || token.length > 256) return res.redirect(303, "/?authError=invalid_link");
+  if (AUTH_PROVIDER !== "neon" || !neonSessionManager || typeof neonSessionManager.signInWithMagicLink !== "function") {
+    return res.redirect(303, "/?authError=unavailable");
+  }
+  try {
+    const authenticated = await neonSessionManager.signInWithMagicLink(req, { token });
+    if (!authenticated.localUser || authenticated.localUser.status !== "active") {
+      await neonSessionManager.clearLocalSession(req);
+      return res.redirect(303, "/?authError=account_unavailable");
+    }
+    return res.redirect(303, "/");
+  } catch (error) {
+    console.warn("DUTSTAR magic-link verification failed:", error.message);
+    return res.redirect(303, "/?authError=expired_link");
+  }
+});
+
 app.post("/api/admin/users", current, admin, async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
