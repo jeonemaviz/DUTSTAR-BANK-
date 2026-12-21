@@ -1232,6 +1232,25 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
       await client.query("DELETE FROM public.wallets WHERE user_id=$1", [id]);
       await client.query("DELETE FROM public.users WHERE id=$1", [id]);
 
+      const integrity = (await client.query(
+        "SELECT " +
+        "(SELECT COUNT(*) FROM public.users WHERE id=$1) AS user_rows, " +
+        "(SELECT COUNT(*) FROM public.wallets WHERE user_id=$1) AS wallet_rows, " +
+        "(SELECT COUNT(*) FROM public.transactions WHERE from_user_id=$1 OR to_user_id=$1) AS transaction_rows, " +
+        "(SELECT COUNT(*) FROM public.finance_accounts WHERE user_id=$1) AS finance_account_rows, " +
+        "(SELECT COUNT(*) FROM public.finance_entries WHERE user_id=$1 OR wallet_id=ANY($2::bigint[])) AS finance_entry_rows, " +
+        "(SELECT COUNT(*) FROM public.ledger_postings WHERE wallet_id=ANY($2::bigint[]) OR transaction_id=ANY($3::bigint[])) AS ledger_posting_rows, " +
+        "(SELECT COUNT(*) FROM public.ledger_requests WHERE user_id=$1 OR transaction_id=ANY($3::bigint[])) AS ledger_request_rows, " +
+        "(SELECT COUNT(*) FROM public.international_transfer_requests WHERE user_id=$1) AS transfer_request_rows, " +
+        "(SELECT COUNT(*) FROM public.support_conversations WHERE user_id=$1) AS support_rows, " +
+        "(SELECT COUNT(*) FROM public.user_notifications WHERE user_id=$1) AS notification_rows, " +
+        "(SELECT COUNT(*) FROM public.vault_mailbox_messages WHERE user_id=$1) AS mailbox_rows, " +
+        "(SELECT COUNT(*) FROM public.customer_profiles WHERE user_id=$1) AS profile_rows",
+        [id, walletIds, transactionIds]
+      )).rows[0];
+      const remaining = Object.entries(integrity).filter(([, count]) => Number(count) > 0);
+      if (remaining.length) throw new Error("Deletion integrity check found remaining linked records: " + remaining.map(([name, count]) => name + "=" + count).join(", "));
+
       await client.query(
         "INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)",
         [req.user.id, "CUSTOMER_PERMANENTLY_DELETED", "Permanently deleted customer #" + id + " (" + String(target.email).slice(0, 180) + "), including linked transaction and ledger records."]
