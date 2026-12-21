@@ -1197,7 +1197,8 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
       const transactionIds = transactionRows.rows.map(row => row.id);
 
       await client.query("UPDATE public.admin_mailbox_messages SET created_by=NULL WHERE created_by=$1", [id]);
-      await client.query("UPDATE public.admin_restrictions SET created_by=NULL WHERE created_by=$1 OR removed_by=$1", [id]);
+      await client.query("DELETE FROM public.admin_restrictions WHERE created_by=$1 OR user_id=$1", [id]);
+      await client.query("UPDATE public.admin_restrictions SET removed_by=NULL WHERE removed_by=$1", [id]);
       await client.query("UPDATE public.admin_settings SET updated_by=NULL WHERE updated_by=$1", [id]);
       await client.query("UPDATE public.audit_logs SET actor_id=NULL WHERE actor_id=$1", [id]);
       await client.query("UPDATE public.international_transfer_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
@@ -1207,7 +1208,7 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
       await client.query("UPDATE public.support_messages SET sender_id=NULL WHERE sender_id=$1", [id]);
       await client.query("UPDATE public.transaction_status_history SET changed_by=NULL WHERE changed_by=$1", [id]);
       await client.query("UPDATE public.transactions SET created_by=NULL WHERE created_by=$1 AND from_user_id IS DISTINCT FROM $1 AND to_user_id IS DISTINCT FROM $1", [id]);
-      await client.query("UPDATE public.vault_access_grants SET granted_by=NULL WHERE granted_by=$1", [id]);
+      await client.query("DELETE FROM public.vault_access_grants WHERE granted_by=$1 OR user_id=$1", [id]);
       await client.query("UPDATE public.vault_mode_subscriptions SET granted_by=NULL WHERE granted_by=$1", [id]);
       await client.query("UPDATE public.wallet_controls SET updated_by=NULL WHERE updated_by=$1", [id]);
 
