@@ -260,7 +260,7 @@ app.post("/api/neon-auth/webhook", rateLimit({ windowMs: 60 * 1000, limit: 60, s
   return neonAuthWebhook(req, res);
 });
 app.use(session({
-  name: "dutstar.sid",
+  name: "dutstar.neon.sid",
   store: new PgSession({
     // Keep the existing signed DUTSTAR sessions in Supabase during the database-only cutover.
     pool: sessionStorePool,
@@ -279,8 +279,8 @@ app.use((req, res, next) => {
     const crypto = require("crypto");
     const cookieSignature = require("cookie-signature");
     const sessionTag = req.sessionID ? crypto.createHash("sha256").update(req.sessionID).digest("hex").slice(0, 10) : null;
-    const rawCookies = String(req.headers.cookie || "").split(";").map(value => value.trim()).filter(value => value.startsWith("dutstar.sid="));
-    const signedCookie = rawCookies[0] ? decodeURIComponent(rawCookies[0].slice("dutstar.sid=".length)) : "";
+    const rawCookies = String(req.headers.cookie || "").split(";").map(value => value.trim()).filter(value => value.startsWith("dutstar.neon.sid="));
+    const signedCookie = rawCookies[0] ? decodeURIComponent(rawCookies[0].slice("dutstar.neon.sid=".length)) : "";
     const cookieSessionId = signedCookie.startsWith("s:") ? cookieSignature.unsign(signedCookie.slice(2), process.env.SESSION_SECRET || "") : false;
     const cookieSessionTag = cookieSessionId ? crypto.createHash("sha256").update(cookieSessionId).digest("hex").slice(0, 10) : null;
     res.on("finish", () => {
