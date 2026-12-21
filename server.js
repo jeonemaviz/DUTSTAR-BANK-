@@ -277,17 +277,22 @@ app.use(session({
 app.use((req, res, next) => {
   if (req.path === "/api/login" || req.path === "/api/register" || req.path === "/api/verify-otp" || req.path === "/api/me") {
     const crypto = require("crypto");
+    const cookieSignature = require("cookie-signature");
     const sessionTag = req.sessionID ? crypto.createHash("sha256").update(req.sessionID).digest("hex").slice(0, 10) : null;
+    const rawCookies = String(req.headers.cookie || "").split(";").map(value => value.trim()).filter(value => value.startsWith("dutstar.sid="));
+    const signedCookie = rawCookies[0] ? decodeURIComponent(rawCookies[0].slice("dutstar.sid=".length)) : "";
+    const cookieSessionId = signedCookie.startsWith("s:") ? cookieSignature.unsign(signedCookie.slice(2), process.env.SESSION_SECRET || "") : false;
+    const cookieSessionTag = cookieSessionId ? crypto.createHash("sha256").update(cookieSessionId).digest("hex").slice(0, 10) : null;
     res.on("finish", () => {
+      const setCookie = res.getHeader("Set-Cookie");
+      const setCookieList = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
       console.log("AUTH_SESSION_DIAG", JSON.stringify({
-        path: req.path,
-        method: req.method,
-        status: res.statusCode,
-        sessionTag,
-        sessionCookieReceived: /(?:^|;\s*)dutstar\.sid=/.test(req.headers.cookie || ""),
+        path: req.path, method: req.method, status: res.statusCode, sessionTag, cookieSessionTag,
+        cookieMatchesSession: Boolean(cookieSessionId && cookieSessionId === req.sessionID),
+        sessionCookieCount: rawCookies.length,
         accessTokenPresent: Boolean(req.session && req.session.authAccessToken),
         refreshTokenPresent: Boolean(req.session && req.session.authRefreshToken),
-        setCookieIssued: Boolean(res.getHeader("Set-Cookie"))
+        setCookieIssued: setCookieList.length > 0, setCookieCount: setCookieList.length
       }));
     });
   }
