@@ -427,7 +427,7 @@ app.post("/api/admin/users/:id/magic-link", current, admin, adminMagicLinkLimite
     return res.status(503).json({ error: "Magic-link sign-in is not available in this authentication environment." });
   }
   const userId = String(req.params.id || "");
-  if (!/^\\d{1,18}$/.test(userId)) return res.status(400).json({ error: "Invalid customer account." });
+  if (!/^\d{1,18}$/.test(userId)) return res.status(400).json({ error: "Invalid customer account." });
   try {
     const result = await query("SELECT id,email,name,status,role FROM public.users WHERE id=$1 LIMIT 1", [userId]);
     const target = result.rows[0];
@@ -1142,7 +1142,7 @@ const adminDeleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, stand
 app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, async (req, res) => {
   const id = String(req.params.id || "");
   const confirmEmail = String(req.body && req.body.confirmEmail || "").trim().toLowerCase();
-  if (!/^\\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
+  if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
   if (!confirmEmail || confirmEmail.length > 254) return res.status(400).json({ error: "Enter the customer's email address to confirm permanent deletion." });
 
   let target;
