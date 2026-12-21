@@ -1137,6 +1137,117 @@ app.get("/api/admin/users", current, admin, async (req, res, next) => {
     res.json((await query("SELECT id,name,email,role,status,account_no,created_at FROM public.users ORDER BY id DESC")).rows);
   } catch (error) { next(error); }
 });
+
+const adminDeleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, async (req, res) => {
+  const id = String(req.params.id || "");
+  const confirmEmail = String(req.body && req.body.confirmEmail || "").trim().toLowerCase();
+  if (!/^\\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
+  if (!confirmEmail || confirmEmail.length > 254) return res.status(400).json({ error: "Enter the customer's email address to confirm permanent deletion." });
+
+  let target;
+  try {
+    target = await inTransaction(async client => {
+      const found = await client.query("SELECT id,name,email,role,status,auth_user_id FROM public.users WHERE id=$1 FOR UPDATE", [id]);
+      const user = found.rows[0];
+      if (!user || user.role !== "customer") throw Object.assign(new Error("Only customer accounts can be permanently deleted."), { status: 404 });
+      if (Number(user.id) === Number(req.user.id)) throw Object.assign(new Error("You cannot delete your own signed-in account."), { status: 409 });
+      if (String(user.email).toLowerCase() !== confirmEmail) throw Object.assign(new Error("The confirmation email does not match this customer account."), { status: 409 });
+      await client.query("UPDATE public.users SET status='restricted' WHERE id=$1", [id]);
+      return user;
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({ error: error.message || "Customer account could not be prepared for deletion." });
+  }
+
+  try {
+    if (target.auth_user_id) {
+      if (AUTH_PROVIDER === "neon") {
+        if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
+        const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
+        if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
+        await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
+      } else {
+        if (!supabaseAdmin) throw Object.assign(new Error("Authentication account deletion is not configured."), { status: 503 });
+        const removed = await supabaseAdmin.auth.admin.deleteUser(String(target.auth_user_id));
+        if (removed.error) throw removed.error;
+      }
+    }
+  } catch (error) {
+    await query("UPDATE public.users SET status=$1 WHERE id=$2 AND status='restricted'", [target.status, id]).catch(() => {});
+    const status = Number(error.status) >= 400 && Number(error.status) < 600 ? Number(error.status) : 502;
+    console.error("Customer authentication deletion failed:", error.message);
+    return res.status(status).json({ error: error.message || "The customer's sign-in identity could not be deleted. The customer record was preserved." });
+  }
+
+  try {
+    const deleted = await inTransaction(async client => {
+      const locked = await client.query("SELECT id,email,role,auth_user_id FROM public.users WHERE id=$1 FOR UPDATE", [id]);
+      const user = locked.rows[0];
+      if (!user || user.role !== "customer" || String(user.auth_user_id || "") !== String(target.auth_user_id || "")) {
+        throw new Error("Customer record changed during deletion. Review the account before retrying.");
+      }
+
+      const walletRows = await client.query("SELECT id FROM public.wallets WHERE user_id=$1", [id]);
+      const walletIds = walletRows.rows.map(row => row.id);
+      const transactionRows = await client.query(
+        "SELECT id FROM public.transactions WHERE from_user_id=$1 OR to_user_id=$1",
+        [id]
+      );
+      const transactionIds = transactionRows.rows.map(row => row.id);
+
+      await client.query("UPDATE public.admin_mailbox_messages SET created_by=NULL WHERE created_by=$1", [id]);
+      await client.query("UPDATE public.admin_restrictions SET created_by=NULL WHERE created_by=$1 OR removed_by=$1", [id]);
+      await client.query("UPDATE public.admin_settings SET updated_by=NULL WHERE updated_by=$1", [id]);
+      await client.query("UPDATE public.audit_logs SET actor_id=NULL WHERE actor_id=$1", [id]);
+      await client.query("UPDATE public.international_transfer_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
+      await client.query("UPDATE public.ledger_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
+      await client.query("UPDATE public.loan_applications SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
+      await client.query("UPDATE public.support_conversations SET assigned_to=NULL WHERE assigned_to=$1", [id]);
+      await client.query("UPDATE public.support_messages SET sender_id=NULL WHERE sender_id=$1", [id]);
+      await client.query("UPDATE public.transaction_status_history SET changed_by=NULL WHERE changed_by=$1", [id]);
+      await client.query("UPDATE public.transactions SET created_by=NULL WHERE created_by=$1 AND from_user_id IS DISTINCT FROM $1 AND to_user_id IS DISTINCT FROM $1", [id]);
+      await client.query("UPDATE public.vault_access_grants SET granted_by=NULL WHERE granted_by=$1", [id]);
+      await client.query("UPDATE public.vault_mode_subscriptions SET granted_by=NULL WHERE granted_by=$1", [id]);
+      await client.query("UPDATE public.wallet_controls SET updated_by=NULL WHERE updated_by=$1", [id]);
+
+      if (transactionIds.length) {
+        await client.query("DELETE FROM public.ledger_postings WHERE transaction_id = ANY($1::bigint[])", [transactionIds]);
+        await client.query("DELETE FROM public.transaction_notes WHERE transaction_id = ANY($1::bigint[])", [transactionIds]);
+        await client.query("DELETE FROM public.transaction_status_history WHERE transaction_id = ANY($1::bigint[])", [transactionIds]);
+        await client.query("DELETE FROM public.ledger_requests WHERE transaction_id = ANY($1::bigint[])", [transactionIds]);
+        await client.query("DELETE FROM public.transactions WHERE id = ANY($1::bigint[])", [transactionIds]);
+      }
+      if (walletIds.length) {
+        await client.query("DELETE FROM public.finance_entries WHERE wallet_id = ANY($1::bigint[])", [walletIds]);
+        await client.query("DELETE FROM public.ledger_postings WHERE wallet_id = ANY($1::bigint[])", [walletIds]);
+        await client.query("DELETE FROM public.wallet_controls WHERE wallet_id = ANY($1::bigint[])", [walletIds]);
+      }
+
+      await client.query("DELETE FROM public.international_transfer_requests WHERE user_id=$1", [id]);
+      await client.query("DELETE FROM public.ledger_requests WHERE user_id=$1", [id]);
+      await client.query("DELETE FROM public.finance_entries WHERE user_id=$1", [id]);
+      await client.query("DELETE FROM public.finance_accounts WHERE user_id=$1", [id]);
+      await client.query("DELETE FROM public.wallets WHERE user_id=$1", [id]);
+      await client.query("DELETE FROM public.users WHERE id=$1", [id]);
+
+      await client.query(
+        "INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)",
+        [req.user.id, "CUSTOMER_PERMANENTLY_DELETED", "Permanently deleted customer #" + id + " (" + String(target.email).slice(0, 180) + "), including linked transaction and ledger records."]
+      );
+      return { transactionCount: transactionIds.length, walletCount: walletIds.length };
+    });
+    authValidationCache.clear();
+    return res.json({
+      ok: true,
+      message: "Customer account and linked financial records were permanently deleted.",
+      deleted: { customer: 1, transactions: deleted.transactionCount, wallets: deleted.walletCount, authenticationIdentity: target.auth_user_id ? 1 : 0 }
+    });
+  } catch (error) {
+    console.error("Customer database deletion failed after authentication identity removal:", error.message);
+    return res.status(500).json({ error: "The sign-in identity was removed, but the customer data cleanup did not complete. Keep the account restricted and contact support before retrying." });
+  }
+});
 app.post("/api/admin/users/:id/status", current, admin, async (req, res) => {
   const id = Number(req.params.id);
   const status = req.body.status;
