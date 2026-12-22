@@ -108,12 +108,12 @@ module.exports = function createMailboxBackend({ pool, current, admin }) {
   router.use("/mailbox",current,admin);
   router.get("/mailbox",wrap(async(req,res)=>{
     await ensureSchema;
-    const folder=["inbox","sent","drafts","archive","trash"].includes(req.query.folder)?req.query.folder:"inbox";
+    const folder=["inbox","drafts","archive","trash"].includes(req.query.folder)?req.query.folder:"inbox";
     const search=clean(req.query.q,120);
-    const result=await pool.query(`SELECT id,direction,folder,from_email,from_name,to_emails,subject,preview,status,is_read,attachments,created_at,sent_at,received_at,thread_key
-      FROM public.admin_mailbox_messages WHERE folder=$1 AND ($2='' OR subject ILIKE '%'||$2||'%' OR from_email ILIKE '%'||$2||'%' OR preview ILIKE '%'||$2||'%')
-      ORDER BY created_at DESC LIMIT 100`,[folder,search]);
-    const counts=await pool.query("SELECT folder,count(*)::int AS count,count(*) FILTER(WHERE folder='inbox' AND is_read=false)::int AS unread FROM public.admin_mailbox_messages WHERE folder IN ('inbox','sent','drafts','archive','trash') GROUP BY folder");
+    const result=await pool.query(\`SELECT id,direction,folder,from_email,from_name,to_emails,subject,preview,status,is_read,attachments,created_at,sent_at,received_at,thread_key
+      FROM public.admin_mailbox_messages WHERE (($1='inbox' AND folder IN ('inbox','sent')) OR folder=$1) AND ($2='' OR subject ILIKE '%'||$2||'%' OR from_email ILIKE '%'||$2||'%' OR preview ILIKE '%'||$2||'%')
+      ORDER BY created_at DESC LIMIT 300\`,[folder,search]);
+    const counts=await pool.query("SELECT CASE WHEN folder IN ('inbox','sent') THEN 'inbox' ELSE folder END AS folder,count(*)::int AS count,count(*) FILTER(WHERE folder='inbox' AND is_read=false)::int AS unread FROM public.admin_mailbox_messages WHERE folder IN ('inbox','sent','drafts','archive','trash') GROUP BY 1");
     res.json({messages:result.rows,counts:counts.rows,address:ADDRESS});
   }));
   router.get("/mailbox/:id",wrap(async(req,res)=>{
