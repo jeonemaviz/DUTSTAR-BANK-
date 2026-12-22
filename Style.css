@@ -3235,3 +3235,47 @@ body:has(.whatsapp-mail-chat){overscroll-behavior:none}
  .admin-shell:has(.whatsapp-mail-chat) .main>.content{padding:6px!important;gap:0!important}
  .admin-shell .whatsapp-chat-stream .whatsapp-bubble{max-width:90%}
 }
+
+
+/* Admin mailbox: fixed viewport workspace with independent list and chat scrolling */
+.admin-shell:has(.mailbox-page){height:100dvh!important;min-height:0!important;max-height:100dvh!important;overflow:hidden!important;box-sizing:border-box}
+.admin-shell:has(.mailbox-page) .main{height:100%!important;min-height:0!important;max-height:100%!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+.admin-shell:has(.mailbox-page) .main>.topbar{flex:0 0 auto!important;min-height:54px;box-sizing:border-box}
+.admin-shell:has(.mailbox-page) .main>.content{height:0!important;min-height:0!important;max-height:none!important;flex:1 1 0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;padding:8px 12px!important;box-sizing:border-box}
+.admin-shell .mailbox-page,.admin-shell .mailbox-chat-page{position:relative;width:100%;height:100%!important;min-height:0!important;max-height:none!important;flex:1 1 0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;box-sizing:border-box;margin:0}
+.admin-shell .mailbox-layout{flex:1 1 0!important;min-height:0!important;max-height:none!important;overflow:hidden!important;display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr);gap:12px}
+.admin-shell .mailbox-folders,.admin-shell .mailbox-list-panel{min-width:0;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
+.admin-shell .mailbox-list-panel{display:flex;flex-direction:column}
+.admin-shell .mailbox-search{flex:0 0 auto;min-width:0}
+.admin-shell .mailbox-list{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.admin-shell .mailbox-chat-page{padding:0!important;gap:0!important;border:1px solid var(--line);border-radius:14px}
+.admin-shell .whatsapp-chat-header{flex:0 0 auto;min-height:62px;flex-wrap:nowrap;overflow:hidden}
+.admin-shell .whatsapp-chat-stream{flex:1 1 0!important;height:0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important}
+.admin-shell .whatsapp-chat-compose{flex:0 0 auto!important;max-height:none!important;overflow:visible!important;padding:9px 12px calc(9px + env(safe-area-inset-bottom))!important}
+.admin-shell .whatsapp-reply-compose{display:block;width:100%;min-width:0}
+.admin-shell .whatsapp-reply-meta{display:flex;align-items:center;gap:7px;min-width:0;margin-bottom:7px;color:#63717d;font-size:11px}
+.admin-shell .whatsapp-reply-meta strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#34475a;font-size:12px}
+.admin-shell .whatsapp-reply-close{width:28px;height:28px;flex:0 0 auto;border:0;border-radius:50%;background:#e7ebef;color:#425466;font-size:20px;cursor:pointer}
+.admin-shell .whatsapp-reply-entry{display:flex;align-items:flex-end;gap:9px;width:100%;min-width:0}
+.admin-shell .whatsapp-reply-entry textarea{flex:1;min-width:0;min-height:42px;max-height:112px;resize:none;overflow-y:auto;border:1px solid #d8e0e7;border-radius:22px;background:#fff;padding:11px 15px;font:inherit;font-size:14px;line-height:1.4;outline:none;box-sizing:border-box}
+.admin-shell .whatsapp-reply-entry textarea:focus{border-color:#8ba8c4;box-shadow:0 0 0 2px #8ba8c422}
+.admin-shell .whatsapp-send-btn{width:44px;height:44px;flex:0 0 44px;border:0;border-radius:50%;display:grid;place-items:center;background:#102b4c;color:#fff;font-size:20px;cursor:pointer;box-shadow:0 2px 6px #102b4c33}
+.admin-shell .whatsapp-send-btn:disabled{opacity:.55;cursor:wait}
+.admin-shell .whatsapp-reply-status{margin:3px 4px 0;font-size:10px;min-height:0}
+.admin-shell .mail-compose-fab{position:fixed;right:24px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:80}
+@media(max-width:700px){
+ .admin-shell:has(.mailbox-page){padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
+ .admin-shell:has(.mailbox-page) .main{height:calc(100dvh - 76px - env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 76px - env(safe-area-inset-bottom))!important}
+ .admin-shell:has(.mailbox-page) .main>.topbar{min-height:48px}
+ .admin-shell:has(.mailbox-page) .main>.content{padding:5px!important}
+ .admin-shell .mailbox-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr);gap:7px}
+ .admin-shell .mailbox-folders{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;overflow:visible}
+ .admin-shell .mailbox-folders>button{min-width:0;padding:8px 5px;font-size:11px}
+ .admin-shell .mailbox-list-panel{min-height:0}
+ .admin-shell .mailbox-search{display:flex;gap:6px}
+ .admin-shell .mailbox-search input{min-width:0;flex:1}
+ .admin-shell .whatsapp-chat-header{min-height:56px;padding:7px 9px}
+ .admin-shell .whatsapp-chat-stream{padding:10px 8px}
+ .admin-shell .whatsapp-chat-compose{padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important}
+ .admin-shell .mail-compose-fab{right:16px;bottom:calc(88px + env(safe-area-inset-bottom))}
+}
