@@ -1389,3 +1389,23 @@ boot().catch(error=>{
  if(app)app.innerHTML=`<main class="startup-error" role="alert"><h2>DUTSTAR BANK</h2><p>We couldn't restore your dashboard. Your session and saved page have not been cleared.</p><button class="btn" type="button" onclick="location.reload()">Try again</button></main>`;
  dismissStartupScreen();
 });
+
+
+/* Keep mailbox composer above the on-screen keyboard while chat header stays fixed */
+(()=>{
+ const updateMailboxKeyboardInset=()=>{
+  const chat=document.querySelector(".admin-shell .mailbox-chat-page");
+  if(!chat){document.documentElement.style.setProperty("--mail-keyboard-offset","0px");return;}
+  const viewport=window.visualViewport;
+  const inset=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;
+  document.documentElement.style.setProperty("--mail-keyboard-offset",inset+"px");
+ };
+ window.addEventListener("resize",updateMailboxKeyboardInset,{passive:true});
+ window.addEventListener("focusin",updateMailboxKeyboardInset);
+ window.addEventListener("focusout",()=>setTimeout(updateMailboxKeyboardInset,80));
+ if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",updateMailboxKeyboardInset,{passive:true});
+  window.visualViewport.addEventListener("scroll",updateMailboxKeyboardInset,{passive:true});
+ }
+ updateMailboxKeyboardInset();
+})();
