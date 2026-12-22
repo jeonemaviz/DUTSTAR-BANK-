@@ -3539,3 +3539,19 @@ body:has(.admin-shell .mailbox-chat-page){
   padding-bottom:calc(8px + env(safe-area-inset-bottom))!important;
  }
 }
+
+
+/* Messaging composer: seat the typing bar flush at the viewport bottom */
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose{
+ bottom:0!important;
+ padding-bottom:0!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose .whatsapp-reply-entry{
+ margin-bottom:0!important;
+}
+@media(max-width:700px){
+ .admin-shell .mailbox-chat-page .whatsapp-chat-compose{
+  bottom:0!important;
+  padding-bottom:0!important;
+ }
+}
