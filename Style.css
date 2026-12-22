@@ -3279,3 +3279,38 @@ body:has(.whatsapp-mail-chat){overscroll-behavior:none}
  .admin-shell .whatsapp-chat-compose{padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important}
  .admin-shell .mail-compose-fab{right:16px;bottom:calc(88px + env(safe-area-inset-bottom))}
 }
+
+
+/* Mailbox workspace: full available area and responsive compose overlay */
+.admin-shell:has(.mailbox-page) .main>.content{width:100%!important;min-width:0!important;padding:6px!important}
+.admin-shell .mailbox-page{width:100%!important;min-width:0!important}
+.admin-shell .mailbox-layout{width:100%!important;min-width:0!important;grid-template-columns:minmax(150px,210px) minmax(0,1fr)!important;gap:10px!important}
+.admin-shell .mailbox-list-panel{width:100%;min-width:0;min-height:0}
+.admin-shell .mailbox-list{width:100%;min-width:0}
+.admin-shell .mailbox-chat-page{width:100%!important;min-width:0!important}
+.admin-shell .mail-compose-fab{position:fixed!important;right:max(22px,env(safe-area-inset-right))!important;bottom:calc(24px + env(safe-area-inset-bottom))!important;z-index:1200;width:58px;height:58px;display:grid;place-items:center;box-shadow:0 8px 24px #102b4c45}
+.admin-shell .mail-compose-overlay{display:none;position:absolute;inset:0;z-index:1100;min-width:0;min-height:0;overflow:auto;background:#f5f7fa;padding:clamp(12px,2vw,24px);box-sizing:border-box}
+.admin-shell .mail-compose-overlay.is-open{display:block}
+.admin-shell .mail-compose-overlay .mail-compose{width:min(100%,820px);min-height:100%;margin:0 auto;padding:clamp(16px,3vw,30px);border:1px solid var(--line,#dce4ed);border-radius:16px;background:#fff;box-shadow:0 12px 34px #102b4c14;box-sizing:border-box;display:flex;flex-direction:column;gap:12px}
+.admin-shell .mail-compose-overlay .mail-compose-head{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;padding:4px 0 10px;background:#fff;z-index:1}
+.admin-shell .mail-compose-overlay .mail-compose-head h2{margin:0;font-size:20px}
+.admin-shell .mail-compose-overlay .field{width:100%;min-width:0;margin:0}
+.admin-shell .mail-compose-overlay .field input,.admin-shell .mail-compose-overlay .field textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.admin-shell .mail-compose-overlay .field input{min-height:46px}
+.admin-shell .mail-compose-overlay .field textarea{min-height:clamp(180px,38vh,420px);resize:vertical}
+.admin-shell .mail-compose-overlay .mail-compose-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:auto;padding-top:10px}
+.admin-shell .mail-compose-overlay .mail-compose-status{margin:0;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .admin-shell:has(.mailbox-page) .main>.content{padding:4px!important}
+ .admin-shell .mailbox-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important;gap:6px!important}
+ .admin-shell .mailbox-folders{width:100%;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ .admin-shell .mailbox-folders>button{min-width:0;white-space:nowrap}
+ .admin-shell .mailbox-list-panel{width:100%;min-height:0}
+ .admin-shell .mail-compose-fab{right:16px!important;bottom:calc(88px + env(safe-area-inset-bottom))!important;width:56px;height:56px}
+ .admin-shell .mail-compose-overlay{padding:10px}
+ .admin-shell .mail-compose-overlay .mail-compose{min-height:100%;padding:16px 13px;border-radius:12px;gap:10px}
+ .admin-shell .mail-compose-overlay .mail-compose-head h2{font-size:18px}
+ .admin-shell .mail-compose-overlay .field textarea{min-height:32vh}
+ .admin-shell .mail-compose-overlay .mail-compose-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-shell .mail-compose-overlay .mail-compose-actions .btn{min-width:0;width:100%}
+}
