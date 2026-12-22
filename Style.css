@@ -3455,3 +3455,52 @@ body:has(.admin-shell .mailbox-chat-page){position:fixed!important;inset:0!impor
  position:absolute!important;inset:0!important;width:100%!important;
  height:100%!important;max-height:100%!important;min-height:0!important;
 }
+
+
+/* Messaging: keep history independently scrollable and float the reply composer */
+.admin-shell .mailbox-chat-page.whatsapp-mail-chat{
+ position:relative!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-header{
+ position:absolute!important;top:0!important;left:0!important;right:0!important;
+ z-index:80!important;min-height:60px!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-stream{
+ position:absolute!important;top:60px!important;left:0!important;right:0!important;bottom:0!important;
+ height:auto!important;min-height:0!important;max-height:none!important;
+ overflow-x:hidden!important;overflow-y:auto!important;
+ padding:14px 14px 112px!important;
+ overscroll-behavior-y:contain!important;touch-action:pan-y!important;
+ -webkit-overflow-scrolling:touch!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose{
+ position:absolute!important;left:0!important;right:0!important;bottom:0!important;
+ z-index:90!important;width:100%!important;max-height:35dvh!important;
+ overflow-y:auto!important;overflow-x:hidden!important;
+ padding:10px 12px calc(10px + env(safe-area-inset-bottom))!important;
+ background:linear-gradient(180deg,transparent 0%,#ffffffeb 18%,#fff 55%)!important;
+ border-top:0!important;box-shadow:0 -8px 24px #102b4c12!important;
+ backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose .whatsapp-reply-entry{
+ width:min(100%,980px)!important;margin:0 auto!important;
+ padding:5px!important;border:1px solid #dce4eb!important;border-radius:28px!important;
+ background:#fff!important;box-shadow:0 5px 20px #102b4c20!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose .whatsapp-reply-meta,
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose .whatsapp-reply-status{
+ width:min(100%,980px)!important;margin-left:auto!important;margin-right:auto!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose textarea{
+ max-height:24dvh!important;overflow-y:auto!important;
+}
+@media(max-width:700px){
+ .admin-shell .mailbox-chat-page .whatsapp-chat-header{min-height:58px!important}
+ .admin-shell .mailbox-chat-page .whatsapp-chat-stream{
+  top:58px!important;padding:10px 8px 104px!important;
+ }
+ .admin-shell .mailbox-chat-page .whatsapp-chat-compose{
+  padding:8px 8px calc(8px + env(safe-area-inset-bottom))!important;
+ }
+ .admin-shell .mailbox-chat-page .whatsapp-chat-compose .whatsapp-reply-entry{gap:6px!important}
+}
