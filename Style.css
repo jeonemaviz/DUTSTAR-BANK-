@@ -3363,3 +3363,16 @@ body:has(.whatsapp-mail-chat){overscroll-behavior:none}
  .admin-shell .mailbox-chat-page .chat-contact-info p{display:none}
  .admin-shell .mailbox-chat-page .chat-header-actions .chat-icon-btn{width:32px;height:32px;flex-basis:32px}
 }
+
+
+/* Mailbox workspace: remove persistent mobile bottom navigation while messaging */
+@media(max-width:700px){
+ .admin-shell:has(.mailbox-page) #mobileTools,
+ .admin-shell:has(.mailbox-chat-page) #mobileTools,
+ .admin-shell:has(.mailbox-page) #mobileMoreBackdrop,
+ .admin-shell:has(.mailbox-page) #mobileMorePanel,
+ .admin-shell:has(.mailbox-chat-page) #mobileMoreBackdrop,
+ .admin-shell:has(.mailbox-chat-page) #mobileMorePanel{display:none!important}
+ .admin-shell:has(.mailbox-page) .main>.content{padding-bottom:4px!important}
+ .admin-shell:has(.mailbox-chat-page) .main>.content{padding-bottom:0!important}
+}
