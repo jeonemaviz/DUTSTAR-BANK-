@@ -3160,3 +3160,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .mail-compose-fab:active{transform:scale(.94)}
 .mail-compose-fab:focus-visible{outline:3px solid #d6b96d;outline-offset:4px}
 @media(max-width:620px){.mail-compose-fab{right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:56px;height:56px;font-size:35px}}
+
+
+/* Admin mailbox: compact conversation list without the empty reading pane */
+.mailbox-layout{grid-template-columns:175px minmax(0,1fr)!important;min-height:0!important}
+.mailbox-list-panel{grid-column:2;min-width:0;overflow:hidden}
+.mailbox-list{min-height:0}
+.mailbox-row.mailbox-thread-row{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:14px 16px;min-height:66px}
+.mailbox-sender{display:block;font-size:13px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--navy)}
+.mailbox-summary{display:block;font-size:12px;line-height:1.4;color:#536174;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mailbox-thread-row.unread .mailbox-summary{color:#26384d;font-weight:700}
+@media(max-width:620px){.mailbox-layout{grid-template-columns:1fr!important;gap:10px}.mailbox-list-panel{grid-column:1}.mailbox-folders{grid-template-columns:repeat(3,minmax(0,1fr))}.mailbox-row.mailbox-thread-row{padding:13px 14px}}
