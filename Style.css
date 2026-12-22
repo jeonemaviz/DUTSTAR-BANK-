@@ -3188,3 +3188,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .whatsapp-chat-compose{padding:10px 12px;background:#f4f5f6;border-top:1px solid #d9dfe4;flex:0 0 auto}.whatsapp-reply-launch{width:100%;border:0;border-radius:24px;padding:12px 16px;background:#fff;color:#68747e;text-align:left;font:600 14px inherit;box-shadow:0 1px 3px #00000012;cursor:pointer}.whatsapp-reply-launch span{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#102b4c;color:#fff;margin-right:8px;font-size:18px}
 .whatsapp-chat-compose .mail-compose{display:flex;flex-direction:column;gap:7px}.whatsapp-chat-compose .mail-compose-head{display:flex;align-items:center}.whatsapp-chat-compose .mail-compose-head h2{font-size:15px;margin:2px 0}.whatsapp-chat-compose .mail-compose .field{margin:3px 0}.whatsapp-chat-compose .mail-compose textarea{min-height:76px;max-height:180px}.whatsapp-chat-compose .mail-compose-actions{margin-top:5px;justify-content:flex-end}.whatsapp-chat-compose .mail-compose-status{margin:3px 0 0}
 @media(max-width:620px){.whatsapp-mail-chat{height:calc(100dvh - 205px);min-height:380px;border-radius:12px}.whatsapp-chat-stream{padding:12px 9px}.whatsapp-bubble{max-width:90%}.whatsapp-chat-header{padding:9px}.chat-contact-avatar{width:36px;height:36px}}
+
+
+/* Let the administrator chat occupy the full usable page area */
+.admin-shell:has(.whatsapp-mail-chat) .main{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.admin-shell:has(.whatsapp-mail-chat) .main>.content{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding-top:10px;padding-bottom:10px}
+.admin-shell .whatsapp-mail-chat{height:auto;min-height:0;max-height:none;flex:1 1 auto;width:100%;box-sizing:border-box;margin:0}
+.admin-shell .whatsapp-chat-stream{min-height:0;max-height:none}
+@media(max-width:700px){
+ .admin-shell:has(.whatsapp-mail-chat){height:100dvh;min-height:0;padding-bottom:calc(76px + env(safe-area-inset-bottom));overflow:hidden}
+ .admin-shell:has(.whatsapp-mail-chat) .main{height:calc(100dvh - 76px - env(safe-area-inset-bottom));min-height:0}
+ .admin-shell:has(.whatsapp-mail-chat) .main>.content{padding:8px 8px 8px;min-height:0}
+ .admin-shell .whatsapp-mail-chat{border-radius:12px}
+}
