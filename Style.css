@@ -3437,3 +3437,21 @@ body:has(.admin-shell .mailbox-chat-page){position:fixed!important;inset:0!impor
   padding-bottom:calc(8px + env(safe-area-inset-bottom))!important;
  }
 }
+
+
+/* Messaging chat: remove admin dashboard chrome and occupy the full viewport */
+.admin-shell:has(.mailbox-chat-page) .main>.topbar{display:none!important}
+.admin-shell:has(.mailbox-chat-page) .main{
+ position:fixed!important;inset:0!important;width:100%!important;
+ height:100dvh!important;max-height:100dvh!important;min-height:0!important;
+ margin:0!important;padding:0!important;overflow:hidden!important;
+}
+.admin-shell:has(.mailbox-chat-page) .main>.content{
+ position:absolute!important;inset:0!important;width:100%!important;
+ height:100%!important;max-height:100%!important;min-height:0!important;
+ margin:0!important;padding:0!important;overflow:hidden!important;
+}
+.admin-shell .mailbox-chat-page.whatsapp-mail-chat{
+ position:absolute!important;inset:0!important;width:100%!important;
+ height:100%!important;max-height:100%!important;min-height:0!important;
+}
