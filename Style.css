@@ -3555,3 +3555,19 @@ body:has(.admin-shell .mailbox-chat-page){
   padding-bottom:0!important;
  }
 }
+
+
+/* Keyboard-aware mailbox composer: move only the typing bar, never the header */
+.admin-shell .mailbox-chat-page .whatsapp-chat-compose{
+ bottom:var(--mail-keyboard-offset,0px)!important;
+ transition:bottom .12s ease-out;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-header{
+ top:0!important;transform:none!important;
+}
+.admin-shell .mailbox-chat-page .whatsapp-chat-stream{
+ top:58px!important;
+}
+@media(prefers-reduced-motion:reduce){
+ .admin-shell .mailbox-chat-page .whatsapp-chat-compose{transition:none!important}
+}
