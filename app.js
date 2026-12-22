@@ -1391,21 +1391,33 @@ boot().catch(error=>{
 });
 
 
-/* Keep mailbox composer above the on-screen keyboard while chat header stays fixed */
+/* Track the actual visible viewport so only the chat canvas resizes around the keyboard. */
 (()=>{
- const updateMailboxKeyboardInset=()=>{
+ const root=document.documentElement;
+ const updateMailboxViewport=()=>{
   const chat=document.querySelector(".admin-shell .mailbox-chat-page");
-  if(!chat){document.documentElement.style.setProperty("--mail-keyboard-offset","0px");return;}
+  if(!chat){
+   root.style.setProperty("--mail-viewport-height","100dvh");
+   root.style.setProperty("--mail-viewport-top","0px");
+   root.style.setProperty("--mail-keyboard-offset","0px");
+   return;
+  }
   const viewport=window.visualViewport;
-  const inset=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;
-  document.documentElement.style.setProperty("--mail-keyboard-offset",inset+"px");
+  const height=viewport?Math.max(1,viewport.height):window.innerHeight;
+  const top=viewport?Math.max(0,viewport.offsetTop):0;
+  root.style.setProperty("--mail-viewport-height",height+"px");
+  root.style.setProperty("--mail-viewport-top",top+"px");
+  root.style.setProperty("--mail-keyboard-offset","0px");
  };
- window.addEventListener("resize",updateMailboxKeyboardInset,{passive:true});
- window.addEventListener("focusin",updateMailboxKeyboardInset);
- window.addEventListener("focusout",()=>setTimeout(updateMailboxKeyboardInset,80));
+ const schedule=()=>{if(window.requestAnimationFrame)requestAnimationFrame(updateMailboxViewport);else updateMailboxViewport()};
+ window.addEventListener("resize",schedule,{passive:true});
+ window.addEventListener("orientationchange",schedule,{passive:true});
+ window.addEventListener("focusin",schedule);
+ window.addEventListener("focusout",()=>setTimeout(schedule,100));
  if(window.visualViewport){
-  window.visualViewport.addEventListener("resize",updateMailboxKeyboardInset,{passive:true});
-  window.visualViewport.addEventListener("scroll",updateMailboxKeyboardInset,{passive:true});
+  window.visualViewport.addEventListener("resize",schedule,{passive:true});
+  window.visualViewport.addEventListener("scroll",schedule,{passive:true});
  }
- updateMailboxKeyboardInset();
+ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
+ updateMailboxViewport();
 })();
