@@ -3152,3 +3152,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .auth-refined .auth-main{padding:28px 22px}
  .auth-refined .auth-card{padding:26px}
 }
+
+
+/* Floating administrator mailbox compose action */
+.mail-compose-fab{position:fixed;right:22px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:1200;width:58px;height:58px;border:0;border-radius:50%;display:grid;place-items:center;background:var(--navy,#102b4c);color:#fff;font:400 36px/1 Arial,sans-serif;box-shadow:0 8px 24px #102b4c45;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease}
+.mail-compose-fab:hover{transform:translateY(-2px);box-shadow:0 11px 28px #102b4c55}
+.mail-compose-fab:active{transform:scale(.94)}
+.mail-compose-fab:focus-visible{outline:3px solid #d6b96d;outline-offset:4px}
+@media(max-width:620px){.mail-compose-fab{right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:56px;height:56px;font-size:35px}}
