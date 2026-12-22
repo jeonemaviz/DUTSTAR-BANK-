@@ -3330,3 +3330,36 @@ body:has(.whatsapp-mail-chat){overscroll-behavior:none}
  .admin-shell .mailbox-chat-page .whatsapp-chat-stream{padding:10px 8px!important}
  .admin-shell .mailbox-chat-page .whatsapp-chat-compose{padding:8px 9px calc(8px + env(safe-area-inset-bottom))!important}
 }
+
+
+/* Mailbox conversation header: persistent, compact and keyboard-safe */
+.admin-shell .mailbox-chat-page .whatsapp-chat-header{
+ position:sticky!important;top:0!important;z-index:40!important;isolation:isolate;
+ display:flex!important;align-items:center!important;gap:10px!important;
+ min-height:66px!important;height:auto!important;flex:0 0 auto!important;
+ background:#102b4c!important;box-shadow:0 3px 12px #071b3028;
+ padding:10px clamp(12px,2vw,22px)!important;
+}
+.admin-shell .mailbox-chat-page .chat-back-btn{width:40px;height:40px;flex:0 0 40px;font-size:25px;line-height:1}
+.admin-shell .mailbox-chat-page .chat-contact-avatar{width:42px;height:42px;flex:0 0 42px}
+.admin-shell .mailbox-chat-page .chat-contact-info{flex:1 1 auto;min-width:0;overflow:hidden}
+.admin-shell .mailbox-chat-page .chat-contact-info h1{font-size:14px;font-weight:750;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-shell .mailbox-chat-page .chat-contact-info p{font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.admin-shell .mailbox-chat-page .chat-header-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:7px!important;flex:0 0 auto!important;margin-left:auto}
+.admin-shell .mailbox-chat-page .chat-header-actions .chat-icon-btn{width:38px;height:38px;flex:0 0 38px;font-size:18px;border:1px solid #ffffff24;background:#ffffff17}
+.admin-shell .mailbox-chat-page .chat-header-actions .chat-icon-btn:hover{background:#ffffff2b}
+.admin-shell .mailbox-chat-page .whatsapp-chat-stream{scroll-padding-top:8px;}
+@media(max-width:700px){
+ .admin-shell .mailbox-chat-page .whatsapp-chat-header{position:sticky!important;top:0!important;min-height:60px!important;padding:8px 9px!important;gap:8px!important}
+ .admin-shell .mailbox-chat-page .chat-back-btn{width:36px;height:36px;flex-basis:36px}
+ .admin-shell .mailbox-chat-page .chat-contact-avatar{width:36px;height:36px;flex-basis:36px;font-size:15px}
+ .admin-shell .mailbox-chat-page .chat-contact-info h1{font-size:13px}
+ .admin-shell .mailbox-chat-page .chat-contact-info p{font-size:10px}
+ .admin-shell .mailbox-chat-page .chat-header-actions{gap:5px!important}
+ .admin-shell .mailbox-chat-page .chat-header-actions .chat-icon-btn{width:34px;height:34px;flex-basis:34px;font-size:16px}
+}
+@media(max-width:380px){
+ .admin-shell .mailbox-chat-page .whatsapp-chat-header{gap:6px!important;padding-inline:7px!important}
+ .admin-shell .mailbox-chat-page .chat-contact-info p{display:none}
+ .admin-shell .mailbox-chat-page .chat-header-actions .chat-icon-btn{width:32px;height:32px;flex-basis:32px}
+}
