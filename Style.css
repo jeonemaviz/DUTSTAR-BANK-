@@ -3201,3 +3201,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .admin-shell:has(.whatsapp-mail-chat) .main>.content{padding:8px 8px 8px;min-height:0}
  .admin-shell .whatsapp-mail-chat{border-radius:12px}
 }
+
+
+/* Per-conversation dropdown navigation and actions */
+.mailbox-conversation-item{display:flex;align-items:center;gap:6px;position:relative;border-bottom:1px solid #e8edf2;min-width:0}
+.mailbox-conversation-item>.mailbox-row{flex:1;min-width:0;border:0;border-radius:0;text-align:left}
+.mail-conversation-menu{position:relative;flex:0 0 38px;align-self:center}
+.mail-conversation-menu>summary{list-style:none;cursor:pointer;width:34px;height:36px;display:grid;place-items:center;border-radius:10px;color:#526174;font-size:22px;font-weight:700}
+.mail-conversation-menu>summary::-webkit-details-marker{display:none}
+.mail-conversation-menu[open]>summary,.mail-conversation-menu>summary:hover{background:#edf2f7;color:#102b4c}
+.mail-conversation-menu-list{position:absolute;right:4px;top:calc(100% + 4px);z-index:30;min-width:190px;padding:6px;background:#fff;border:1px solid #dce4ed;border-radius:12px;box-shadow:0 12px 30px #102b4c22;display:grid;gap:3px}
+.mail-conversation-menu-list button{border:0;background:transparent;text-align:left;padding:10px 12px;border-radius:8px;color:#24364a;font-size:13px;cursor:pointer;white-space:nowrap}
+.mail-conversation-menu-list button:hover{background:#f0f4f8}
+@media(max-width:620px){.mail-conversation-menu-list{right:0;min-width:180px}}
