@@ -866,19 +866,19 @@ app.put("/api/profile/username",current,async(req,res,next)=>{
   if(!/^[a-z0-9_]{6,12}$/.test(username))return res.status(400).json({error:"Username must be 6–12 letters, numbers or underscores."});
   const existing=await query("SELECT cp.username,u.email FROM public.customer_profiles cp JOIN public.users u ON u.id=cp.user_id WHERE cp.user_id=$1",[req.user.id]);
   const storedUsername=String(existing.rows[0]?.username||"").trim().toLowerCase();
-  const emailLocalPart=String(existing.rows[0]?.email||"").trim().toLowerCase().split("@")[0]||"";
-  const isUnclaimedPlaceholder=!!storedUsername&&!!emailLocalPart&&storedUsername===emailLocalPart;
-  if(storedUsername&&!isUnclaimedPlaceholder)return res.status(409).json({error:"A username is already registered on this account. Contact support if you did not choose it."});
+  if(storedUsername===username)return res.json({ok:true,username,message:"Your username is already up to date."});
   const collision=await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=lower($1) AND user_id<>$2 LIMIT 1",[username,req.user.id]);
   if(collision.rowCount)return res.status(409).json({error:"That username is already in use. Choose another username."});
   await query("INSERT INTO public.customer_profiles(user_id,username,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,updated_at=now()",[req.user.id,username]);
-  res.json({ok:true,username,message:"Username saved successfully."});
+  await audit(req.user.id,"CUSTOMER_USERNAME_UPDATED","Customer changed their sign-in username.");
+  res.setHeader("Cache-Control","private, no-store");
+  res.json({ok:true,username,message:"Username updated successfully. You can use it on your next sign-in."});
  }catch(error){if(error.code==="23505")return res.status(409).json({error:"That username is already in use. Choose another username."});next(error)}
 });
 app.put("/api/profile/avatar",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();
-  const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon"]);
+  const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon","christmas"]);
   const avatar=String(req.body?.avatar||"default");
   if(!allowed.has(avatar))return res.status(400).json({error:"Choose a valid profile avatar."});
   await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
