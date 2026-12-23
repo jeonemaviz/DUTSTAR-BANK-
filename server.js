@@ -951,9 +951,10 @@ app.put("/api/profile/avatar",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();
   const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon","christmas"]);
-  const rawAvatar=String(req.body?.avatar||"default").trim();
-  const avatarAliases=new Map([["🎅","christmas"],["santa","christmas"],["christmas-avatar","christmas"],["holiday","christmas"]]);
-  const avatar=avatarAliases.get(rawAvatar.toLowerCase())||avatarAliases.get(rawAvatar)||rawAvatar.toLowerCase();
+  const rawAvatar=String(req.body?.avatar??req.body?.avatarKey??req.body?.profile_avatar_key??req.body?.key??"default").trim();
+  const normalizedAvatar=rawAvatar.normalize("NFKC").toLowerCase();
+  const avatarAliases=new Map([["🎅","christmas"],["santa","christmas"],["christmas-avatar","christmas"],["holiday","christmas"],["holiday-avatar","christmas"]]);
+  const avatar=/christmas|santa|🎅/iu.test(normalizedAvatar)?"christmas":(avatarAliases.get(normalizedAvatar)||normalizedAvatar);
   if(!allowed.has(avatar))return res.status(400).json({error:"Choose an avatar from the available gallery."});
   await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
