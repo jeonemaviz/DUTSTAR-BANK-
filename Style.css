@@ -3613,30 +3613,3 @@ body:has(.admin-shell .mailbox-chat-page){
  .admin-shell .mailbox-chat-page .whatsapp-chat-stream{top:58px!important;padding:10px 8px 108px!important}
  .admin-shell .mailbox-chat-page .whatsapp-chat-compose{bottom:0!important;padding:7px 8px 0!important}
 }
-
-
-/* Modern DUTSTAR landing-page monogram and bold wordmark */
-.public-brand{display:inline-flex;align-items:center;gap:12px;flex:0 0 auto;min-width:0;text-decoration:none}
-.public-monogram{position:relative;width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;overflow:hidden;border-radius:14px;background:linear-gradient(145deg,#173e66 0%,#0b2341 100%);border:1px solid #d9bd7e;box-shadow:0 5px 14px #102b501c;color:#fff}
-.public-monogram>span{font:900 30px/.9 Manrope,sans-serif;letter-spacing:-2px;transform:translateX(-1px)}
-.public-monogram>i{position:absolute;right:6px;top:5px;color:#e1c27d;font:normal 9px/1 Manrope,sans-serif}
-.public-wordmark{display:flex;flex-direction:column;justify-content:center;gap:2px;white-space:nowrap;line-height:1}
-.public-wordmark-main{font:900 21px/.95 Manrope,sans-serif;letter-spacing:-.85px;color:#102b50}
-.public-wordmark-bank{font:900 9px/1.2 Manrope,sans-serif;letter-spacing:3.1px;color:#b48d45}
-.public-footer .public-monogram{width:42px;height:42px;flex-basis:42px;border-radius:12px}
-.public-footer .public-monogram>span{font-size:26px}
-.public-footer .public-wordmark-main{font-size:18px}
-@media(max-width:800px){
- .public-brand{gap:9px}
- .public-monogram{width:43px;height:43px;flex-basis:43px;border-radius:12px}
- .public-monogram>span{font-size:27px}
- .public-wordmark-main{font-size:18px}
- .public-wordmark-bank{font-size:8px;letter-spacing:2.8px}
-}
-@media(max-width:390px){
- .public-brand{gap:7px}
- .public-monogram{width:39px;height:39px;flex-basis:39px}
- .public-monogram>span{font-size:25px}
- .public-wordmark-main{font-size:16px}
- .public-wordmark-bank{font-size:7px;letter-spacing:2.5px}
-}
