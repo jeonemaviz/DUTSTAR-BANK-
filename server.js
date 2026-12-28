@@ -1065,19 +1065,23 @@ app.post("/api/joint-account/applications",current,linkedAccountSendLimiter,asyn
  try{
   await ensureJointAccountSchema();
   const holderName=String(req.body?.holderName||"").trim().slice(0,80),holderEmail=String(req.body?.holderEmail||"").trim().toLowerCase(),holderAccount=String(req.body?.holderAccount||"").trim().toUpperCase(),relationship=String(req.body?.relationship||""),consent=req.body?.consent===true;
-  if(holderName.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(holderEmail)||holderAccount.length<4||holderAccount.length>32||!["spouse","family","business_partner","other"].includes(relationship)||!consent)return res.status(400).json({error:"Complete all details and confirm the proposed holder's consent."});
-  const holder=(await query("SELECT id,name,email,account_no,status FROM public.users WHERE lower(email)= $1 AND upper(account_no)= $2 AND role='customer' LIMIT 1",[holderEmail,holderAccount])).rows[0];
-  if(!holder)return res.status(404).json({error:"We could not match that email and account number to an existing DUTSTAR customer."});
-  if(String(holder.id)===String(req.user.id))return res.status(400).json({error:"You cannot add your own account as a joint holder."});
-  if(String(holder.status||"").toLowerCase()!=="active")return res.status(400).json({error:"The proposed holder's account must be active."});
-  if(holder.name.trim().toLowerCase()!==holderName.toLowerCase())return res.status(400).json({error:"The proposed holder name does not match the DUTSTAR account record."});
-  const duplicate=await query("SELECT 1 FROM public.joint_account_applications WHERE owner_user_id=$1 AND holder_user_id=$2 AND status IN ('pending','under_review','approved') LIMIT 1",[req.user.id,holder.id]);
-  if(duplicate.rowCount)return res.status(409).json({error:"A joint access request for this customer already exists."});
-  const reference="JNT-"+crypto.randomBytes(5).toString("hex").toUpperCase();
-  await query("INSERT INTO public.joint_account_applications(reference,owner_user_id,holder_user_id,holder_name,holder_email,holder_account_no,relationship) VALUES($1,$2,$3,$4,$5,$6,$7)",[reference,req.user.id,holder.id,holderName,holderEmail,holderAccount,relationship]);
-  await audit(req.user.id,"JOINT_ACCOUNT_APPLICATION_SUBMITTED",reference);
-  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Joint access request received","Your joint access request "+reference+" has been submitted for review.","{}"]);
-  res.status(201).json({ok:true,reference,message:"Joint access request submitted for review."});
+  const p=req.body?.permissions&&typeof req.body.permissions==="object"?req.body.permissions:{},limits=p.transferLimits&&typeof p.transferLimits==="object"?p.transferLimits:{};
+  const canViewBalances=p.canViewBalances===true,canViewTransactions=p.canViewTransactions===true,canTransfer=p.canTransfer===true;
+  let anyLimit=false;const savedLimits={};
+  for(const currency of currencies){const v=limits[currency]||{},per=Number(v.perTransfer||0),daily=Number(v.dailyLimit||0);if(!Number.isFinite(per)||!Number.isFinite(daily)||per<0||daily<0||(per===0)!==(daily===0)||(per>0&&daily<per))return res.status(400).json({error:"Enter valid per-transfer and daily limits before submitting."});if(per>0)anyLimit=true;savedLimits[currency]={perTransferCents:cents(per),dailyLimitCents:cents(daily)}}
+  if(holderName.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(holderEmail)||holderAccount.length<4||holderAccount.length>32||!["spouse","family","business_partner","other"].includes(relationship)||!consent)return res.status(400).json({error:"Complete the holder details and confirm their consent."});
+  if(!canViewBalances&&!canViewTransactions&&!canTransfer)return res.status(400).json({error:"Enable at least one permitted access option before submitting."});
+  if(canTransfer&&!anyLimit)return res.status(400).json({error:"Set a positive per-transfer and daily limit for at least one currency before enabling transfers."});
+  const holder=(await query("SELECT id,name,email,account_no,status FROM public.users WHERE lower(email)=$1 AND upper(account_no)=$2 AND role='customer' LIMIT 1",[holderEmail,holderAccount])).rows[0];
+  if(!holder)return res.status(404).json({error:"Delegated access is for an existing active DUTSTAR customer. Use Co-owned account to invite a new holder."});
+  if(String(holder.id)===String(req.user.id)||String(holder.status||"").toLowerCase()!=="active"||holder.name.trim().toLowerCase()!==holderName.toLowerCase())return res.status(400).json({error:"The holder must be a different active customer and the name must match their account record."});
+  const duplicate=await query("SELECT 1 FROM public.joint_account_applications WHERE owner_user_id=$1 AND lower(holder_email)=lower($2) AND status IN ('pending','under_review','approved') LIMIT 1",[req.user.id,holderEmail]);
+  if(duplicate.rowCount)return res.status(409).json({error:"An active or pending request already exists for this holder."});
+  const reference="JNT-"+crypto.randomBytes(5).toString("hex").toUpperCase(),saved={canViewBalances,canViewTransactions,canTransfer,transferLimits:savedLimits};
+  await query("INSERT INTO public.joint_account_applications(reference,owner_user_id,holder_user_id,holder_name,holder_email,holder_account_no,relationship,request_type,requested_permissions) VALUES($1,$2,$3,$4,$5,$6,$7,'delegated_access',$8::jsonb)",[reference,req.user.id,holder.id,holderName,holderEmail,holderAccount,relationship,JSON.stringify(saved)]);
+  await audit(req.user.id,"JOINT_DELEGATED_ACCESS_REQUEST_SUBMITTED",reference);
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Delegated access request received","Your request "+reference+" was submitted with the permissions you selected.","{}"]);
+  res.status(201).json({ok:true,reference,message:"Delegated-access request submitted with the selected permissions."});
  }catch(error){next(error)}
 });
 app.get("/api/admin/joint-account/applications",current,admin,async(req,res,next)=>{
