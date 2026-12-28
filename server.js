@@ -1084,6 +1084,54 @@ app.post("/api/joint-account/applications",current,linkedAccountSendLimiter,asyn
   res.status(201).json({ok:true,reference,message:"Delegated-access request submitted with the selected permissions."});
  }catch(error){next(error)}
 });
+app.post("/api/joint-account/co-owned/invitations",current,linkedAccountSendLimiter,async(req,res,next)=>{
+ try{
+  await ensureJointAccountSchema();
+  if(!process.env.RESEND_API_KEY||!process.env.RESEND_FROM_EMAIL)return res.status(503).json({error:"Co-owned account invitations are unavailable because email delivery is not configured."});
+  const holderName=String(req.body?.holderName||"").trim().slice(0,80),holderEmail=String(req.body?.holderEmail||"").trim().toLowerCase(),relationship=String(req.body?.relationship||""),consent=req.body?.consent===true;
+  if(holderName.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(holderEmail)||!["spouse","family","business_partner","other"].includes(relationship)||!consent)return res.status(400).json({error:"Enter the co-owner's full name and email, select the relationship and confirm their consent."});
+  if(holderEmail===String(req.user.email||"").toLowerCase())return res.status(400).json({error:"You cannot invite your own email as co-owner."});
+  const existing=(await query("SELECT id,name,email,account_no,status FROM public.users WHERE lower(email)=$1 AND role='customer' LIMIT 1",[holderEmail])).rows[0];
+  if(existing&&String(existing.status||"").toLowerCase()!=="active")return res.status(409).json({error:"The invited customer's existing account is not active."});
+  if(existing&&String(existing.name||"").trim().toLowerCase()!==holderName.toLowerCase())return res.status(400).json({error:"The invited name must match the existing DUTSTAR profile."});
+  const duplicate=await query("SELECT 1 FROM public.joint_account_applications WHERE owner_user_id=$1 AND lower(holder_email)=lower($2) AND status IN ('pending','under_review','approved') LIMIT 1",[req.user.id,holderEmail]);
+  if(duplicate.rowCount)return res.status(409).json({error:"An active or pending joint request already exists for this email."});
+  const reference="JNT-"+crypto.randomBytes(5).toString("hex").toUpperCase(),token=crypto.randomBytes(32).toString("hex"),hash=crypto.createHash("sha256").update(token).digest("hex");
+  const appRow=(await query("INSERT INTO public.joint_account_applications(reference,owner_user_id,holder_user_id,holder_name,holder_email,holder_account_no,relationship,status,request_type,requested_permissions) VALUES($1,$2,$3,$4,$5,$6,$7,'approved','co_owned',$8::jsonb) RETURNING id",[reference,req.user.id,existing?.id||null,holderName,holderEmail,existing?.account_no||"PENDING-REGISTRATION",relationship,JSON.stringify({canViewBalances:true,canViewTransactions:true,canTransfer:false})])).rows[0];
+  await query("INSERT INTO public.joint_account_coowned_invites(application_id,owner_user_id,email,invited_name,token_hash,expires_at) VALUES($1,$2,$3,$4,$5,now()+interval '72 hours')",[appRow.id,req.user.id,holderEmail,holderName,hash]);
+  const base=String(process.env.APP_URL||"https://dutstar.online").replace(/\/$/,""),url=base+"/?jointInvite="+encodeURIComponent(token);
+  const escHtml=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const emailResponse=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:process.env.RESEND_FROM_EMAIL,to:[holderEmail],subject:"DUTSTAR BANK co-owned account invitation",html:"<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172b45'><h2>DUTSTAR BANK · Co-owned account invitation</h2><p>Hello "+escHtml(holderName)+",</p><p>"+escHtml(req.user.name||"A DUTSTAR customer")+" has invited you to join a shared DUTSTAR BANK account as a co-owner.</p><p>Open the secure link to review the invitation and complete your registration. You will have your own sign-in and dedicated profile while sharing the joint account balance and account data.</p><p><a href='"+url+"' style='display:inline-block;padding:13px 20px;background:#123b62;color:#fff;text-decoration:none;border-radius:8px'>Review invitation & register</a></p><p>This link expires in 72 hours and is only for "+escHtml(holderEmail)+". Do not forward it.</p><p>If unexpected, ignore this email.</p><p>DUTSTAR BANK</p></div>"})});
+  if(!emailResponse.ok){await query("DELETE FROM public.joint_account_applications WHERE id=$1",[appRow.id]);return res.status(502).json({error:"The invitation email could not be delivered. No co-owned request was created."})}
+  await audit(req.user.id,"JOINT_COOWNED_INVITATION_SENT",reference);
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Co-owned invitation sent","An invitation was emailed to "+holderEmail+".","{}"]);
+  res.status(201).json({ok:true,reference,message:"Co-owner invitation email sent. The link expires in 72 hours."});
+ }catch(error){next(error)}
+});
+app.get("/api/joint-account/co-owned/invitations/:token",async(req,res,next)=>{
+ try{await ensureJointAccountSchema();const token=String(req.params.token||"");if(!/^[a-f0-9]{64}$/i.test(token))return res.status(404).json({error:"Invitation link is invalid or expired."});const hash=crypto.createHash("sha256").update(token).digest("hex");const row=(await query("SELECT i.email,i.invited_name,i.expires_at,i.status,o.name AS owner_name,a.reference FROM public.joint_account_coowned_invites i JOIN public.users o ON o.id=i.owner_user_id JOIN public.joint_account_applications a ON a.id=i.application_id WHERE i.token_hash=$1",[hash])).rows[0];if(!row||row.status!=="pending"||new Date(row.expires_at)<new Date())return res.status(410).json({error:"This invitation is invalid, already used or expired. Ask the owner to send a new link."});res.setHeader("Cache-Control","no-store");res.json({email:row.email,invitedName:row.invited_name,ownerName:row.owner_name,reference:row.reference,expiresAt:row.expires_at})}catch(error){next(error)}
+});
+app.post("/api/joint-account/co-owned/complete",current,async(req,res,next)=>{
+ try{
+  await ensureJointAccountSchema();const token=String(req.body?.token||"");if(!/^[a-f0-9]{64}$/i.test(token))return res.status(400).json({error:"Invitation link is invalid."});const hash=crypto.createHash("sha256").update(token).digest("hex");
+  const invite=(await query("SELECT i.*,a.id AS app_id,a.owner_user_id,a.reference FROM public.joint_account_coowned_invites i JOIN public.joint_account_applications a ON a.id=i.application_id WHERE i.token_hash=$1",[hash])).rows[0];
+  if(!invite||invite.status!=="pending"||new Date(invite.expires_at)<new Date())return res.status(410).json({error:"This invitation has expired or has already been used."});
+  if(String(req.user.email||"").toLowerCase()!==String(invite.email).toLowerCase())return res.status(403).json({error:"Sign in or register with the exact email address the invitation was sent to."});
+  if(String(req.user.name||"").trim().toLowerCase()!==String(invite.invited_name||"").trim().toLowerCase())return res.status(400).json({error:"Your registered full name must match the invited name. Ask the owner to correct the invitation if needed."});
+  if(String(req.user.id)===String(invite.owner_user_id))return res.status(400).json({error:"The account owner cannot accept their own invitation."});
+  const duplicate=(await query("SELECT 1 FROM public.joint_account_memberships WHERE application_id=$1",[invite.app_id])).rowCount;if(duplicate)return res.status(409).json({error:"This invitation has already been completed."});
+  await query("UPDATE public.joint_account_applications SET holder_user_id=$1,holder_name=$2,holder_account_no=(SELECT account_no FROM public.users WHERE id=$1),updated_at=now() WHERE id=$3",[req.user.id,req.user.name,invite.app_id]);
+  const member=(await query("INSERT INTO public.joint_account_memberships(application_id,owner_user_id,holder_user_id,status,can_view_balances,can_view_transactions,can_transfer,request_type,accepted_at) VALUES($1,$2,$3,'active',true,true,false,'co_owned',now()) RETURNING id",[invite.app_id,invite.owner_user_id,req.user.id])).rows[0];
+  await query("UPDATE public.joint_account_coowned_invites SET status='accepted',accepted_user_id=$1,accepted_at=now() WHERE id=$2 AND status='pending'",[req.user.id,invite.id]);
+  const details=JSON.stringify({membershipId:String(member.id),jointAccountReference:invite.reference});
+  await query("INSERT INTO public.customer_profiles(user_id,account_type,account_type_status,account_type_requested,account_type_details,account_type_updated_at,updated_at) VALUES($1,'joint','active',NULL,$2::jsonb,now(),now()) ON CONFLICT(user_id) DO UPDATE SET account_type='joint',account_type_status='active',account_type_requested=NULL,account_type_details=EXCLUDED.account_type_details,account_type_updated_at=now(),updated_at=now()",[req.user.id,details]);
+  await query("INSERT INTO public.customer_profiles(user_id,account_type,account_type_status,account_type_requested,account_type_details,account_type_updated_at,updated_at) VALUES($1,'joint','active',NULL,$2::jsonb,now(),now()) ON CONFLICT(user_id) DO UPDATE SET account_type='joint',account_type_status='active',account_type_requested=NULL,account_type_details=EXCLUDED.account_type_details,account_type_updated_at=now(),updated_at=now()",[invite.owner_user_id,details]);
+  await audit(req.user.id,"JOINT_COOWNED_ACCOUNT_ACCEPTED",invite.reference);await audit(invite.owner_user_id,"JOINT_COOWNED_ACCOUNT_CREATED",invite.reference);
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[invite.owner_user_id,"account","Co-owned account activated",req.user.name+" completed registration and joined your shared account.","{}"]);
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Joint account activated","Your co-owned account is now active with the inviting customer.","{}"]);
+  res.json({ok:true,reference:invite.reference,message:"Registration complete. Your joint account is now active."});
+ }catch(error){next(error)}
+});
 app.get("/api/admin/joint-account/applications",current,admin,async(req,res,next)=>{
  try{await ensureJointAccountSchema();const rows=(await query("SELECT j.*,o.name AS owner_name,o.email AS owner_email,o.account_no AS owner_account FROM public.joint_account_applications j JOIN public.users o ON o.id=j.owner_user_id ORDER BY j.created_at DESC LIMIT 250")).rows;res.json({applications:rows.map(x=>({id:x.id,reference:x.reference,ownerName:x.owner_name,ownerEmail:x.owner_email,ownerAccount:x.owner_account,holderName:x.holder_name,holderEmail:x.holder_email,holderAccount:x.holder_account_no,relationship:x.relationship,status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
 });
