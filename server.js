@@ -1004,6 +1004,46 @@ async function ensureBudgetLoanSchema(){
  return budgetLoanSchemaReady;
 }
 
+
+let jointAccountSchemaReady;
+async function ensureJointAccountSchema(){
+ if(!jointAccountSchemaReady)jointAccountSchemaReady=(async()=>{
+  await query("CREATE TABLE IF NOT EXISTS public.joint_account_applications(id bigserial PRIMARY KEY,reference text NOT NULL UNIQUE,owner_user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,holder_user_id bigint REFERENCES public.users(id) ON DELETE SET NULL,holder_name text NOT NULL,holder_email text NOT NULL,holder_account_no text NOT NULL,relationship text NOT NULL CHECK(relationship IN ('spouse','family','business_partner','other')),status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','under_review','approved','declined')),review_note text,reviewed_by bigint REFERENCES public.users(id) ON DELETE SET NULL,reviewed_at timestamptz,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())");
+  await query("CREATE INDEX IF NOT EXISTS joint_account_applications_owner_idx ON public.joint_account_applications(owner_user_id,created_at DESC)");
+ })().catch(error=>{jointAccountSchemaReady=null;throw error});
+ return jointAccountSchemaReady;
+}
+app.get("/api/joint-account/applications",current,async(req,res,next)=>{
+ try{await ensureJointAccountSchema();const rows=(await query("SELECT reference,holder_name,holder_email,status,review_note,created_at FROM public.joint_account_applications WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 20",[req.user.id])).rows;res.setHeader("Cache-Control","private, no-store");res.json({applications:rows.map(x=>({reference:x.reference,holderName:x.holder_name,holderEmail:x.holder_email,status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
+});
+app.post("/api/joint-account/applications",current,linkedAccountSendLimiter,async(req,res,next)=>{
+ try{
+  await ensureJointAccountSchema();
+  const holderName=String(req.body?.holderName||"").trim().slice(0,80),holderEmail=String(req.body?.holderEmail||"").trim().toLowerCase(),holderAccount=String(req.body?.holderAccount||"").trim().toUpperCase(),relationship=String(req.body?.relationship||""),consent=req.body?.consent===true;
+  if(holderName.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(holderEmail)||holderAccount.length<4||holderAccount.length>32||!["spouse","family","business_partner","other"].includes(relationship)||!consent)return res.status(400).json({error:"Complete all details and confirm the proposed holder's consent."});
+  const holder=(await query("SELECT id,name,email,account_no,status FROM public.users WHERE lower(email)= $1 AND upper(account_no)= $2 AND role='customer' LIMIT 1",[holderEmail,holderAccount])).rows[0];
+  if(!holder)return res.status(404).json({error:"We could not match that email and account number to an existing DUTSTAR customer."});
+  if(String(holder.id)===String(req.user.id))return res.status(400).json({error:"You cannot add your own account as a joint holder."});
+  if(String(holder.status||"").toLowerCase()!=="active")return res.status(400).json({error:"The proposed holder's account must be active."});
+  if(holder.name.trim().toLowerCase()!==holderName.toLowerCase())return res.status(400).json({error:"The proposed holder name does not match the DUTSTAR account record."});
+  const duplicate=await query("SELECT 1 FROM public.joint_account_applications WHERE owner_user_id=$1 AND holder_user_id=$2 AND status IN ('pending','under_review','approved') LIMIT 1",[req.user.id,holder.id]);
+  if(duplicate.rowCount)return res.status(409).json({error:"A joint access request for this customer already exists."});
+  const reference="JNT-"+crypto.randomBytes(5).toString("hex").toUpperCase();
+  await query("INSERT INTO public.joint_account_applications(reference,owner_user_id,holder_user_id,holder_name,holder_email,holder_account_no,relationship) VALUES($1,$2,$3,$4,$5,$6,$7)",[reference,req.user.id,holder.id,holderName,holderEmail,holderAccount,relationship]);
+  await audit(req.user.id,"JOINT_ACCOUNT_APPLICATION_SUBMITTED",reference);
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[req.user.id,"account","Joint access request received","Your joint access request "+reference+" has been submitted for review.","{}"]);
+  res.status(201).json({ok:true,reference,message:"Joint access request submitted for review."});
+ }catch(error){next(error)}
+});
+app.get("/api/admin/joint-account/applications",current,admin,async(req,res,next)=>{
+ try{await ensureJointAccountSchema();const rows=(await query("SELECT j.*,o.name AS owner_name,o.email AS owner_email,o.account_no AS owner_account FROM public.joint_account_applications j JOIN public.users o ON o.id=j.owner_user_id ORDER BY j.created_at DESC LIMIT 250")).rows;res.json({applications:rows.map(x=>({id:x.id,reference:x.reference,ownerName:x.owner_name,ownerEmail:x.owner_email,ownerAccount:x.owner_account,holderName:x.holder_name,holderEmail:x.holder_email,holderAccount:x.holder_account_no,relationship:x.relationship,status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
+});
+app.post("/api/admin/joint-account/applications/:id/review",current,admin,async(req,res)=>{
+ const id=Number(req.params.id),status=String(req.body?.status||""),note=String(req.body?.reviewNote||"").trim().slice(0,500);
+ if(!Number.isSafeInteger(id)||id<1||!["under_review","approved","declined"].includes(status))return res.status(400).json({error:"Choose a valid review decision."});
+ try{await ensureJointAccountSchema();const result=await query("UPDATE public.joint_account_applications SET status=$1,review_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now() WHERE id=$4 AND status IN ('pending','under_review') RETURNING owner_user_id,reference",[status,note,req.user.id,id]);if(!result.rowCount)return res.status(409).json({error:"Application not found or already finalized."});await audit(req.user.id,"JOINT_ACCOUNT_APPLICATION_"+status.toUpperCase(),result.rows[0].reference);await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[result.rows[0].owner_user_id,"account","Joint account request updated","Your request "+result.rows[0].reference+" is now "+status.replaceAll("_"," ")+".","{}"]);res.json({ok:true,message:"Joint account application updated."})}catch(error){res.status(500).json({error:"Joint account application could not be updated."})}
+});
+
 app.get("/api/dashboard", current, async (req, res, next) => {
   try {
     const walletRows = (await query("SELECT currency,balance_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency", [req.user.id])).rows;
