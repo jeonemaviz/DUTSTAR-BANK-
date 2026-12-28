@@ -1059,7 +1059,7 @@ async function ensureJointAccountSchema(){
  return jointAccountSchemaReady;
 }
 app.get("/api/joint-account/applications",current,async(req,res,next)=>{
- try{await ensureJointAccountSchema();const rows=(await query("SELECT reference,holder_name,holder_email,status,review_note,created_at FROM public.joint_account_applications WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 20",[req.user.id])).rows;res.setHeader("Cache-Control","private, no-store");res.json({applications:rows.map(x=>({reference:x.reference,holderName:x.holder_name,holderEmail:x.holder_email,status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
+ try{await ensureJointAccountSchema();const rows=(await query("SELECT reference,holder_name,holder_email,status,review_note,created_at,request_type,requested_permissions FROM public.joint_account_applications WHERE owner_user_id=$1 ORDER BY created_at DESC LIMIT 20",[req.user.id])).rows;res.setHeader("Cache-Control","private, no-store");res.json({applications:rows.map(x=>({reference:x.reference,holderName:x.holder_name,holderEmail:x.holder_email,status:x.status,requestType:x.request_type||"delegated_access",requestedPermissions:x.requested_permissions||{},reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
 });
 app.post("/api/joint-account/applications",current,linkedAccountSendLimiter,async(req,res,next)=>{
  try{
@@ -1133,7 +1133,7 @@ app.post("/api/joint-account/co-owned/complete",current,async(req,res,next)=>{
  }catch(error){next(error)}
 });
 app.get("/api/admin/joint-account/applications",current,admin,async(req,res,next)=>{
- try{await ensureJointAccountSchema();const rows=(await query("SELECT j.*,o.name AS owner_name,o.email AS owner_email,o.account_no AS owner_account FROM public.joint_account_applications j JOIN public.users o ON o.id=j.owner_user_id ORDER BY j.created_at DESC LIMIT 250")).rows;res.json({applications:rows.map(x=>({id:x.id,reference:x.reference,ownerName:x.owner_name,ownerEmail:x.owner_email,ownerAccount:x.owner_account,holderName:x.holder_name,holderEmail:x.holder_email,holderAccount:x.holder_account_no,relationship:x.relationship,status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
+ try{await ensureJointAccountSchema();const rows=(await query("SELECT j.*,o.name AS owner_name,o.email AS owner_email,o.account_no AS owner_account FROM public.joint_account_applications j JOIN public.users o ON o.id=j.owner_user_id ORDER BY j.created_at DESC LIMIT 250")).rows;res.json({applications:rows.map(x=>({id:x.id,reference:x.reference,ownerName:x.owner_name,ownerEmail:x.owner_email,ownerAccount:x.owner_account,holderName:x.holder_name,holderEmail:x.holder_email,holderAccount:x.holder_account_no,relationship:x.relationship,requestType:x.request_type||"delegated_access",requestedPermissions:x.requested_permissions||{},status:x.status,reviewNote:x.review_note,createdAt:x.created_at}))})}catch(error){next(error)}
 });
 app.post("/api/admin/joint-account/applications/:id/review",current,admin,async(req,res)=>{
  const id=Number(req.params.id),status=String(req.body?.status||""),note=String(req.body?.reviewNote||"").trim().slice(0,500);
