@@ -1013,6 +1013,7 @@ async function ensureJointAccountSchema(){
   await query("CREATE TABLE IF NOT EXISTS public.joint_account_memberships(id bigserial PRIMARY KEY,application_id bigint NOT NULL UNIQUE REFERENCES public.joint_account_applications(id) ON DELETE CASCADE,owner_user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,holder_user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','revoked')),can_view_balances boolean NOT NULL DEFAULT true,can_view_transactions boolean NOT NULL DEFAULT true,can_transfer boolean NOT NULL DEFAULT false,accepted_at timestamptz,revoked_at timestamptz,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())");
   await query("CREATE INDEX IF NOT EXISTS joint_account_memberships_holder_idx ON public.joint_account_memberships(holder_user_id,status)");
   await query("CREATE INDEX IF NOT EXISTS joint_account_memberships_owner_idx ON public.joint_account_memberships(owner_user_id,status)");
+  await query("ALTER TABLE public.joint_account_memberships ADD COLUMN IF NOT EXISTS transfer_limits jsonb NOT NULL DEFAULT '{\"USD\":{\"perTransferCents\":0,\"dailyLimitCents\":0},\"EUR\":{\"perTransferCents\":0,\"dailyLimitCents\":0},\"GBP\":{\"perTransferCents\":0,\"dailyLimitCents\":0}}'::jsonb");
 
  })().catch(error=>{jointAccountSchemaReady=null;throw error});
  return jointAccountSchemaReady;
@@ -1060,8 +1061,24 @@ app.get("/api/joint-account/members",current,async(req,res,next)=>{
  try{await ensureJointAccountSchema();const rows=(await query("SELECT m.id,m.status,m.can_view_balances,m.can_view_transactions,m.can_transfer,m.accepted_at,m.created_at,u.name AS holder_name,u.email AS holder_email,u.account_no AS holder_account,a.reference FROM public.joint_account_memberships m JOIN public.users u ON u.id=m.holder_user_id JOIN public.joint_account_applications a ON a.id=m.application_id WHERE m.owner_user_id=$1 ORDER BY m.created_at DESC",[req.user.id])).rows;res.setHeader("Cache-Control","private, no-store");res.json({members:rows.map(x=>({id:x.id,status:x.status,holderName:x.holder_name,holderEmail:x.holder_email,holderAccount:x.holder_account,reference:x.reference,canViewBalances:x.can_view_balances,canViewTransactions:x.can_view_transactions,canTransfer:x.can_transfer,acceptedAt:x.accepted_at,createdAt:x.created_at}))})}catch(error){next(error)}
 });
 app.patch("/api/joint-account/members/:id/permissions",current,async(req,res,next)=>{
- const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid membership."});const canViewBalances=req.body?.canViewBalances===true,canViewTransactions=req.body?.canViewTransactions===true;if(req.body?.canTransfer===true)return res.status(400).json({error:"Transfer access is not available yet and remains disabled until transaction safeguards are implemented."});
- try{await ensureJointAccountSchema();const result=await query("UPDATE public.joint_account_memberships SET can_view_balances=$1,can_view_transactions=$2,updated_at=now() WHERE id=$3 AND owner_user_id=$4 AND status='active' RETURNING id",[canViewBalances,canViewTransactions,id,req.user.id]);if(!result.rowCount)return res.status(404).json({error:"Active joint holder not found."});await audit(req.user.id,"JOINT_ACCOUNT_PERMISSIONS_UPDATED","Membership "+id);res.json({ok:true})}catch(error){next(error)}
+ const id=Number(req.params.id),canViewBalances=req.body?.canViewBalances===true,canViewTransactions=req.body?.canViewTransactions===true,canTransfer=req.body?.canTransfer===true;
+ if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid membership."});
+ const input=req.body?.transferLimits&&typeof req.body.transferLimits==="object"?req.body.transferLimits:{},limits={};let enabledCurrency=false;
+ for(const currency of currencies){
+  const item=input[currency]||{},per=Number(item.perTransfer||0),daily=Number(item.dailyLimit||0);
+  if(!Number.isFinite(per)||!Number.isFinite(daily)||per<0||daily<0||per>1000000000||daily>1000000000||(per===0)!==(daily===0)||(per>0&&daily<per))return res.status(400).json({error:"Enter valid per-transfer and daily limits for each currency. A daily limit must be at least the per-transfer limit."});
+  if(per>0)enabledCurrency=true;
+  limits[currency]={perTransferCents:cents(per),dailyLimitCents:cents(daily)};
+ }
+ if(canTransfer&&!enabledCurrency)return res.status(400).json({error:"Set at least one currency's transfer and daily limits before enabling transfers."});
+ try{
+  await ensureJointAccountSchema();
+  const result=await query("UPDATE public.joint_account_memberships SET can_view_balances=$1,can_view_transactions=$2,can_transfer=$3,transfer_limits=$4::jsonb,updated_at=now() WHERE id=$5 AND owner_user_id=$6 AND status='active' RETURNING holder_user_id,can_transfer",[canViewBalances,canViewTransactions,canTransfer,JSON.stringify(limits),id,req.user.id]);
+  if(!result.rowCount)return res.status(404).json({error:"Active joint holder not found."});
+  await audit(req.user.id,"JOINT_ACCOUNT_PERMISSIONS_UPDATED","Membership "+id+"; transfers "+(canTransfer?"enabled with limits":"disabled"));
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[result.rows[0].holder_user_id,"security","Joint account permissions updated",canTransfer?"The account owner enabled limited outgoing transfers for your joint access. Per-currency limits apply.":"The account owner updated or disabled your joint account permissions.","{}"]);
+  res.json({ok:true,canTransfer,transferLimits:limits});
+ }catch(error){next(error)}
 });
 app.post("/api/joint-account/members/:id/revoke",current,async(req,res,next)=>{
  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid membership."});
@@ -1069,7 +1086,52 @@ app.post("/api/joint-account/members/:id/revoke",current,async(req,res,next)=>{
 });
 app.get("/api/joint-account/shared/:ownerId/summary",current,async(req,res,next)=>{
  const ownerId=Number(req.params.ownerId);if(!Number.isSafeInteger(ownerId)||ownerId<1)return res.status(400).json({error:"Invalid account."});
- try{await ensureJointAccountSchema();const membership=(await query("SELECT can_view_balances,can_view_transactions FROM public.joint_account_memberships WHERE owner_user_id=$1 AND holder_user_id=$2 AND status='active' LIMIT 1",[ownerId,req.user.id])).rows[0];if(!membership)return res.status(403).json({error:"You do not have active joint access to this account."});const owner=(await query("SELECT id,name,email,role,status,account_no FROM public.users WHERE id=$1 AND status='active'",[ownerId])).rows[0];if(!owner)return res.status(404).json({error:"Account not found."});const result={owner:publicUser(owner)};if(membership.can_view_balances)result.wallets=(await query("SELECT currency,balance_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[ownerId])).rows.map(w=>({...w,balance:money(w.balance_cents)}));if(membership.can_view_transactions)result.transactions=(await query("SELECT id,reference,type,description,amount_cents,currency,status,created_at FROM public.transactions WHERE from_user_id=$1 OR to_user_id=$1 ORDER BY id DESC LIMIT 50",[ownerId])).rows.map(t=>({...t,amount:money(t.amount_cents)}));res.setHeader("Cache-Control","private, no-store");res.json(result)}catch(error){next(error)}
+ try{
+  await ensureJointAccountSchema();
+  const membership=(await query("SELECT can_view_balances,can_view_transactions,can_transfer,transfer_limits FROM public.joint_account_memberships WHERE owner_user_id=$1 AND holder_user_id=$2 AND status='active' LIMIT 1",[ownerId,req.user.id])).rows[0];
+  if(!membership)return res.status(403).json({error:"You do not have active joint access to this account."});
+  const owner=(await query("SELECT id,name,email,role,status,account_no FROM public.users WHERE id=$1 AND status='active'",[ownerId])).rows[0];
+  if(!owner)return res.status(404).json({error:"Account not found."});
+  const result={owner:publicUser(owner),canTransfer:membership.can_transfer,transferLimits:{}};
+  for(const currency of currencies){const limit=(membership.transfer_limits||{})[currency]||{};result.transferLimits[currency]={perTransfer:money(limit.perTransferCents||0),dailyLimit:money(limit.dailyLimitCents||0)}}
+  if(membership.can_view_balances)result.wallets=(await query("SELECT currency,balance_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[ownerId])).rows.map(w=>({...w,balance:money(w.balance_cents)}));
+  if(membership.can_view_transactions)result.transactions=(await query("SELECT id,reference,type,description,amount_cents,currency,status,created_at FROM public.transactions WHERE from_user_id=$1 OR to_user_id=$1 ORDER BY id DESC LIMIT 50",[ownerId])).rows.map(t=>({...t,amount:money(t.amount_cents)}));
+  res.setHeader("Cache-Control","private, no-store");res.json(result);
+ }catch(error){next(error)}
+});
+app.post("/api/joint-account/shared/:ownerId/transfer",current,linkedAccountSendLimiter,async(req,res)=>{
+ const ownerId=Number(req.params.ownerId),account=String(req.body?.accountNo||"").trim(),currency=String(req.body?.currency||"").toUpperCase(),amount=req.body?.amount,description=String(req.body?.description||"").trim().slice(0,120);
+ if(!Number.isSafeInteger(ownerId)||ownerId<1||!currencies.includes(currency)||!validAmount(amount)||!account)return res.status(400).json({error:"Enter a valid recipient account, currency and transfer amount."});
+ const value=cents(amount),transactionRef=ref();let ownerName="";
+ try{
+  const dest=(await query("SELECT id,account_no,status FROM public.users WHERE account_no=$1 AND role='customer' LIMIT 1",[account])).rows[0];
+  if(!dest||String(dest.status||"").toLowerCase()!=="active")return res.status(404).json({error:"Recipient account was not found or is inactive."});
+  if(String(dest.id)===String(ownerId)||String(dest.id)===String(req.user.id))return res.status(400).json({error:"A joint holder cannot transfer to their own or the shared account."});
+  await inTransaction(async client=>{
+   const membership=(await client.query("SELECT can_transfer,transfer_limits FROM public.joint_account_memberships WHERE owner_user_id=$1 AND holder_user_id=$2 AND status='active' FOR UPDATE",[ownerId,req.user.id])).rows[0];
+   if(!membership||!membership.can_transfer)throw new Error("JOINT_TRANSFER_NOT_ALLOWED");
+   const limit=(membership.transfer_limits||{})[currency]||{},per=Number(limit.perTransferCents||0),daily=Number(limit.dailyLimitCents||0);
+   if(!per||!daily||value>per)throw new Error("JOINT_TRANSFER_LIMIT");
+   const spent=Number((await client.query("SELECT COALESCE(SUM(amount_cents),0)::bigint AS spent FROM public.transactions WHERE from_user_id=$1 AND created_by=$2 AND type='joint_account_transfer' AND currency=$3 AND status='completed' AND created_at>=date_trunc('day',now())",[ownerId,req.user.id,currency])).rows[0].spent||0);
+   if(spent+value>daily)throw new Error("JOINT_DAILY_LIMIT");
+   const source=(await client.query("SELECT * FROM public.wallets WHERE user_id=$1 AND currency=$2 FOR UPDATE",[ownerId,currency])).rows[0];
+   const target=(await client.query("SELECT * FROM public.wallets WHERE user_id=$1 AND currency=$2 FOR UPDATE",[dest.id,currency])).rows[0];
+   if(!source||!target||Number(source.balance_cents)<value)throw new Error("INSUFFICIENT_BALANCE");
+   const debit=await client.query("UPDATE public.wallets SET balance_cents=balance_cents-$1 WHERE id=$2 AND balance_cents >= $1",[value,source.id]);
+   if(debit.rowCount!==1)throw new Error("INSUFFICIENT_BALANCE");
+   await client.query("UPDATE public.wallets SET balance_cents=balance_cents+$1 WHERE id=$2",[value,target.id]);
+   await insertTransaction(client,{reference:transactionRef,from_user_id:ownerId,to_user_id:dest.id,currency,amount_cents:value,type:"joint_account_transfer",status:"completed",description:description||"Joint account transfer",created_by:req.user.id});
+   await client.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)",[req.user.id,"JOINT_ACCOUNT_TRANSFER",currency+" "+money(value)+" from shared account "+ownerId+" to "+dest.account_no]);
+  });
+  await query("SELECT public.dutstar_add_notification($1,$2,$3,$4,$5::jsonb)",[ownerId,"security","Joint account transfer sent",currency+" "+money(value)+" was sent from your account by an authorised joint holder. Reference: "+transactionRef,"{}"]).catch(error=>console.error("Joint transfer notification failed:",error.message));
+  res.json({ok:true,reference:transactionRef,message:"Joint account transfer completed."});
+ }catch(error){
+  if(error.message==="JOINT_TRANSFER_NOT_ALLOWED")return res.status(403).json({error:"Outgoing transfers are not enabled for your joint access."});
+  if(error.message==="JOINT_TRANSFER_LIMIT")return res.status(400).json({error:"This transfer exceeds the per-transfer limit for the selected currency."});
+  if(error.message==="JOINT_DAILY_LIMIT")return res.status(400).json({error:"This transfer would exceed your daily joint-account limit for the selected currency."});
+  if(error.message==="INSUFFICIENT_BALANCE")return res.status(400).json({error:"The shared account has insufficient available balance."});
+  console.error("Joint account transfer failed:",error.message);res.status(500).json({error:"The joint account transfer could not be completed."});
+ }
 });
 
 app.get("/api/dashboard", current, async (req, res, next) => {
