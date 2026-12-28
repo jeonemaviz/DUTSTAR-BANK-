@@ -1048,6 +1048,12 @@ async function ensureJointAccountSchema(){
   await query("CREATE INDEX IF NOT EXISTS joint_account_memberships_holder_idx ON public.joint_account_memberships(holder_user_id,status)");
   await query("CREATE INDEX IF NOT EXISTS joint_account_memberships_owner_idx ON public.joint_account_memberships(owner_user_id,status)");
   await query("ALTER TABLE public.joint_account_memberships ADD COLUMN IF NOT EXISTS transfer_limits jsonb NOT NULL DEFAULT '{\"USD\":{\"perTransferCents\":0,\"dailyLimitCents\":0},\"EUR\":{\"perTransferCents\":0,\"dailyLimitCents\":0},\"GBP\":{\"perTransferCents\":0,\"dailyLimitCents\":0}}'::jsonb");
+  await query("ALTER TABLE public.joint_account_applications ADD COLUMN IF NOT EXISTS request_type text NOT NULL DEFAULT 'delegated_access'");
+  await query("ALTER TABLE public.joint_account_applications ADD COLUMN IF NOT EXISTS requested_permissions jsonb NOT NULL DEFAULT '{}'::jsonb");
+  await query("ALTER TABLE public.joint_account_memberships ADD COLUMN IF NOT EXISTS request_type text NOT NULL DEFAULT 'delegated_access'");
+  await query("CREATE TABLE IF NOT EXISTS public.joint_account_coowned_invites(id bigserial PRIMARY KEY,application_id bigint NOT NULL UNIQUE REFERENCES public.joint_account_applications(id) ON DELETE CASCADE,owner_user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,email text NOT NULL,invited_name text NOT NULL,token_hash text NOT NULL UNIQUE,status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','expired','revoked')),expires_at timestamptz NOT NULL,accepted_user_id bigint REFERENCES public.users(id) ON DELETE SET NULL,accepted_at timestamptz,created_at timestamptz NOT NULL DEFAULT now())");
+  await query("CREATE INDEX IF NOT EXISTS joint_account_coowned_invites_email_idx ON public.joint_account_coowned_invites(lower(email),status)");
+
 
  })().catch(error=>{jointAccountSchemaReady=null;throw error});
  return jointAccountSchemaReady;
