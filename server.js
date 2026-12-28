@@ -1185,11 +1185,11 @@ app.get("/api/joint-account/shared/:ownerId/summary",current,async(req,res,next)
  const ownerId=Number(req.params.ownerId);if(!Number.isSafeInteger(ownerId)||ownerId<1)return res.status(400).json({error:"Invalid account."});
  try{
   await ensureJointAccountSchema();
-  const membership=(await query("SELECT can_view_balances,can_view_transactions,can_transfer,transfer_limits FROM public.joint_account_memberships WHERE owner_user_id=$1 AND holder_user_id=$2 AND status='active' LIMIT 1",[ownerId,req.user.id])).rows[0];
+  const membership=(await query("SELECT can_view_balances,can_view_transactions,can_transfer,transfer_limits,request_type FROM public.joint_account_memberships WHERE owner_user_id=$1 AND holder_user_id=$2 AND status='active' LIMIT 1",[ownerId,req.user.id])).rows[0];
   if(!membership)return res.status(403).json({error:"You do not have active joint access to this account."});
   const owner=(await query("SELECT id,name,email,role,status,account_no FROM public.users WHERE id=$1 AND status='active'",[ownerId])).rows[0];
   if(!owner)return res.status(404).json({error:"Account not found."});
-  const result={owner:publicUser(owner),canTransfer:membership.can_transfer,transferLimits:{}};
+  const result={owner:publicUser(owner),requestType:membership.request_type||"delegated_access",canTransfer:membership.can_transfer,transferLimits:{}};
   for(const currency of currencies){const limit=(membership.transfer_limits||{})[currency]||{};result.transferLimits[currency]={perTransfer:money(limit.perTransferCents||0),dailyLimit:money(limit.dailyLimitCents||0)}}
   if(membership.can_view_balances)result.wallets=(await query("SELECT currency,balance_cents FROM public.wallets WHERE user_id=$1 ORDER BY currency",[ownerId])).rows.map(w=>({...w,balance:money(w.balance_cents)}));
   if(membership.can_view_transactions)result.transactions=(await query("SELECT id,reference,type,description,amount_cents,currency,status,created_at FROM public.transactions WHERE from_user_id=$1 OR to_user_id=$1 ORDER BY id DESC LIMIT 50",[ownerId])).rows.map(t=>({...t,amount:money(t.amount_cents)}));
