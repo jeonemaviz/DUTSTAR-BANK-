@@ -1510,7 +1510,14 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
         if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
         const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
         if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
-        await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
+        try {
+          await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
+        } catch (removeError) {
+          // A prior partial deletion may already have removed the Neon Auth identity.
+          // Treat an explicit missing-user response as completed and continue database cleanup.
+          if (!/user not found|not found|does not exist/i.test(String(removeError && removeError.message || ""))) throw removeError;
+          console.warn("Customer Auth identity was already absent; continuing permanent customer cleanup:", target.auth_user_id);
+        }
       } else {
         if (!supabaseAdmin) throw Object.assign(new Error("Authentication account deletion is not configured."), { status: 503 });
         const removed = await supabaseAdmin.auth.admin.deleteUser(String(target.auth_user_id));
