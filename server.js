@@ -696,11 +696,17 @@ app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,
 });
 app.post("/api/login", authLoginLimiter, async (req, res) => {
   if (!authReady(res)) return;
-  const email = String(req.body.email || req.body.identifier || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-  const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
-  if (!isEmail || !password || password.length > 72) {
-    return res.status(400).json({ error: "Enter a valid email address and your password." });
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = typeof req.body.password === "string" ? req.body.password : "";
+  const emailParts = email.split("@");
+  const validEmail = email.length <= 254 && emailParts.length === 2 &&
+    emailParts[0].length > 0 && emailParts[0].length <= 64 &&
+    /^[A-Z0-9.!#$%&'*+/=?^_\x60{|}~-]+$/i.test(emailParts[0]) &&
+    emailParts[1].length <= 253 &&
+    /^(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$/i.test(emailParts[1]) &&
+    !email.includes("..");
+  if (!validEmail || !password || Buffer.byteLength(password, "utf8") > 72) {
+    return res.status(400).json({ error: !validEmail ? "Enter a valid email address." : "Enter your password. Passwords must be no more than 72 bytes." });
   }
   try {
     if (AUTH_PROVIDER === "neon") {
