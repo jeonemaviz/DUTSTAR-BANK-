@@ -1509,7 +1509,7 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   let target;
   try {
     target = await inTransaction(async client => {
-      const found = await client.query("SELECT id,name,email,role,status,auth_user_id FROM public.users WHERE id=$1 FOR UPDATE", [id]);
+      const found = await client.query("SELECT id,name,email,role,status,auth_user_id,account_no FROM public.users WHERE id=$1 FOR UPDATE", [id]);
       const user = found.rows[0];
       // Treat an already-removed customer as a successful, idempotent deletion.
       if (!user) return null;
@@ -1603,7 +1603,7 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
       await client.query("DELETE FROM public.ledger_requests WHERE user_id=$1", [id]);
       await client.query("DELETE FROM public.finance_entries WHERE user_id=$1", [id]);
       await client.query("DELETE FROM public.finance_accounts WHERE user_id=$1", [id]);
-      await client.query("DELETE FROM public.wallets WHERE user_id=$1", [id]);
+      await client.query("DELETE FROM public.wallets WHERE user_id=$1 OR account_no=$2", [id, target.account_no]);
       await client.query("DELETE FROM public.users WHERE id=$1", [id]);
 
       // No post-delete existence scan; transactional deletes and FK constraints enforce cleanup.
@@ -1617,8 +1617,8 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
     authValidationCache.clear();
     return res.json({
       ok: true,
-      message: "Customer account and linked financial records were permanently deleted.",
-      deleted: { customer: 1, transactions: deleted.transactionCount, wallets: deleted.walletCount, authenticationIdentity: target.auth_user_id ? 1 : 0 }
+      message: "Customer account, DUTSTAR customer ID, and linked financial records were permanently deleted.",
+      deleted: { customer: 1, dutstarCustomerId: target.account_no, transactions: deleted.transactionCount, wallets: deleted.walletCount, authenticationIdentity: target.auth_user_id ? 1 : 0 }
     });
   } catch (error) {
     console.error("Customer database deletion failed after authentication identity removal:", {
