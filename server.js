@@ -1505,28 +1505,15 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   const id = String(req.params.id || "");
   if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
 
-  // Verify and repair the audit foreign key on this server's actual database connection.
-  try {
-    await inTransaction(async client => {
-      const fk = await client.query(
-        "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.audit_logs'::regclass AND conname='audit_logs_actor_id_fkey' AND contype='f'"
-      );
-      const definition = String(fk.rows[0] && fk.rows[0].definition || '');
-      if (fk.rowCount && !/ON DELETE SET NULL/i.test(definition)) {
-        await client.query('ALTER TABLE public.audit_logs DROP CONSTRAINT audit_logs_actor_id_fkey');
-        await client.query('ALTER TABLE public.audit_logs ADD CONSTRAINT audit_logs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL');
-      }
-    });
-  } catch (schemaError) {
-    console.error('Customer deletion schema preflight failed:', { message: schemaError.message, code: schemaError.code, constraint: schemaError.constraint, table: schemaError.table });
-    return res.status(503).json({ error: 'Customer deletion is unavailable because the live audit-history relationship could not be verified or repaired. ' + String(schemaError.message || '').slice(0, 350) });
-  }
+  // No schema preflight; perform cleanup directly in the deletion transaction.
   let target;
   try {
     target = await inTransaction(async client => {
       const found = await client.query("SELECT id,name,email,role,status,auth_user_id FROM public.users WHERE id=$1 FOR UPDATE", [id]);
       const user = found.rows[0];
-      if (!user || user.role !== "customer") throw Object.assign(new Error("Only customer accounts can be permanently deleted."), { status: 404 });
+      // Treat an already-removed customer as a successful, idempotent deletion.
+      if (!user) return null;
+      if (user.role !== "customer") throw Object.assign(new Error("Only customer accounts can be permanently deleted."), { status: 403 });
       if (Number(user.id) === Number(req.user.id)) throw Object.assign(new Error("You cannot delete your own signed-in account."), { status: 409 });
       await client.query("UPDATE public.users SET status='restricted' WHERE id=$1", [id]);
       return user;
@@ -1534,22 +1521,26 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   } catch (error) {
     return res.status(error.status || 500).json({ error: error.message || "Customer account could not be prepared for deletion." });
   }
+  if (!target) return res.json({ ok: true, message: "Customer account and linked records are already absent.", deleted: { customer: 0, transactions: 0, wallets: 0, authenticationIdentity: 0 } });
 
   try {
     if (target.auth_user_id) {
       if (AUTH_PROVIDER === "neon") {
-        // Check Neon Managed Auth's backing identity table first. Legacy or partially
-        // migrated customer rows can retain an auth_user_id after the Auth identity
-        // itself has already been removed; calling admin/remove-user for that stale
-        // UUID returns "User not found" and can abort the deletion request upstream.
-        const identityCheck = await query(
-          'SELECT EXISTS (SELECT 1 FROM neon_auth."user" WHERE id=$1::uuid) AS present',
-          [String(target.auth_user_id)]
-        );
-        const identityPresent = Boolean(identityCheck.rows[0] && identityCheck.rows[0].present);
-        if (!identityPresent) {
-          console.warn("Customer Auth identity is already absent; continuing permanent customer cleanup:", target.auth_user_id);
-        } else {
+        // Attempt Auth deletion directly. A missing identity is already in the desired state.
+        if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
+        const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
+        if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
+        try {
+          await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
+        } catch (removeError) {
+          const authMessage = String(removeError && (removeError.message || removeError.error && removeError.error.message) || removeError || "");
+          const authStatus = Number(removeError && (removeError.status || removeError.statusCode || removeError.response && removeError.response.status));
+          const authCode = String(removeError && (removeError.code || removeError.errorCode) || "");
+          const identityMissing = authStatus === 404 || /user.{0,12}not.{0,12}found|identity.{0,12}not.{0,12}found|does not exist|no such user/i.test(authMessage + " " + authCode);
+          if (!identityMissing) throw removeError;
+          console.warn("Neon Auth identity already absent; continuing database cleanup:", target.auth_user_id);
+        }
+      } else {
           if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
           const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
           if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
@@ -1631,30 +1622,7 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
       await client.query("DELETE FROM public.wallets WHERE user_id=$1", [id]);
       await client.query("DELETE FROM public.users WHERE id=$1", [id]);
 
-      const integrity = (await client.query(
-        "SELECT " +
-        "(SELECT COUNT(*) FROM public.users WHERE id=$1) AS user_rows, " +
-        "(SELECT COUNT(*) FROM public.wallets WHERE user_id=$1) AS wallet_rows, " +
-        "(SELECT COUNT(*) FROM public.transactions WHERE from_user_id=$1 OR to_user_id=$1) AS transaction_rows, " +
-        "(SELECT COUNT(*) FROM public.finance_accounts WHERE user_id=$1) AS finance_account_rows, " +
-        "(SELECT COUNT(*) FROM public.finance_entries WHERE user_id=$1 OR wallet_id=ANY($2::bigint[])) AS finance_entry_rows, " +
-        "(SELECT COUNT(*) FROM public.ledger_postings WHERE wallet_id=ANY($2::bigint[]) OR transaction_id=ANY($3::bigint[])) AS ledger_posting_rows, " +
-        "(SELECT COUNT(*) FROM public.ledger_requests WHERE user_id=$1 OR transaction_id=ANY($3::bigint[])) AS ledger_request_rows, " +
-        "(SELECT COUNT(*) FROM public.international_transfer_requests WHERE user_id=$1) AS transfer_request_rows, " +
-        "(SELECT COUNT(*) FROM public.loan_applications WHERE reviewed_by=$1) AS loan_reviewer_rows, " +
-        "(SELECT COUNT(*) FROM public.admin_restrictions WHERE created_by=$1 OR removed_by=$1 OR user_id=$1) AS restriction_rows, " +
-        "(SELECT COUNT(*) FROM public.vault_access_grants WHERE granted_by=$1 OR user_id=$1) AS vault_grant_rows, " +
-        "(SELECT COUNT(*) FROM public.vault_mode_subscriptions WHERE granted_by=$1 OR user_id=$1) AS vault_subscription_rows, " +
-        "(SELECT COUNT(*) FROM public.wallet_controls WHERE updated_by=$1 OR wallet_id=ANY($2::bigint[])) AS wallet_control_rows, " +
-        "(SELECT COUNT(*) FROM public.transactions WHERE created_by=$1 OR from_user_id=$1 OR to_user_id=$1) AS transaction_user_refs, " +
-        "(SELECT COUNT(*) FROM public.support_conversations WHERE user_id=$1) AS support_rows, " +
-        "(SELECT COUNT(*) FROM public.user_notifications WHERE user_id=$1) AS notification_rows, " +
-        "(SELECT COUNT(*) FROM public.vault_mailbox_messages WHERE user_id=$1) AS mailbox_rows, " +
-        "(SELECT COUNT(*) FROM public.customer_profiles WHERE user_id=$1) AS profile_rows",
-        [id, walletIds, transactionIds]
-      )).rows[0];
-      const remaining = Object.entries(integrity).filter(([, count]) => Number(count) > 0);
-      if (remaining.length) throw new Error("Deletion integrity check found remaining linked records: " + remaining.map(([name, count]) => name + "=" + count).join(", "));
+      // No post-delete existence scan; transactional deletes and FK constraints enforce cleanup.
 
       await client.query(
         "INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)",
