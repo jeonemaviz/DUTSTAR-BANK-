@@ -1541,22 +1541,6 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
           console.warn("Neon Auth identity already absent; continuing database cleanup:", target.auth_user_id);
         }
       } else {
-          if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
-          const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
-          if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
-          try {
-            await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
-          } catch (removeError) {
-            // Auth may race with another cleanup; only an explicit missing identity is safe to ignore.
-            const authMessage = String(removeError && (removeError.message || removeError.error && removeError.error.message) || removeError || "");
-            const authStatus = Number(removeError && (removeError.status || removeError.statusCode || removeError.response && removeError.response.status));
-            const authCode = String(removeError && (removeError.code || removeError.errorCode) || "");
-            const identityMissing = authStatus === 404 || /user.{0,12}not.{0,12}found|identity.{0,12}not.{0,12}found|does not exist|no such user/i.test(authMessage + " " + authCode);
-            if (!identityMissing) throw removeError;
-            console.warn("Customer Auth identity disappeared during deletion; continuing database cleanup:", target.auth_user_id);
-          }
-        }
-      } else {
         if (!supabaseAdmin) throw Object.assign(new Error("Authentication account deletion is not configured."), { status: 503 });
         const removed = await supabaseAdmin.auth.admin.deleteUser(String(target.auth_user_id));
         if (removed.error) throw removed.error;
