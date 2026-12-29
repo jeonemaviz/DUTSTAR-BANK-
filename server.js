@@ -410,7 +410,25 @@ async function current(req, res, next) {
       return next();
     }
     return res.status(401).json({ error: "Please sign in." });
-  } catch (error) { next(error); }
+  } catch (error) {
+    const authMessage = String(error && (error.message || error.error && error.error.message || error.response && error.response.data && (error.response.data.message || error.response.data.error)) || error || "");
+    const authStatus = Number(error && (error.status || error.statusCode || error.response && error.response.status));
+    const missingNeonIdentity = AUTH_PROVIDER === "neon" && (authStatus === 404 || /user.{0,20}not.{0,20}found|identity.{0,20}not.{0,20}found|session.{0,20}not.{0,20}found|does not exist|no such user/i.test(authMessage));
+    if (missingNeonIdentity) {
+      // A stale Neon identity/session must never become an unexpected 500.
+      // Clear only the invalid Neon cookie jar; preserve the local customer record.
+      try {
+        if (req.session) {
+          req.session.neonAuthCookies = [];
+          await new Promise((resolve, reject) => req.session.save(err => err ? reject(err) : resolve()));
+        }
+      } catch (sessionError) {
+        console.warn("Could not persist stale Neon session cleanup:", sessionError.message);
+      }
+      return res.status(401).json({ error: "Your administrator sign-in session is no longer valid. Sign in again, then retry customer deletion. No customer account was deleted." });
+    }
+    next(error);
+  }
 }
 function admin(req, res, next) {
   if (!["super_admin", "staff_admin"].includes(req.user.role)) return res.status(403).json({ error: "Administrator access required." });
