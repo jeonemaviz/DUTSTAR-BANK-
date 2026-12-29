@@ -483,7 +483,20 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
   try {
     const existing = await query("SELECT id FROM public.users WHERE lower(email)=lower($1) LIMIT 1", [email]);
-    if (existing.rowCount) return res.status(409).json({ error: "A DUTSTAR account already exists for this email." });
+    if (existing.rowCount) return res.status(409).json({ error: "A DUTSTAR account already exists for this email. Active customer records are protected." });
+    if (AUTH_PROVIDER === "neon" && neonSignupStore) {
+      const pending = await neonSignupStore.findAny(email);
+      if (pending) {
+        if (!pending.auth_user_id) return res.status(409).json({ error: "An incomplete signup exists for this email, but its authentication identity cannot be safely identified for removal. No account data was deleted; contact support to release this email." });
+        const adminCookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
+        if (!adminCookies.length) return res.status(401).json({ error: "Your administrator authentication session has expired. Sign in again and retry." });
+        await neonAuth.adminRemoveUser(adminCookies, { userId: String(pending.auth_user_id) });
+        await neonSignupStore.consume(email);
+        await audit(req.user.id, "ADMIN_RETIRED_PENDING_SIGNUP", "Removed unverified signup identity and released email " + email + " for a replacement customer account.");
+      }
+    } else if (AUTH_PROVIDER !== "neon") {
+      await retireExpiredPendingSignups(email);
+    }
     await ensureCustomerProfileUsername();
     const usernameExists = await query("SELECT user_id FROM public.customer_profiles WHERE lower(username)=lower($1) LIMIT 1", [username]);
     if (usernameExists.rowCount) return res.status(409).json({ error: "This username is already in use. Choose another username." });
@@ -563,8 +576,10 @@ app.post("/api/register", authSignupLimiter, async (req, res) => {
     if (usernameUsed.rowCount) return res.status(409).json({ error: "That username is already in use. Choose another username." });
     const metadata = { username, full_name:name, phone_number:String(req.body.phone||"").slice(0,80), country:String(req.body.country||"").slice(0,100), address_line:String(req.body.addressLine||"").slice(0,200), date_of_birth:String(req.body.dateOfBirth||"").slice(0,32) };
     if (AUTH_PROVIDER === "neon") {
-      await neonSessionManager.signUp(req, { email, password, name });
-      await neonSignupStore.save(email, metadata);
+      const signupResult = await neonSessionManager.signUp(req, { email, password, name });
+      const signupPayload = signupResult && signupResult.data && signupResult.data.data ? signupResult.data.data : signupResult && signupResult.data;
+      const signupAuthUser = signupPayload && (signupPayload.user || signupPayload);
+      await neonSignupStore.save(email, metadata, signupAuthUser && signupAuthUser.id || null);
       // Managed Auth sends the signup verification OTP when send_verification_email_on_sign_up is enabled.
       return res.status(202).json({ verificationRequired: true, email, message: "Enter the verification code sent to your email." });
     }
