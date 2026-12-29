@@ -1492,8 +1492,10 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   // Repair this constraint on the database actually used by the running service.
   // A previous out-of-band schema change may have targeted a different Neon branch.
   try {
-    await query("ALTER TABLE public.audit_logs DROP CONSTRAINT IF EXISTS audit_logs_actor_id_fkey");
-    await query("ALTER TABLE public.audit_logs ADD CONSTRAINT audit_logs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL");
+    await inTransaction(async client => {
+      await client.query("ALTER TABLE public.audit_logs DROP CONSTRAINT IF EXISTS audit_logs_actor_id_fkey");
+      await client.query("ALTER TABLE public.audit_logs ADD CONSTRAINT audit_logs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL");
+    });
   } catch (schemaError) {
     console.error("Customer deletion schema preflight failed:", { message: schemaError.message, code: schemaError.code, constraint: schemaError.constraint });
     return res.status(503).json({ error: "Customer deletion is temporarily unavailable because the audit-history relationship could not be repaired. " + String(schemaError.message || "").slice(0, 350) });
