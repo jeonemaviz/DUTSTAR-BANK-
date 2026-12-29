@@ -696,35 +696,25 @@ app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,
 });
 app.post("/api/login", authLoginLimiter, async (req, res) => {
   if (!authReady(res)) return;
-  const identifier = String(req.body.identifier || req.body.email || "").trim();
+  const email = String(req.body.email || req.body.identifier || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
-  const isUsername = /^[a-z0-9_]{6,12}$/i.test(identifier);
-  if ((!isEmail && !isUsername) || !password || password.length > 72) {
-    return res.status(400).json({ error: "Enter a valid email address or username and your password." });
+  const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+  if (!isEmail || !password || password.length > 72) {
+    return res.status(400).json({ error: "Enter a valid email address and your password." });
   }
   try {
-    // Ensure the username field exists before resolving a username to its account email.
-    await ensureCustomerProfileUsername();
-    let email = identifier.toLowerCase();
-    if (!isEmail) {
-      const username = identifier.toLowerCase();
-      const found = await query("SELECT u.email FROM public.customer_profiles cp JOIN public.users u ON u.id=cp.user_id WHERE lower(cp.username)=$1 LIMIT 1", [username]);
-      if (!found.rows[0]) return res.status(401).json({ error: "Email/username or password is incorrect." });
-      email = found.rows[0].email;
-    }
     if (AUTH_PROVIDER === "neon") {
       const authenticated = await neonSessionManager.signIn(req, { email, password });
       const user = authenticated.localUser;
-      await audit(user.id, "LOGIN", "Authenticated with Neon email/username and password.");
+      await audit(user.id, "LOGIN", "Authenticated with email and password.");
       return res.json({ user: publicUser(user), session: { expiresIn: 3600 } });
     }
     const result = await supabase.auth.signInWithPassword({ email, password });
-    if (result.error || !result.data.session || !result.data.user) return res.status(401).json({ error: "Email/username or password is incorrect. Check your credentials and try again." });
+    if (result.error || !result.data.session || !result.data.user) return res.status(401).json({ error: "Email or password is incorrect. Check your credentials and try again." });
     if (!result.data.user.email_confirmed_at) return res.status(403).json({ error: "This account still requires email verification. Contact your administrator if it was created for you." });
     const user = await ensureLocalUser(result.data.user);
     await persistAuth(req, result.data.session);
-    await audit(user.id, "LOGIN", "Authenticated with email/username and password.");
+    await audit(user.id, "LOGIN", "Authenticated with email and password.");
     return res.json({ user: publicUser(user), session: { expiresIn: result.data.session.expires_in || 3600 } });
   } catch (error) {
     console.error("Customer sign-in failed:", error.message);
