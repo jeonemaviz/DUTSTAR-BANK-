@@ -394,6 +394,7 @@ router.put("/profile", current, wrap(async (req, res) => {
   }));
 
   router.get("/admin/users", current, admin, wrap(async (req,res) => {
+    await pool.query("DELETE FROM public.customer_profiles p WHERE NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id=p.user_id)");
     const r = await pool.query("SELECT u.id,u.name,u.email,u.role,u.status,u.account_no,u.created_at,p.phone,p.city,p.state FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id=u.id ORDER BY u.id DESC LIMIT 1000");
     res.json(r.rows);
   }));
@@ -478,7 +479,6 @@ router.put("/profile", current, wrap(async (req, res) => {
     res.json({ok:true});
   }));
 
-  router.delete("/admin/users/:id", current, superAdmin, wrap(async (req,res) => { const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<=0)return fail(res,400,"Invalid customer ID."); const target=(await pool.query("SELECT id,role,auth_user_id,email FROM public.users WHERE id=$1",[id])).rows[0]; if(!target||target.role!=="customer")return fail(res,404,"Customer account not found or protected."); if(Number(target.id)===Number(req.user.id))return fail(res,400,"You cannot delete your own account."); if(!target.auth_user_id)return fail(res,409,"This customer has no linked authentication identity; deletion requires administrator review."); if(deps.neonAuth){await deps.neonAuth.adminRemoveUser(req.session.neonAuthCookies||[],{userId:target.auth_user_id});}else{if(!deps.supabaseAdmin)return fail(res,503,"Permanent account deletion is unavailable until the Supabase service-role connection is configured.");const removed=await deps.supabaseAdmin.auth.admin.deleteUser(target.auth_user_id);if(removed.error)return fail(res,400,removed.error.message);} await pool.query("DELETE FROM public.users WHERE id=$1",[id]); await audit(pool,req.user.id,"CUSTOMER_ACCOUNT_DELETED","Permanently deleted customer "+id+" ("+target.email+")."); res.json({ok:true,message:"Customer account permanently deleted."}); }));
   router.post("/admin/users/:id/funding", current, admin, wrap(async (req,res) => {
     const userId=Number(req.params.id), walletId=Number(req.body.walletId), accountNo=clean(req.body.accountNo,24).toUpperCase(), direction=clean(req.body.direction,10), description=clean(req.body.description,240), activityAt=new Date(req.body.activityAt);
     if(!Number.isSafeInteger(userId)||userId<=0||!Number.isSafeInteger(walletId)||walletId<=0||!/^DS[0-9]{10}$/.test(accountNo)||!["credit","debit"].includes(direction)||!validAmount(req.body.amount)||description.length<3||!req.body.activityAt||Number.isNaN(activityAt.getTime()))return fail(res,400,"Provide a valid wallet, credit/debit action, amount, description and activity date.");
