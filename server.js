@@ -506,8 +506,30 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       if (!neonAuth || typeof neonAuth.adminCreateUser !== "function" || !neonSessionManager) return res.status(503).json({ error: "Admin account creation is not available in this authentication environment." });
       const adminCookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
       if (!adminCookies.length) return res.status(401).json({ error: "Your administrator authentication session has expired. Sign in again and retry." });
-      const created = await neonAuth.adminCreateUser(adminCookies, { email, password, name, role: "user", emailVerified: true, data: metadata });
-      if (created && created.error) throw created.error;
+      let created;
+      try {
+        created = await neonAuth.adminCreateUser(adminCookies, { email, password, name, role: "user", emailVerified: true, data: metadata });
+        if (created && created.error) throw created.error;
+      } catch (createError) {
+        const duplicate = /already|registered|exists|duplicate/i.test(String(createError && createError.message || ""));
+        if (!duplicate || typeof neonAuth.adminListUsers !== "function") throw createError;
+        const listed = await neonAuth.adminListUsers(adminCookies, {
+          query: { filterField: "email", filterValue: email, filterOperator: "eq", limit: 10 }
+        });
+        const listPayload = listed && listed.data && listed.data.data ? listed.data.data : listed && listed.data;
+        const candidates = Array.isArray(listPayload) ? listPayload : Array.isArray(listPayload && listPayload.users) ? listPayload.users : Array.isArray(listPayload && listPayload.items) ? listPayload.items : [];
+        const orphan = candidates.find(item => String(item && item.email || "").trim().toLowerCase() === email && item.id);
+        if (!orphan) throw createError;
+        const linked = await query(
+          "SELECT id FROM public.users WHERE lower(email)=lower($1) OR auth_user_id=$2 LIMIT 1",
+          [email, String(orphan.id)]
+        );
+        if (linked.rowCount) throw createError;
+        await neonAuth.adminRemoveUser(adminCookies, { userId: String(orphan.id) });
+        await audit(req.user.id, "ADMIN_RETIRED_ORPHAN_AUTH", "Removed unlinked Neon Auth identity to release email " + email + " for administrator account creation.");
+        created = await neonAuth.adminCreateUser(adminCookies, { email, password, name, role: "user", emailVerified: true, data: metadata });
+        if (created && created.error) throw created.error;
+      }
       const payload = created && created.data && created.data.data ? created.data.data : created && created.data;
       authUser = payload && (payload.user || payload);
       if (!authUser || !authUser.id || !authUser.email) return res.status(502).json({ error: "The authentication provider did not confirm account creation. Check the user list before retrying." });
