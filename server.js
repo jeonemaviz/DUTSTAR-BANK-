@@ -501,13 +501,32 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
     if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured." });
     const generatedPassword = crypto.randomBytes(48).toString("base64url");
     const created = await supabaseAdmin.auth.admin.createUser({ email, password: generatedPassword, email_confirm: true, user_metadata: { full_name: name } });
-    if (created.error || !created.data.user) {
+    let authUser = created.data && created.data.user;
+    if (created.error && /already|registered|exists/i.test(created.error.message || "")) {
+      // The identity may exist in Supabase Auth without a matching DUTSTAR directory row.
+      // Reconcile that existing identity instead of treating it as an unusable duplicate.
+      for (let page = 1; page <= 20 && !authUser; page++) {
+        const listed = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (listed.error) throw listed.error;
+        authUser = (listed.data.users || []).find(item => String(item.email || "").trim().toLowerCase() === email) || null;
+        if ((listed.data.users || []).length < 1000) break;
+      }
+      if (!authUser) return res.status(409).json({ error: "This email is registered with the authentication provider, but the existing identity could not be located. Contact support before retrying." });
+    } else if (created.error || !authUser) {
       const message = created.error?.message || "Could not create the authentication account.";
       return res.status(/already|registered|exists/i.test(message) ? 409 : 400).json({ error: message });
     }
-    const user = await ensureLocalUser(created.data.user);
-    await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created customer account " + user.id + " (" + email + ") through Supabase Admin.");
-    return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created. Use Send sign-in link to email a passwordless sign-in link." });
+    const user = await ensureLocalUser(authUser);
+    await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created or reconciled customer account " + user.id + " (" + email + ") through Supabase Admin.");
+    try {
+      const linkResult = await supabaseAdmin.auth.signInWithOtp({ email, options: { emailRedirectTo: "https://dutstar.online/auth/magic-link/callback", shouldCreateUser: false } });
+      if (linkResult.error) throw linkResult.error;
+      await audit(req.user.id, "ADMIN_CUSTOMER_MAGIC_LINK_SENT", "Sent a passwordless sign-in link to customer account " + user.id + ".");
+      return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account is available in the directory. A passwordless sign-in link has been emailed to " + email + "." });
+    } catch (mailError) {
+      console.error("New customer magic-link delivery failed:", mailError.message);
+      return res.status(201).json({ ok: true, user: publicUser(user), emailSent: false, message: "Customer account is available in the directory, but the sign-in email could not be sent. Use Send sign-in link to retry." });
+    }
   } catch (error) {
     console.error("Admin customer creation failed:", error.message);
     const status = Number(error.status) >= 400 && Number(error.status) < 500 ? Number(error.status) : 400;
