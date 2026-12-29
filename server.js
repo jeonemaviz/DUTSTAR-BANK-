@@ -1489,18 +1489,6 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
   if (!confirmEmail || confirmEmail.length > 254) return res.status(400).json({ error: "Enter the customer's email address to confirm permanent deletion." });
 
-  // Repair this constraint on the database actually used by the running service.
-  // A previous out-of-band schema change may have targeted a different Neon branch.
-  try {
-    await inTransaction(async client => {
-      await client.query("ALTER TABLE public.audit_logs DROP CONSTRAINT IF EXISTS audit_logs_actor_id_fkey");
-      await client.query("ALTER TABLE public.audit_logs ADD CONSTRAINT audit_logs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL");
-    });
-  } catch (schemaError) {
-    console.error("Customer deletion schema preflight failed:", { message: schemaError.message, code: schemaError.code, constraint: schemaError.constraint });
-    return res.status(503).json({ error: "Customer deletion is temporarily unavailable because the audit-history relationship could not be repaired. " + String(schemaError.message || "").slice(0, 350) });
-  }
-
   let target;
   try {
     target = await inTransaction(async client => {
@@ -1571,6 +1559,7 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
       await client.query("UPDATE public.international_transfer_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
       await client.query("UPDATE public.ledger_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
       await client.query("UPDATE public.loan_applications SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
+      await client.query("UPDATE public.loan_applications SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
       await client.query("UPDATE public.support_conversations SET assigned_to=NULL WHERE assigned_to=$1", [id]);
       await client.query("UPDATE public.support_messages SET sender_id=NULL WHERE sender_id=$1", [id]);
       await client.query("UPDATE public.transaction_status_history SET changed_by=NULL WHERE changed_by=$1", [id]);
@@ -1609,6 +1598,12 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
         "(SELECT COUNT(*) FROM public.ledger_postings WHERE wallet_id=ANY($2::bigint[]) OR transaction_id=ANY($3::bigint[])) AS ledger_posting_rows, " +
         "(SELECT COUNT(*) FROM public.ledger_requests WHERE user_id=$1 OR transaction_id=ANY($3::bigint[])) AS ledger_request_rows, " +
         "(SELECT COUNT(*) FROM public.international_transfer_requests WHERE user_id=$1) AS transfer_request_rows, " +
+        "(SELECT COUNT(*) FROM public.loan_applications WHERE reviewed_by=$1) AS loan_reviewer_rows, " +
+        "(SELECT COUNT(*) FROM public.admin_restrictions WHERE created_by=$1 OR removed_by=$1 OR user_id=$1) AS restriction_rows, " +
+        "(SELECT COUNT(*) FROM public.vault_access_grants WHERE granted_by=$1 OR user_id=$1) AS vault_grant_rows, " +
+        "(SELECT COUNT(*) FROM public.vault_mode_subscriptions WHERE granted_by=$1 OR user_id=$1) AS vault_subscription_rows, " +
+        "(SELECT COUNT(*) FROM public.wallet_controls WHERE updated_by=$1 OR wallet_id=ANY($2::bigint[])) AS wallet_control_rows, " +
+        "(SELECT COUNT(*) FROM public.transactions WHERE created_by=$1 OR from_user_id=$1 OR to_user_id=$1) AS transaction_user_refs, " +
         "(SELECT COUNT(*) FROM public.support_conversations WHERE user_id=$1) AS support_rows, " +
         "(SELECT COUNT(*) FROM public.user_notifications WHERE user_id=$1) AS notification_rows, " +
         "(SELECT COUNT(*) FROM public.vault_mailbox_messages WHERE user_id=$1) AS mailbox_rows, " +
