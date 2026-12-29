@@ -53,7 +53,7 @@ module.exports = function createDutstarBackend(deps) {
     await pool.query("UPDATE public.wallets SET account_no = 'DW-' || lpad(id::text,10,'0') WHERE account_no IS NULL OR account_no !~ '^DW-[0-9]{10}$'");
     await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS wallets_account_no_uq ON public.wallets(account_no)");
     await pool.query("ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS card_number text");
-    await pool.query("UPDATE public.wallets SET card_number = lpad((floor(random()*9000000000000000)+1000000000000000)::bigint::text,16,'0') WHERE card_number IS NULL OR card_number !~ '^[0-9]{16}
+    await pool.query("UPDATE public.wallets SET card_number = lpad((floor(random()*9000000000000000)+1000000000000000)::bigint::text,16,'0') WHERE card_number IS NULL OR length(card_number) <> 16 OR card_number ~ '[^0-9]'");
   };
 
   router.get("/dashboard", current, wrap(async (req, res) => {
