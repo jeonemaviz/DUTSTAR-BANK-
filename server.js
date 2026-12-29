@@ -1016,7 +1016,7 @@ app.put("/api/profile",current,async(req,res,next)=>{
    next_of_kin_phone:String(body.nextOfKinPhone||"").trim().slice(0,30),
    preferred_contact_method:["email","phone","in_app"].includes(body.preferredContactMethod)?body.preferredContactMethod:"email"
   };
-  if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return res.status(400).json({error:"Enter a valid date of birth."});
+  if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return res.status(400).json({error:"Enter a valid date of birth."});
   const cols=Object.keys(fields),values=cols.map(k=>fields[k]),insertCols=["user_id",...cols,"updated_at"],placeholders=["$1",...cols.map((_,i)=>"$"+(i+2)),"now()"];
   const updates=cols.map(k=>k+"=EXCLUDED."+k).concat("updated_at=now()");
   await query("INSERT INTO public.customer_profiles("+insertCols.join(",")+") VALUES("+placeholders.join(",")+") ON CONFLICT(user_id) DO UPDATE SET "+updates.join(","),[req.user.id,...values]);
@@ -1508,10 +1508,10 @@ app.put("/api/admin/operations-pin", current, superAdmin, adminOperationsPinLimi
   try {
     const nextPin = String(req.body.pin || "").trim();
     const currentPin = String(req.body.currentPin || "").trim();
-    if (!/^\\d{6,12}$/.test(nextPin)) return res.status(400).json({ error: "Operations PIN must contain 6–12 digits." });
+    if (!/^\d{6,12}$/.test(nextPin)) return res.status(400).json({ error: "Operations PIN must contain 6–12 digits." });
     await ensureAdminOperationsPinSchema();
     const existing = (await query("SELECT pin_hash FROM public.admin_operations_security WHERE security_key='global'")).rows[0];
-    if (existing && (!/^\\d{6,12}$/.test(currentPin) || !(await bcrypt.compare(currentPin, existing.pin_hash)))) {
+    if (existing && (!/^\d{6,12}$/.test(currentPin) || !(await bcrypt.compare(currentPin, existing.pin_hash)))) {
       return res.status(401).json({ error: "Enter the current Admin Operations PIN to change it." });
     }
     const pinHash = await bcrypt.hash(nextPin, 12);
@@ -1530,7 +1530,7 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
     const pin = String(req.body && req.body.operationsPin || "").trim();
     const configured = (await query("SELECT pin_hash FROM public.admin_operations_security WHERE security_key='global'")).rows[0];
     if (!configured) return res.status(428).json({ error: "Admin Operations PIN has not been configured. Set it in Admin Settings before deleting customers." });
-    if (!/^\\d{6,12}$/.test(pin) || !(await bcrypt.compare(pin, configured.pin_hash))) {
+    if (!/^\d{6,12}$/.test(pin) || !(await bcrypt.compare(pin, configured.pin_hash))) {
       await audit(req.user.id, "ADMIN_OPERATIONS_PIN_FAILED", "Failed Admin Operations PIN confirmation for a customer deletion.");
       return res.status(401).json({ error: "Incorrect Admin Operations PIN. No customer account was deleted." });
     }
