@@ -1489,6 +1489,22 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
   if (!confirmEmail || confirmEmail.length > 254) return res.status(400).json({ error: "Enter the customer's email address to confirm permanent deletion." });
 
+  // Verify and repair the audit foreign key on this server's actual database connection.
+  try {
+    await inTransaction(async client => {
+      const fk = await client.query(
+        "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.audit_logs'::regclass AND conname='audit_logs_actor_id_fkey' AND contype='f'"
+      );
+      const definition = String(fk.rows[0] && fk.rows[0].definition || '');
+      if (fk.rowCount && !/ON DELETE SET NULL/i.test(definition)) {
+        await client.query('ALTER TABLE public.audit_logs DROP CONSTRAINT audit_logs_actor_id_fkey');
+        await client.query('ALTER TABLE public.audit_logs ADD CONSTRAINT audit_logs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL');
+      }
+    });
+  } catch (schemaError) {
+    console.error('Customer deletion schema preflight failed:', { message: schemaError.message, code: schemaError.code, constraint: schemaError.constraint, table: schemaError.table });
+    return res.status(503).json({ error: 'Customer deletion is unavailable because the live audit-history relationship could not be verified or repaired. ' + String(schemaError.message || '').slice(0, 350) });
+  }
   let target;
   try {
     target = await inTransaction(async client => {
