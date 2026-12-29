@@ -223,8 +223,20 @@ const neonAuth = AUTH_PROVIDER === "neon"
 const neonSignupStore = AUTH_PROVIDER === "neon"
   ? require("./lib/neon-signup-store").createNeonSignupStore({ query, ttlMinutes: 5 })
   : null;
+async function clearCustomerProfileForMissingAuth(localUserId) {
+  const id = Number(localUserId);
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  await inTransaction(async client => {
+    const found = await client.query("SELECT id,role,email,auth_user_id FROM public.users WHERE id=$1 FOR UPDATE", [id]);
+    const user = found.rows[0];
+    if (!user || user.role !== "customer") return;
+    await client.query("DELETE FROM public.customer_profiles WHERE user_id=$1", [id]);
+    await client.query("UPDATE public.users SET status='restricted' WHERE id=$1", [id]);
+    await client.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES(NULL,$1,$2)", ["CUSTOMER_PROFILE_CLEARED_MISSING_AUTH", "Cleared profile data and restricted customer #" + id + " (" + String(user.email || "").slice(0,180) + ") because its Neon Auth identity no longer exists."]);
+  });
+}
 const neonSessionManager = AUTH_PROVIDER === "neon"
-  ? require("./lib/neon-session-manager").createNeonSessionManager({ auth: neonAuth, ensureLocalUser })
+  ? require("./lib/neon-session-manager").createNeonSessionManager({ auth: neonAuth, ensureLocalUser, onMissingAuthIdentity: clearCustomerProfileForMissingAuth })
   : null;
 // Keep the Neon email webhook available during the provider cutover, even while
 // existing customer authentication is still using the legacy provider.
