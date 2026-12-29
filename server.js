@@ -1523,20 +1523,32 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
   try {
     if (target.auth_user_id) {
       if (AUTH_PROVIDER === "neon") {
-        if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
-        const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
-        if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
-        try {
-          await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
-        } catch (removeError) {
-          // A prior partial deletion may already have removed the Neon Auth identity.
-          // Treat an explicit missing-user response as completed and continue database cleanup.
-          const authMessage = String(removeError && removeError.message || "");
-          const authStatus = Number(removeError && (removeError.status || removeError.statusCode));
-          const authCode = String(removeError && (removeError.code || removeError.errorCode) || "");
-          const identityMissing = authStatus === 404 || /user[_ -]?not[_ -]?found|identity[_ -]?not[_ -]?found|does not exist|no such user/i.test(authMessage + " " + authCode);
-          if (!identityMissing) throw removeError;
-          console.warn("Customer Auth identity was already absent; continuing permanent customer cleanup:", target.auth_user_id);
+        // Check Neon Managed Auth's backing identity table first. Legacy or partially
+        // migrated customer rows can retain an auth_user_id after the Auth identity
+        // itself has already been removed; calling admin/remove-user for that stale
+        // UUID returns "User not found" and can abort the deletion request upstream.
+        const identityCheck = await query(
+          'SELECT EXISTS (SELECT 1 FROM neon_auth."user" WHERE id=$1::uuid) AS present',
+          [String(target.auth_user_id)]
+        );
+        const identityPresent = Boolean(identityCheck.rows[0] && identityCheck.rows[0].present);
+        if (!identityPresent) {
+          console.warn("Customer Auth identity is already absent; continuing permanent customer cleanup:", target.auth_user_id);
+        } else {
+          if (!neonAuth || typeof neonAuth.adminRemoveUser !== "function") throw Object.assign(new Error("Neon Auth account deletion is not configured."), { status: 503 });
+          const cookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
+          if (!cookies.length) throw Object.assign(new Error("Your administrator authentication session is not available. Sign in again and retry."), { status: 401 });
+          try {
+            await neonAuth.adminRemoveUser(cookies, { userId: String(target.auth_user_id) });
+          } catch (removeError) {
+            // Auth may race with another cleanup; only an explicit missing identity is safe to ignore.
+            const authMessage = String(removeError && (removeError.message || removeError.error && removeError.error.message) || removeError || "");
+            const authStatus = Number(removeError && (removeError.status || removeError.statusCode || removeError.response && removeError.response.status));
+            const authCode = String(removeError && (removeError.code || removeError.errorCode) || "");
+            const identityMissing = authStatus === 404 || /user.{0,12}not.{0,12}found|identity.{0,12}not.{0,12}found|does not exist|no such user/i.test(authMessage + " " + authCode);
+            if (!identityMissing) throw removeError;
+            console.warn("Customer Auth identity disappeared during deletion; continuing database cleanup:", target.auth_user_id);
+          }
         }
       } else {
         if (!supabaseAdmin) throw Object.assign(new Error("Authentication account deletion is not configured."), { status: 503 });
