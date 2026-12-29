@@ -1216,7 +1216,7 @@ async function customers(){
 }
 async function customerDetail(id){
  const d=await api("/admin/users/"+id),u=d.user;
- setView(`<div class="welcome"><div><h1>${esc(u.name)}</h1><div class="muted">${esc(u.email)} · Customer ID: ${esc(u.account_no)}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn light" id="backCustomers">← Customers</button>${state.user.role==="super_admin"?'<button class="btn danger" id="deleteCustomer">Delete customer</button>':""}</div></div>
+ setView(`<div class="welcome"><div><h1>${esc(u.name)}</h1><div class="muted">${esc(u.email)} · Customer ID: ${esc(u.account_no)}</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn light" id="backCustomers">← Customers</button>${["super_admin","staff_admin"].includes(state.user.role)?'<button class="btn danger" id="deleteCustomer">Permanently delete & erase</button>':""}</div></div>
  <nav class="um-nav" aria-label="Customer settings sections"><button class="active" data-um-tab="profile">Profile</button><button data-um-tab="wallets">Wallets & funding</button><button data-um-tab="vault">Vault access</button><button data-um-tab="controls">Controls</button><button data-um-tab="activity">Activity</button></nav>
  <div class="um-overview"> <div class="grid cards"><div class="card"><div class="stat-label">Role</div><div class="stat-value">${esc(u.role)}</div></div><div class="card"><div class="stat-label">Account status</div><div class="stat-value">${esc(u.status)}</div></div><div class="card"><div class="stat-label">Joined</div><div class="stat-value" style="font-size:14px">${esc(u.created_at)}</div></div><div class="card"><div class="stat-label">Wallets</div><div class="stat-value">${d.wallets.length}</div></div><</div>
  /div>
