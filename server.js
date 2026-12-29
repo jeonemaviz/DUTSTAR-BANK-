@@ -1485,9 +1485,7 @@ app.get("/api/admin/users", current, admin, async (req, res, next) => {
 const adminDeleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (req, res) => {
   const id = String(req.params.id || "");
-  const confirmEmail = String(req.body && req.body.confirmEmail || "").trim().toLowerCase();
   if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
-  if (!confirmEmail || confirmEmail.length > 254) return res.status(400).json({ error: "Enter the customer's email address to confirm permanent deletion." });
 
   // Verify and repair the audit foreign key on this server's actual database connection.
   try {
@@ -1512,7 +1510,6 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
       const user = found.rows[0];
       if (!user || user.role !== "customer") throw Object.assign(new Error("Only customer accounts can be permanently deleted."), { status: 404 });
       if (Number(user.id) === Number(req.user.id)) throw Object.assign(new Error("You cannot delete your own signed-in account."), { status: 409 });
-      if (String(user.email).toLowerCase() !== confirmEmail) throw Object.assign(new Error("The confirmation email does not match this customer account."), { status: 409 });
       await client.query("UPDATE public.users SET status='restricted' WHERE id=$1", [id]);
       return user;
     });
