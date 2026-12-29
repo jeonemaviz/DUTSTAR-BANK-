@@ -468,7 +468,7 @@ const adminCreateUserLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, 
 app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
-  if (name.length < 2 || name.length > 80 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (name.length < 2 || name.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return res.status(400).json({ error: "Enter a valid full name and email address." });
   }
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
