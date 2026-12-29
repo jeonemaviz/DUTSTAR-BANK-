@@ -1461,7 +1461,7 @@ app.get("/api/admin/users", current, admin, async (req, res, next) => {
 });
 
 const adminDeleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, async (req, res) => {
+app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (req, res) => {
   const id = String(req.params.id || "");
   const confirmEmail = String(req.body && req.body.confirmEmail || "").trim().toLowerCase();
   if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
