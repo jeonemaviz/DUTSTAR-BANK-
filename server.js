@@ -1500,8 +1500,44 @@ app.get("/api/admin/users", current, admin, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+const adminOperationsPinLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+async function ensureAdminOperationsPinSchema() {
+  await query("CREATE TABLE IF NOT EXISTS public.admin_operations_security (security_key text PRIMARY KEY DEFAULT 'global', pin_hash text NOT NULL, updated_by bigint REFERENCES public.users(id) ON DELETE SET NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+}
+app.put("/api/admin/operations-pin", current, superAdmin, adminOperationsPinLimiter, async (req, res) => {
+  try {
+    const nextPin = String(req.body.pin || "").trim();
+    const currentPin = String(req.body.currentPin || "").trim();
+    if (!/^\\d{6,12}$/.test(nextPin)) return res.status(400).json({ error: "Operations PIN must contain 6–12 digits." });
+    await ensureAdminOperationsPinSchema();
+    const existing = (await query("SELECT pin_hash FROM public.admin_operations_security WHERE security_key='global'")).rows[0];
+    if (existing && (!/^\\d{6,12}$/.test(currentPin) || !(await bcrypt.compare(currentPin, existing.pin_hash)))) {
+      return res.status(401).json({ error: "Enter the current Admin Operations PIN to change it." });
+    }
+    const pinHash = await bcrypt.hash(nextPin, 12);
+    await query("INSERT INTO public.admin_operations_security(security_key,pin_hash,updated_by,updated_at) VALUES('global',$1,$2,now()) ON CONFLICT(security_key) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,updated_by=EXCLUDED.updated_by,updated_at=now()", [pinHash, req.user.id]);
+    await audit(req.user.id, existing ? "ADMIN_OPERATIONS_PIN_CHANGED" : "ADMIN_OPERATIONS_PIN_CREATED", "Super Admin configured the Admin Operations confirmation PIN.");
+    return res.json({ ok: true, message: existing ? "Admin Operations PIN updated." : "Admin Operations PIN configured." });
+  } catch (error) {
+    console.error("Admin Operations PIN setup failed:", error.message);
+    return res.status(500).json({ error: "Admin Operations PIN could not be saved." });
+  }
+});
 const adminDeleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (req, res) => {
+app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, async (req, res) => {
+  try {
+    await ensureAdminOperationsPinSchema();
+    const pin = String(req.body && req.body.operationsPin || "").trim();
+    const configured = (await query("SELECT pin_hash FROM public.admin_operations_security WHERE security_key='global'")).rows[0];
+    if (!configured) return res.status(428).json({ error: "Admin Operations PIN has not been configured. Set it in Admin Settings before deleting customers." });
+    if (!/^\\d{6,12}$/.test(pin) || !(await bcrypt.compare(pin, configured.pin_hash))) {
+      await audit(req.user.id, "ADMIN_OPERATIONS_PIN_FAILED", "Failed Admin Operations PIN confirmation for a customer deletion.");
+      return res.status(401).json({ error: "Incorrect Admin Operations PIN. No customer account was deleted." });
+    }
+  } catch (error) {
+    console.error("Admin Operations PIN verification failed:", error.message);
+    return res.status(500).json({ error: "Admin Operations PIN verification is unavailable. No customer account was deleted." });
+  }
   const id = String(req.params.id || "");
   if (!/^\d{1,18}$/.test(id)) return res.status(400).json({ error: "Invalid customer account." });
 
