@@ -1515,7 +1515,11 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
         } catch (removeError) {
           // A prior partial deletion may already have removed the Neon Auth identity.
           // Treat an explicit missing-user response as completed and continue database cleanup.
-          if (!/user not found|not found|does not exist/i.test(String(removeError && removeError.message || ""))) throw removeError;
+          const authMessage = String(removeError && removeError.message || "");
+          const authStatus = Number(removeError && (removeError.status || removeError.statusCode));
+          const authCode = String(removeError && (removeError.code || removeError.errorCode) || "");
+          const identityMissing = authStatus === 404 || /user[_ -]?not[_ -]?found|identity[_ -]?not[_ -]?found|does not exist|no such user/i.test(authMessage + " " + authCode);
+          if (!identityMissing) throw removeError;
           console.warn("Customer Auth identity was already absent; continuing permanent customer cleanup:", target.auth_user_id);
         }
       } else {
@@ -1615,8 +1619,12 @@ app.delete("/api/admin/users/:id", current, admin, adminDeleteLimiter, async (re
       deleted: { customer: 1, transactions: deleted.transactionCount, wallets: deleted.walletCount, authenticationIdentity: target.auth_user_id ? 1 : 0 }
     });
   } catch (error) {
-    console.error("Customer database deletion failed after authentication identity removal:", error.message);
-    return res.status(500).json({ error: "The sign-in identity was removed, but the customer data cleanup did not complete. Keep the account restricted and contact support before retrying." });
+    console.error("Customer database deletion failed after authentication identity removal:", {
+      message: error.message, code: error.code, constraint: error.constraint,
+      table: error.table, column: error.column, detail: error.detail, stack: error.stack
+    });
+    const diagnostic = [error.message, error.constraint && ("constraint=" + error.constraint), error.table && ("table=" + error.table)].filter(Boolean).join(" · ").slice(0, 700);
+    return res.status(500).json({ error: "The sign-in identity was removed, but customer data cleanup did not complete. The account remains restricted. Server detail: " + diagnostic });
   }
 });
 app.post("/api/admin/users/:id/status", current, admin, async (req, res) => {
