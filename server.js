@@ -464,50 +464,54 @@ app.get("/auth/magic-link/callback", async (req, res) => {
   }
 });
 
-app.post("/api/admin/users", current, admin, async (req, res) => {
+const adminCreateUserLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-  if (name.length < 2 || name.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 72) {
-    return res.status(400).json({ error: "Enter a valid full name and email. Password must be 8–72 characters." });
+  if (name.length < 2 || name.length > 80 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    return res.status(400).json({ error: "Enter a valid full name and email address." });
   }
   if (email === adminEmail || staffEmails.has(email)) return res.status(409).json({ error: "This email is reserved for an administrator account." });
-  if (AUTH_PROVIDER === "neon") {
-    if (!neonAuth || !neonSignupStore) return res.status(503).json({ error: "Neon account creation is not configured." });
-    try {
-      await neonSignupStore.retireExpired(email);
-      if (await neonSignupStore.find(email)) return res.status(409).json({ error: "A signup for this email is already awaiting verification." });
-      const existing = await query("SELECT 1 FROM public.users WHERE lower(email)=lower($1) LIMIT 1", [email]);
-      if (existing.rowCount) return res.status(409).json({ error: "A customer account already exists for this email." });
-      await neonSignupStore.save(email, { username: null, full_name: name, phone_number: "", country: "", address_line: "", date_of_birth: "" });
-      try {
-        // Use Neon Auth directly so the new customer's cookie is never written
-        // into the administrator's existing Express session.
-        await neonAuth.signUpEmail({ email, password, name });
-      } catch (signupError) {
-        try { await neonSignupStore.consume(email); } catch {}
-        throw signupError;
-      }
-      await audit(req.user.id, "ADMIN_CUSTOMER_SIGNUP_STARTED", "Started verified Neon signup for a new customer.");
-      return res.status(202).json({ ok: true, verificationRequired: true, email, message: "A verification code has been sent. The customer must verify their email before signing in." });
-    } catch (error) {
-      console.error("Admin customer signup via Neon failed:", error.message);
-      return res.status(400).json({ error: error.message || "Customer signup could not be started." });
-    }
-  }
-  if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the Railway service variables." });
   try {
-    const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
+    const existing = await query("SELECT id FROM public.users WHERE lower(email)=lower($1) LIMIT 1", [email]);
+    if (existing.rowCount) return res.status(409).json({ error: "A DUTSTAR account already exists for this email." });
+    if (AUTH_PROVIDER === "neon") {
+      if (!neonAuth || typeof neonAuth.adminCreateUser !== "function" || !neonSessionManager) return res.status(503).json({ error: "Passwordless admin account creation is not available in this authentication environment." });
+      const adminCookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
+      if (!adminCookies.length) return res.status(401).json({ error: "Your administrator authentication session has expired. Sign in again and retry." });
+      const generatedPassword = crypto.randomBytes(48).toString("base64url");
+      const created = await neonAuth.adminCreateUser(adminCookies, { email, password: generatedPassword, name, role: "user", data: { full_name: name } });
+      const payload = created && created.data && created.data.data ? created.data.data : created && created.data;
+      const authUser = payload && (payload.user || payload);
+      if (!authUser || !authUser.id || !authUser.email) {
+        console.error("Neon admin create-user returned an unexpected payload.");
+        return res.status(502).json({ error: "The authentication provider did not confirm account creation. Check the user list before retrying." });
+      }
+      const user = await ensureLocalUser({ id: String(authUser.id), email: String(authUser.email).trim().toLowerCase(), email_confirmed_at: authUser.emailVerified ? new Date().toISOString() : null, user_metadata: { full_name: String(authUser.name || name).slice(0, 80) } });
+      await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created customer account " + user.id + " (" + email + ") through Neon Managed Auth.");
+      try {
+        await neonAuth.signInMagicLink({ email, callbackURL: "https://dutstar.online/auth/magic-link/callback" });
+        await audit(req.user.id, "ADMIN_CUSTOMER_MAGIC_LINK_SENT", "Sent a passwordless sign-in link to newly created customer account " + user.id + ".");
+        return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created. A passwordless sign-in link has been emailed to " + email + "." });
+      } catch (mailError) {
+        console.error("New customer magic-link delivery failed:", mailError.message);
+        return res.status(201).json({ ok: true, user: publicUser(user), emailSent: false, message: "Customer account created, but the sign-in email could not be sent. Use Send sign-in link to retry." });
+      }
+    }
+    if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured." });
+    const generatedPassword = crypto.randomBytes(48).toString("base64url");
+    const created = await supabaseAdmin.auth.admin.createUser({ email, password: generatedPassword, email_confirm: true, user_metadata: { full_name: name } });
     if (created.error || !created.data.user) {
       const message = created.error?.message || "Could not create the authentication account.";
       return res.status(/already|registered|exists/i.test(message) ? 409 : 400).json({ error: message });
     }
     const user = await ensureLocalUser(created.data.user);
-    await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created customer account "+user.id+" ("+email+") without email verification.");
-    res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created. The user can now sign in with the supplied email and password." });
+    await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created customer account " + user.id + " (" + email + ") through Supabase Admin.");
+    return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created. Use Send sign-in link to email a passwordless sign-in link." });
   } catch (error) {
     console.error("Admin customer creation failed:", error.message);
-    res.status(400).json({ error: error.message || "Customer account could not be created." });
+    const status = Number(error.status) >= 400 && Number(error.status) < 500 ? Number(error.status) : 400;
+    return res.status(status).json({ error: error.message || "Customer account could not be created." });
   }
 });
 
