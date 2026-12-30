@@ -88,6 +88,8 @@ async function ensureCustomerProfileUsername() {
     customerProfileUsernameMigration = (async () => {
       await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS username text");
       await query("CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_username_lower_uq ON public.customer_profiles (lower(username))");
+      await query("ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email_verified_by_admin boolean NOT NULL DEFAULT false");
+      await query("UPDATE public.users u SET email_verified_by_admin=true WHERE NOT u.email_verified_by_admin AND EXISTS (SELECT 1 FROM public.audit_logs a WHERE a.action='ADMIN_CUSTOMER_CREATED' AND a.details ILIKE '%' || u.email || '%')");
     })().catch(error => {
       customerProfileUsernameMigration = null;
       throw error;
@@ -178,7 +180,12 @@ async function ensureLocalUser(authUser, options = {}) {
   const preserveAuthUserId = options.preserveAuthUserId === true;
   await ensureCustomerProfileUsername();
   const email = String(authUser.email || "").trim().toLowerCase();
-  if (!email) throw new Error("Verified email address is required.");
+  if (!email) throw new Error("A valid account email address is required.");
+  if (!authUser.email_confirmed_at) {
+    const adminVerified = await query("SELECT id FROM public.users WHERE (auth_user_id=$1 OR lower(email)=$2) AND email_verified_by_admin=true AND status='active' LIMIT 1", [authUser.id, email]);
+    if (!adminVerified.rowCount) throw new Error("Email verification is required before this account can sign in.");
+    authUser.email_confirmed_at = new Date().toISOString();
+  }
   const role = roleFor(email);
   const metadata = authUser.user_metadata || {};
   const usernameValue = String(metadata.username || "").trim().toLowerCase();
@@ -574,6 +581,7 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       authUser = created.data.user;
     }
     const user = await ensureLocalUser(authUser);
+    await query("UPDATE public.users SET email_verified_by_admin=true WHERE id=$1", [user.id]);
     await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created active customer account " + user.id + " (" + email + ") with username " + username + "; email verification bypassed by administrator.");
     return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created and activated. Email verification is not required. The customer can sign in using the email address and password you set." });
   } catch (error) {
@@ -759,6 +767,8 @@ app.post("/api/login", authLoginLimiter, async (req, res) => {
   }
   try {
     if (AUTH_PROVIDER === "neon") {
+      const pendingSignup = await neonSignupStore.find(email);
+      if (pendingSignup) return res.status(403).json({ error: "Verify your email using the code sent during signup before signing in." });
       const authenticated = await neonSessionManager.signIn(req, { email, password });
       const user = authenticated.localUser;
       await audit(user.id, "LOGIN", "Authenticated with email and password.");
