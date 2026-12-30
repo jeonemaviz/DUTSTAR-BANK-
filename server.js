@@ -563,25 +563,54 @@ app.post("/api/admin/users", current, superAdmin, adminCreateUserLimiter, async 
       const adminCookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
       if (!adminCookies.length) return res.status(401).json({ error: "Your administrator authentication session has expired. Sign in again and retry." });
 
-      let created;
+      let createdUser;
       let reusedExistingIdentity = false;
       try {
-        created = await neonAuth.adminCreateUser(adminCookies, {
+        const created = await neonAuth.adminCreateUser(adminCookies, {
           email, password, name, role: "user", emailVerified: true, data: { ...metadata }
         });
         if (created && created.error) throw created.error;
+        const payload = created && created.data && created.data.data ? created.data.data : created && created.data;
+        createdUser = payload && (payload.user || payload);
       } catch (createError) {
         const duplicate = /already|registered|exists|duplicate/i.test(String(createError && createError.message || ""));
-        if (duplicate) {
-          // Neon Auth's current production API returns 404 for admin/list-users.
-          // Do not call an unsupported route or alter an existing identity.
-          return res.status(409).json({ error: "An authentication account already exists for this email. Refresh the customer list or contact support to safely link the existing account." });
+        if (!duplicate) throw createError;
+
+        // A permanently deleted DUTSTAR customer may have left an orphaned
+        // Neon Auth identity if the provider's removal was interrupted. Reuse
+        // that identity only when no local customer is linked to it. This
+        // avoids the unsupported admin/list-users endpoint and never touches
+        // an identity belonging to an existing customer.
+        const orphan = await query(
+          'SELECT id,email,name FROM neon_auth."user" WHERE lower(email)=lower($1) LIMIT 1',
+          [email]
+        );
+        if (!orphan.rowCount) {
+          return res.status(409).json({ error: "Neon Auth reports that this email is already registered, but its identity could not be safely located. No existing account was changed; contact support to release the email." });
         }
-        throw createError;
+        const linked = await query(
+          "SELECT id FROM public.users WHERE auth_user_id=$1 OR lower(email)=lower($2) LIMIT 1",
+          [String(orphan.rows[0].id), email]
+        );
+        if (linked.rowCount) {
+          return res.status(409).json({ error: "This email is still linked to an existing DUTSTAR customer account. Existing accounts are protected." });
+        }
+        const cookies = adminCookies;
+        const passwordResult = await neonAuth.adminSetUserPassword(cookies, {
+          userId: String(orphan.rows[0].id),
+          newPassword: password
+        });
+        if (passwordResult && passwordResult.error) throw passwordResult.error;
+        const profileResult = await neonAuth.adminUpdateUser(cookies, {
+          userId: String(orphan.rows[0].id),
+          data: { name, emailVerified: true, ...metadata }
+        });
+        if (profileResult && profileResult.error) throw profileResult.error;
+        createdUser = { id: String(orphan.rows[0].id), email, name, emailVerified: true };
+        reusedExistingIdentity = true;
+        await audit(req.user.id, "ADMIN_REUSED_ORPHAN_AUTH_IDENTITY", "Reused unlinked authentication identity for replacement customer account " + email);
       }
 
-      const payload = created && created.data && created.data.data ? created.data.data : created && created.data;
-      const createdUser = payload && (payload.user || payload);
       if (!createdUser || !createdUser.id || String(createdUser.email || "").trim().toLowerCase() !== email) {
         throw Object.assign(new Error("Neon Auth did not return a matching identity. Check the Neon Auth user list before retrying."), { status: 502 });
       }
