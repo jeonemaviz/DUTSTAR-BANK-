@@ -210,6 +210,14 @@ async function ensureLocalUser(authUser, options = {}) {
   } else {
     const name = String((authUser.user_metadata && authUser.user_metadata.full_name) || email.split("@")[0]).slice(0, 80);
     const placeholder = bcrypt.hashSync(require("crypto").randomBytes(32).toString("hex"), 12);
+    // Keep the identity sequence ahead of every existing customer ID. This
+    // also repairs a sequence that lagged after a database restore/migration.
+    if (options.client) {
+      await run("SELECT pg_advisory_xact_lock(hashtextextended('dutstar:users:id-sequence', 0))");
+      await run(
+        "SELECT setval(pg_get_serial_sequence('public.users','id'), GREATEST((SELECT COALESCE(MAX(id),0)+1 FROM public.users), (SELECT last_value+1 FROM public.users_id_seq)), false)"
+      );
+    }
     user = (await run(
       "INSERT INTO public.users(name,email,password_hash,role,account_no,auth_user_id) VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN NULL ELSE $7 END) RETURNING *",
       [name, email, placeholder, role, accountNo(), preserveAuthUserId, authUser.id]
