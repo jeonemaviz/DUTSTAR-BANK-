@@ -901,14 +901,14 @@ function neonStorageEncode(value){return encodeURIComponent(value).replace(/[!'(
 function neonStoragePath(bucket,key){return "/"+neonStorageEncode(bucket)+"/"+key.split("/").map(neonStorageEncode).join("/");}
 function neonStorageSigningKey(secret,date,region){const d=neonStorageHmac("AWS4"+secret,date),r=neonStorageHmac(d,region),s=neonStorageHmac(r,"s3");return neonStorageHmac(s,"aws4_request");}
 async function neonStoragePut(key,buffer,contentType){
- const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\\.\\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),payloadHash=neonStorageHash(buffer);
+ const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\.\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),payloadHash=neonStorageHash(buffer);
  const headers={"content-type":contentType,"host":url.host,"x-amz-content-sha256":payloadHash,"x-amz-date":amzDate},signed=Object.keys(headers).sort(),canonicalHeaders=signed.map(k=>k+":"+headers[k].trim()+"\n").join(""),signedHeaders=signed.join(";");
  const canonicalRequest=["PUT",uri,"",canonicalHeaders,signedHeaders,payloadHash].join("\n"),scope=date+"/"+cfg.region+"/s3/aws4_request",stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,neonStorageHash(canonicalRequest)].join("\n");
  headers.authorization="AWS4-HMAC-SHA256 Credential="+cfg.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+neonStorageHmac(neonStorageSigningKey(cfg.secretKey,date,cfg.region),stringToSign).toString("hex");
  const response=await fetch(cfg.endpoint+uri,{method:"PUT",headers,body:buffer});if(!response.ok)throw new Error("Neon Storage upload failed ("+response.status+").");
 }
 function neonStorageGetUrl(key,expires=900){
- const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\\.\\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),scope=date+"/"+cfg.region+"/s3/aws4_request";
+ const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\.\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),scope=date+"/"+cfg.region+"/s3/aws4_request";
  const params={"X-Amz-Algorithm":"AWS4-HMAC-SHA256","X-Amz-Credential":cfg.accessKey+"/"+scope,"X-Amz-Date":amzDate,"X-Amz-Expires":String(expires),"X-Amz-SignedHeaders":"host"},query=Object.keys(params).sort().map(k=>neonStorageEncode(k)+"="+neonStorageEncode(params[k])).join("&");
  const canonicalRequest=["GET",uri,query,"host:"+url.host+"\n","host","UNSIGNED-PAYLOAD"].join("\n"),stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,neonStorageHash(canonicalRequest)].join("\n"),signature=neonStorageHmac(neonStorageSigningKey(cfg.secretKey,date,cfg.region),stringToSign).toString("hex");
  return cfg.endpoint+uri+"?"+query+"&X-Amz-Signature="+signature;
