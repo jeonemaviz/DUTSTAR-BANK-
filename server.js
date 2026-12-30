@@ -1635,6 +1635,10 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
       await client.query("DELETE FROM public.admin_restrictions WHERE created_by=$1 OR user_id=$1", [id]);
       await client.query("UPDATE public.admin_restrictions SET removed_by=NULL WHERE removed_by=$1", [id]);
       await client.query("UPDATE public.admin_settings SET updated_by=NULL WHERE updated_by=$1", [id]);
+      // Clear optional administrator attribution before removing a customer identity.
+      await client.query("UPDATE public.admin_app_settings SET updated_by=NULL WHERE updated_by=$1", [id]).catch(error => {
+        if (error.code !== "42P01" && error.code !== "42703") throw error;
+      });
       await client.query("UPDATE public.audit_logs SET actor_id=NULL WHERE actor_id=$1", [id]);
       await client.query("UPDATE public.international_transfer_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
       await client.query("UPDATE public.ledger_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
@@ -1663,8 +1667,11 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
 
       await client.query("DELETE FROM public.international_transfer_requests WHERE user_id=$1", [id]);
       await client.query("DELETE FROM public.ledger_requests WHERE user_id=$1", [id]);
-      await client.query("DELETE FROM public.finance_entries WHERE user_id=$1", [id]);
+      // Remove account-linked entries too, including any legacy rows whose user_id is stale.
+      await client.query("DELETE FROM public.finance_entries WHERE user_id=$1 OR account_id IN (SELECT id FROM public.finance_accounts WHERE user_id=$1)", [id]);
       await client.query("DELETE FROM public.finance_accounts WHERE user_id=$1", [id]);
+      // Explicitly remove profile data; remaining customer-owned tables are protected by their FK cascades.
+      await client.query("DELETE FROM public.customer_profiles WHERE user_id=$1", [id]);
       await client.query("DELETE FROM public.wallets WHERE user_id=$1 OR account_no=$2", [id, target.account_no]);
       await client.query("DELETE FROM public.users WHERE id=$1", [id]);
 
