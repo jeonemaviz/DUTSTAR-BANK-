@@ -116,6 +116,14 @@ async function audit(actor, action, details) {
 }
 async function createWallets(uid, client) {
   const runner = client || pool;
+  if (client) {
+    // Wallet IDs are identity-backed. Keep the sequence ahead of existing
+    // rows after imports/restores, and serialize concurrent provisioning.
+    await runner.query("SELECT pg_advisory_xact_lock(hashtextextended('dutstar:wallets:id-sequence', 0))");
+    await runner.query(
+      "SELECT setval(pg_get_serial_sequence('public.wallets','id'), GREATEST((SELECT COALESCE(MAX(id),0)+1 FROM public.wallets), (SELECT last_value+1 FROM public.wallets_id_seq)), false)"
+    );
+  }
   for (const currency of currencies) {
     await runner.query("INSERT INTO public.wallets(user_id,currency,balance_cents) VALUES($1,$2,0) ON CONFLICT(user_id,currency) DO NOTHING", [uid, currency]);
   }
