@@ -178,21 +178,22 @@ function roleFor(email) {
 }
 async function ensureLocalUser(authUser, options = {}) {
   const preserveAuthUserId = options.preserveAuthUserId === true;
+  const runner = options.client || pool;
+  const run = (sql, params) => runner.query(sql, params || []);
   await ensureCustomerProfileUsername();
   const email = String(authUser.email || "").trim().toLowerCase();
   if (!email) throw new Error("A valid account email address is required.");
   if (!authUser.email_confirmed_at) {
-    const adminVerified = await query("SELECT id FROM public.users WHERE auth_user_id=$1 AND lower(email)=lower($2) AND email_verified_by_admin=true AND status='active' LIMIT 1", [authUser.id, email]);
+    const adminVerified = await run("SELECT id FROM public.users WHERE auth_user_id=$1 AND lower(email)=lower($2) AND email_verified_by_admin=true AND status='active' LIMIT 1", [authUser.id, email]);
     if (!adminVerified.rowCount) throw new Error("Email verification is required before this account can sign in.");
     authUser.email_confirmed_at = new Date().toISOString();
   }
   const role = roleFor(email);
   const metadata = authUser.user_metadata || {};
   const usernameValue = String(metadata.username || "").trim().toLowerCase();
-  // Empty signup metadata must remain NULL; an empty string collides with the unique username index.
   const username = usernameValue || null;
   const profile = { phone:String(metadata.phone_number||"").slice(0,30), country:String(metadata.country||"").slice(0,80), address:String(metadata.address_line||"").slice(0,160), dob:String(metadata.date_of_birth||"").slice(0,32) };
-  let result = await query(
+  const result = await run(
     "SELECT * FROM public.users WHERE auth_user_id=$1 OR lower(email)=$2 ORDER BY CASE WHEN auth_user_id=$1 THEN 0 ELSE 1 END LIMIT 1",
     [authUser.id, email]
   );
@@ -201,26 +202,25 @@ async function ensureLocalUser(authUser, options = {}) {
     throw new Error("The authenticated identity does not match the existing customer record.");
   }
   if (user) {
-    await query(
+    await run(
       "UPDATE public.users SET auth_user_id=CASE WHEN $1 THEN auth_user_id ELSE $2 END,email=$3,name=$4,role=$5 WHERE id=$6",
       [preserveAuthUserId, authUser.id, email, String((authUser.user_metadata && authUser.user_metadata.full_name) || user.name || email.split("@")[0]).slice(0, 80), role, user.id]
     );
-    user = (await query("SELECT * FROM public.users WHERE id=$1", [user.id])).rows[0];
+    user = (await run("SELECT * FROM public.users WHERE id=$1", [user.id])).rows[0];
   } else {
     const name = String((authUser.user_metadata && authUser.user_metadata.full_name) || email.split("@")[0]).slice(0, 80);
     const placeholder = bcrypt.hashSync(require("crypto").randomBytes(32).toString("hex"), 12);
-    user = (await query(
+    user = (await run(
       "INSERT INTO public.users(name,email,password_hash,role,account_no,auth_user_id) VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN NULL ELSE $7 END) RETURNING *",
       [name, email, placeholder, role, accountNo(), preserveAuthUserId, authUser.id]
     )).rows[0];
-    await createWallets(user.id);
-    await audit(user.id, "CUSTOMER_REGISTERED", "Verified " + AUTH_PROVIDER.toUpperCase() + " identity: " + email);
+    await createWallets(user.id, runner);
+    await run("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)", [user.id, "CUSTOMER_REGISTERED", "Verified " + AUTH_PROVIDER.toUpperCase() + " identity: " + email]);
   }
-  await query("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=COALESCE(NULLIF(EXCLUDED.phone,''),customer_profiles.phone),date_of_birth=COALESCE(EXCLUDED.date_of_birth,customer_profiles.date_of_birth),address_line=COALESCE(NULLIF(EXCLUDED.address_line,''),customer_profiles.address_line),country=COALESCE(NULLIF(EXCLUDED.country,''),customer_profiles.country),updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
+  await run("INSERT INTO public.customer_profiles(user_id,username,phone,date_of_birth,address_line,country,updated_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT(user_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,customer_profiles.username),phone=COALESCE(NULLIF(EXCLUDED.phone,''),customer_profiles.phone),date_of_birth=COALESCE(EXCLUDED.date_of_birth,customer_profiles.date_of_birth),address_line=COALESCE(NULLIF(EXCLUDED.address_line,''),customer_profiles.address_line),country=COALESCE(NULLIF(EXCLUDED.country,''),customer_profiles.country),updated_at=now()", [user.id,username,profile.phone,profile.dob||null,profile.address,profile.country]);
   if (user.status !== "active") throw new Error("This account is not active. Contact support.");
   return user;
 }
-
 const neonAuth = AUTH_PROVIDER === "neon"
   ? require("./lib/neon-auth-adapter").createNeonAuthAdapter({
       baseUrl: process.env.NEON_AUTH_BASE_URL,
@@ -645,10 +645,30 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       authUser = created.data.user;
     }
     authUser.email_confirmed_at = authUser.email_confirmed_at || new Date().toISOString();
-    const user = await ensureLocalUser(authUser);
-    await query("UPDATE public.users SET email_verified_by_admin=true,status='active' WHERE id=$1", [user.id]);
-    await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created active customer account " + user.id + " (" + email + ") with username " + username + "; email verification bypassed by administrator.");
-    return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created and activated. Email verification is not required. The customer can sign in using the email address and password you set." });
+    // Serialize the final local provisioning step per email and keep the customer,
+    // profile, wallets, activation flag and audit entry in one database transaction.
+    // If provisioning fails, Neon Auth remains safely unlinked and the next retry can
+    // reuse the verified identity instead of creating a duplicate.
+    const user = await inTransaction(async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["dutstar-admin-create:" + email]);
+      const existingLocal = await client.query("SELECT id,auth_user_id FROM public.users WHERE lower(email)=lower($1) OR auth_user_id=$2 LIMIT 1 FOR UPDATE", [email, String(authUser.id)]);
+      if (existingLocal.rowCount) {
+        const row = existingLocal.rows[0];
+        if (String(row.auth_user_id || "") !== String(authUser.id)) {
+          throw Object.assign(new Error("A customer account already exists for this email and is linked to a different authentication identity. No existing account was changed."), { status: 409 });
+        }
+        throw Object.assign(new Error("This customer account is already provisioned. Refresh the user list instead of creating it again."), { status: 409 });
+      }
+      const usernameUsedNow = await client.query("SELECT user_id FROM public.customer_profiles WHERE lower(username)=lower($1) LIMIT 1", [username]);
+      if (usernameUsedNow.rowCount) {
+        throw Object.assign(new Error("This username was just registered to another account. Choose a different username."), { status: 409 });
+      }
+      const createdUser = await ensureLocalUser(authUser, { client });
+      await client.query("UPDATE public.users SET email_verified_by_admin=true,status='active' WHERE id=$1", [createdUser.id]);
+      await client.query("INSERT INTO public.audit_logs(actor_id,action,details) VALUES($1,$2,$3)", [req.user.id, "ADMIN_CUSTOMER_CREATED", "Created active customer account " + createdUser.id + " (" + email + ") with username " + username + "; email verification bypassed by administrator."]);
+      return (await client.query("SELECT * FROM public.users WHERE id=$1", [createdUser.id])).rows[0];
+    });
+    return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created, verified and activated. Email verification is not required. The customer can sign in on any device using the email address and password you set." });
   } catch (error) {
     console.error("Admin customer creation failed:", error.message);
     const status = Number(error.status) >= 400 && Number(error.status) < 500 ? Number(error.status) : 400;
