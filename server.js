@@ -540,45 +540,101 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
     const metadata = { full_name: name, username, country, date_of_birth: dateOfBirth };
     let authUser;
     if (AUTH_PROVIDER === "neon") {
-      if (!neonAuth || typeof neonAuth.adminCreateUser !== "function" || !neonSessionManager) return res.status(503).json({ error: "Admin account creation is not available in this authentication environment." });
+      if (!neonAuth || typeof neonAuth.adminCreateUser !== "function" ||
+          typeof neonAuth.adminListUsers !== "function" ||
+          typeof neonAuth.adminUpdateUser !== "function" ||
+          typeof neonAuth.adminSetUserPassword !== "function" || !neonSessionManager) {
+        return res.status(503).json({ error: "Neon administrator account creation is not fully configured." });
+      }
       const adminCookies = req.session && Array.isArray(req.session.neonAuthCookies) ? req.session.neonAuthCookies : [];
       if (!adminCookies.length) return res.status(401).json({ error: "Your administrator authentication session has expired. Sign in again and retry." });
+
       let created;
+      let reusedExistingIdentity = false;
       try {
-        created = await neonAuth.adminCreateUser(adminCookies, { email, password, name, role: "user", emailVerified: true, data: metadata });
+        created = await neonAuth.adminCreateUser(adminCookies, {
+          email, password, name, role: "user", data: { ...metadata }
+        });
         if (created && created.error) throw created.error;
       } catch (createError) {
         const duplicate = /already|registered|exists|duplicate/i.test(String(createError && createError.message || ""));
-        if (!duplicate || typeof neonAuth.adminListUsers !== "function") throw createError;
+        if (!duplicate) throw createError;
+
+        // Reuse an unlinked Neon identity instead of deleting it. This handles
+        // interrupted/unverified signups without orphaning or destroying identity data.
         const listed = await neonAuth.adminListUsers(adminCookies, {
           query: { filterField: "email", filterValue: email, filterOperator: "eq", limit: 10 }
         });
         const listPayload = listed && listed.data && listed.data.data ? listed.data.data : listed && listed.data;
-        const candidates = Array.isArray(listPayload) ? listPayload : Array.isArray(listPayload && listPayload.users) ? listPayload.users : Array.isArray(listPayload && listPayload.items) ? listPayload.items : [];
-        const orphan = candidates.find(item => String(item && item.email || "").trim().toLowerCase() === email && item.id);
-        if (!orphan) throw createError;
+        const candidates = Array.isArray(listPayload) ? listPayload :
+          Array.isArray(listPayload && listPayload.users) ? listPayload.users :
+          Array.isArray(listPayload && listPayload.items) ? listPayload.items : [];
+        const existingIdentity = candidates.find(item =>
+          String(item && item.email || "").trim().toLowerCase() === email && item.id
+        );
+        if (!existingIdentity) throw createError;
+
         const linked = await query(
           "SELECT id FROM public.users WHERE lower(email)=lower($1) OR auth_user_id=$2 LIMIT 1",
-          [email, String(orphan.id)]
+          [email, String(existingIdentity.id)]
         );
-        if (linked.rowCount) throw createError;
-        await neonAuth.adminRemoveUser(adminCookies, { userId: String(orphan.id) });
-        await audit(req.user.id, "ADMIN_RETIRED_ORPHAN_AUTH", "Removed unlinked Neon Auth identity to release email " + email + " for administrator account creation.");
-        created = await neonAuth.adminCreateUser(adminCookies, { email, password, name, role: "user", emailVerified: true, data: metadata });
-        if (created && created.error) throw created.error;
+        if (linked.rowCount) {
+          return res.status(409).json({ error: "A DUTSTAR customer record is already linked to this authentication identity. Refresh the customer directory before retrying." });
+        }
+
+        await neonAuth.adminSetUserPassword(adminCookies, {
+          userId: String(existingIdentity.id), newPassword: password
+        });
+        const updated = await neonAuth.adminUpdateUser(adminCookies, {
+          userId: String(existingIdentity.id),
+          data: { name, emailVerified: true, ...metadata }
+        });
+        if (updated && updated.error) throw updated.error;
+        created = { data: { user: { ...existingIdentity, name, emailVerified: true, user_metadata: metadata } } };
+        reusedExistingIdentity = true;
       }
+
       const payload = created && created.data && created.data.data ? created.data.data : created && created.data;
-      authUser = payload && (payload.user || payload);
-      if (!authUser || !authUser.id || !authUser.email) return res.status(502).json({ error: "The authentication provider did not confirm account creation. Check the user list before retrying." });
-      authUser = { ...authUser, emailVerified: true, email_confirmed_at: authUser.email_confirmed_at || new Date().toISOString(), user_metadata: { ...metadata, ...(authUser.user_metadata || {}) } };
-      // Persist verification in Neon Managed Auth itself, not only in the local app profile.
-      // Resolve the managed-auth row by the canonical email returned by the provider.
-      // Neon Auth admin responses may normalize identity IDs differently; email is unique.
-      const verifiedIdentity = await query('UPDATE neon_auth."user" SET "emailVerified"=true,"updatedAt"=now() WHERE lower(email)=lower($1) RETURNING id,email', [email]);
-      if (!verifiedIdentity.rowCount) throw Object.assign(new Error("Neon Auth created the identity but its database record could not be verified. Check the Neon Auth user list before retrying."), { status: 502 });
-      authUser.id = String(verifiedIdentity.rows[0].id);
-      authUser.email = verifiedIdentity.rows[0].email;
-      authUser.emailVerified = true;
+      const createdUser = payload && (payload.user || payload);
+      if (!createdUser || !createdUser.id || String(createdUser.email || "").trim().toLowerCase() !== email) {
+        throw Object.assign(new Error("Neon Auth did not return a matching identity. Check the Neon Auth user list before retrying."), { status: 502 });
+      }
+
+      // The Better Auth Admin API is the supported way to set verification and
+      // profile fields; do not update Neon Auth's private tables with SQL.
+      const verifiedUpdate = await neonAuth.adminUpdateUser(adminCookies, {
+        userId: String(createdUser.id),
+        data: { name, emailVerified: true, ...metadata }
+      });
+      if (verifiedUpdate && verifiedUpdate.error) throw verifiedUpdate.error;
+
+      const verifiedList = await neonAuth.adminListUsers(adminCookies, {
+        query: { filterField: "email", filterValue: email, filterOperator: "eq", limit: 10 }
+      });
+      const verifiedPayload = verifiedList && verifiedList.data && verifiedList.data.data ? verifiedList.data.data : verifiedList && verifiedList.data;
+      const verifiedCandidates = Array.isArray(verifiedPayload) ? verifiedPayload :
+        Array.isArray(verifiedPayload && verifiedPayload.users) ? verifiedPayload.users :
+        Array.isArray(verifiedPayload && verifiedPayload.items) ? verifiedPayload.items : [];
+      const verifiedIdentity = verifiedCandidates.find(item =>
+        String(item && item.email || "").trim().toLowerCase() === email &&
+        String(item && item.id || "") === String(createdUser.id)
+      );
+      if (!verifiedIdentity || verifiedIdentity.emailVerified !== true) {
+        throw Object.assign(new Error("Neon Auth did not confirm the new account's verified status. No active DUTSTAR customer record was created; check the Neon Auth user list."), { status: 502 });
+      }
+
+      authUser = {
+        ...createdUser,
+        ...verifiedIdentity,
+        id: String(verifiedIdentity.id),
+        email: verifiedIdentity.email,
+        emailVerified: true,
+        email_confirmed_at: verifiedIdentity.emailVerified ? (verifiedIdentity.updatedAt || new Date().toISOString()) : null,
+        user_metadata: { ...metadata, ...(verifiedIdentity.user_metadata || {}) }
+      };
+      if (reusedExistingIdentity) {
+        await audit(req.user.id, "ADMIN_REUSED_UNLINKED_AUTH", "Reused an existing unlinked Neon Auth identity for customer account " + email + ".");
+      }
     } else {
       if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured." });
       const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: metadata });
