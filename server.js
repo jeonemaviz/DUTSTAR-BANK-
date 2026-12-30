@@ -889,6 +889,30 @@ async function ensureProfilePhotoSchema(){
  }
  return profilePhotoSchemaReady;
 }
+function neonStorageConfig(){
+ const endpoint=String(process.env.NEON_STORAGE_ENDPOINT||"").trim(),accessKey=String(process.env.NEON_STORAGE_ACCESS_KEY_ID||"").trim(),secretKey=String(process.env.NEON_STORAGE_SECRET_ACCESS_KEY||"").trim();
+ const bucket=String(process.env.NEON_STORAGE_BUCKET||"uploads").trim(),region=String(process.env.NEON_STORAGE_REGION||"us-east-2").trim();
+ if(!endpoint||!accessKey||!secretKey)throw new Error("Neon Storage is not configured.");
+ return {endpoint:endpoint.replace(/\\/$/,""),accessKey,secretKey,bucket,region};
+}
+function neonStorageHmac(key,value){return crypto.createHmac("sha256",key).update(value,"utf8").digest();}
+function neonStorageHash(value){return crypto.createHash("sha256").update(value).digest("hex");}
+function neonStorageEncode(value){return encodeURIComponent(value).replace(/[!'()*]/g,ch=>"%"+ch.charCodeAt(0).toString(16).toUpperCase());}
+function neonStoragePath(bucket,key){return "/"+neonStorageEncode(bucket)+"/"+key.split("/").map(neonStorageEncode).join("/");}
+function neonStorageSigningKey(secret,date,region){const d=neonStorageHmac("AWS4"+secret,date),r=neonStorageHmac(d,region),s=neonStorageHmac(r,"s3");return neonStorageHmac(s,"aws4_request");}
+async function neonStoragePut(key,buffer,contentType){
+ const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\\.\\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),payloadHash=neonStorageHash(buffer);
+ const headers={"content-type":contentType,"host":url.host,"x-amz-content-sha256":payloadHash,"x-amz-date":amzDate},signed=Object.keys(headers).sort(),canonicalHeaders=signed.map(k=>k+":"+headers[k].trim()+"\\n").join(""),signedHeaders=signed.join(";");
+ const canonicalRequest=["PUT",uri,"",canonicalHeaders,signedHeaders,payloadHash].join("\\n"),scope=date+"/"+cfg.region+"/s3/aws4_request",stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,neonStorageHash(canonicalRequest)].join("\\n");
+ headers.authorization="AWS4-HMAC-SHA256 Credential="+cfg.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+neonStorageHmac(neonStorageSigningKey(cfg.secretKey,date,cfg.region),stringToSign).toString("hex");
+ const response=await fetch(cfg.endpoint+uri,{method:"PUT",headers,body:buffer});if(!response.ok)throw new Error("Neon Storage upload failed ("+response.status+").");
+}
+function neonStorageGetUrl(key,expires=900){
+ const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\\.\\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),scope=date+"/"+cfg.region+"/s3/aws4_request";
+ const params={"X-Amz-Algorithm":"AWS4-HMAC-SHA256","X-Amz-Credential":cfg.accessKey+"/"+scope,"X-Amz-Date":amzDate,"X-Amz-Expires":String(expires),"X-Amz-SignedHeaders":"host"},query=Object.keys(params).sort().map(k=>neonStorageEncode(k)+"="+neonStorageEncode(params[k])).join("&");
+ const canonicalRequest=["GET",uri,query,"host:"+url.host+"\\n","host","UNSIGNED-PAYLOAD"].join("\\n"),stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,neonStorageHash(canonicalRequest)].join("\\n"),signature=neonStorageHmac(neonStorageSigningKey(cfg.secretKey,date,cfg.region),stringToSign).toString("hex");
+ return cfg.endpoint+uri+"?"+query+"&X-Amz-Signature="+signature;
+}
 let customerProfileDetailsSchemaReady;
 async function ensureCustomerProfileDetailsSchema(){
  if(!customerProfileDetailsSchemaReady){
@@ -1016,7 +1040,7 @@ app.get("/api/profile",current,async(req,res,next)=>{
   const emailLocalPart=profileEmail.split("@")[0]||"";
   const usernameIsUnclaimedPlaceholder=!!storedUsername&&!!emailLocalPart&&storedUsername===emailLocalPart;
   res.setHeader("Cache-Control","private, no-store");
-  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",residential_status:p.residential_status||"",tax_residence_country:p.tax_residence_country||"",account_purpose:p.account_purpose||"",next_of_kin_name:p.next_of_kin_name||"",next_of_kin_relationship:p.next_of_kin_relationship||"",next_of_kin_phone:p.next_of_kin_phone||"",preferred_contact_method:p.preferred_contact_method||"email",profile_photo_data:p.profile_photo_data||p.profile_photo_url||null,profile_avatar_key:p.profile_avatar_key||"default",account_type:p.account_type||"personal",account_type_status:p.account_type_status||"active",account_type_requested:p.account_type_requested||null,account_type_details:p.account_type_details||{}});
+  res.json({name:p.name||req.user.name,email:p.email||req.user.email,username:usernameIsUnclaimedPlaceholder?"":(p.username||""),account_no:p.account_no||"",account_status:p.status||"unknown",phone:p.phone||"",date_of_birth:p.date_of_birth||null,address_line:p.address_line||"",city:p.city||"",state:p.state||"",country:p.country||"",postal_code:p.postal_code||"",occupation:p.occupation||"",nationality:p.nationality||"",employment_status:p.employment_status||"",employer_name:p.employer_name||"",industry:p.industry||"",source_of_funds:p.source_of_funds||"",preferred_language:p.preferred_language||"English",statement_delivery:p.statement_delivery||"email",residential_status:p.residential_status||"",tax_residence_country:p.tax_residence_country||"",account_purpose:p.account_purpose||"",next_of_kin_name:p.next_of_kin_name||"",next_of_kin_relationship:p.next_of_kin_relationship||"",next_of_kin_phone:p.next_of_kin_phone||"",preferred_contact_method:p.preferred_contact_method||"email",profile_photo_data:p.profile_photo_path&&String(p.profile_photo_path).startsWith("neon:")?neonStorageGetUrl(String(p.profile_photo_path).slice(5)):(p.profile_photo_data||p.profile_photo_url||null),profile_avatar_key:p.profile_avatar_key||"default",account_type:p.account_type||"personal",account_type_status:p.account_type_status||"active",account_type_requested:p.account_type_requested||null,account_type_details:p.account_type_details||{}});
  }catch(error){next(error)}
 });
 app.put("/api/profile",current,async(req,res,next)=>{
@@ -1091,11 +1115,12 @@ app.put("/api/profile/photo",current,async(req,res,next)=>{
   if(!match)return res.status(400).json({error:"Upload a valid JPG, PNG or WebP image."});
   const mime=match[1],buffer=Buffer.from(match[2],"base64");
   if(!buffer.length||buffer.length>1048576)return res.status(413).json({error:"Profile photos must be smaller than 1 MB."});
-  // Keep profile photos in the DUTSTAR database so profile uploads do not depend
-  // on a separate Supabase Storage project or public object URLs.
-  await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,$2,NULL,NULL,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=EXCLUDED.profile_photo_data,profile_photo_path=NULL,profile_photo_url=NULL,profile_avatar_key='default',updated_at=now()",[req.user.id,data]);
+  const ext=mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";
+  const objectKey="profiles/"+String(req.user.id)+"/"+crypto.randomUUID()+"."+ext;
+  await neonStoragePut(objectKey,buffer,mime);
+  await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,NULL,$2,NULL,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=NULL,profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=NULL,profile_avatar_key='default',updated_at=now()",[req.user.id,"neon:"+objectKey]);
   res.setHeader("Cache-Control","private, no-store");
-  res.json({ok:true,profile_photo_data:data,profile_avatar_key:"default"});
+  res.json({ok:true,profile_photo_data:neonStorageGetUrl(objectKey),profile_avatar_key:"default"});
  }catch(error){next(error)}
 });
 app.get("/api/preferences", current, async (req,res,next) => {
