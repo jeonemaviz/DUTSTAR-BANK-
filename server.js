@@ -826,14 +826,23 @@ app.post("/api/password-reset/confirm", passwordResetConfirmLimiter, async (req,
     return res.status(400).json({error:"Enter a valid email, verification code and a password of 8–72 characters."});
   }
   if (AUTH_PROVIDER !== "neon") return res.status(503).json({error:"Password recovery is not enabled for this authentication environment."});
+  let passwordUpdated = false;
   try {
     await neonAuth.resetPasswordWithOtp({email,otp,password});
+    passwordUpdated = true;
+  } catch (error) {
+    console.warn("Password reset OTP was rejected:",error.status || error.code || "unknown");
+    return res.status(400).json({error:"The verification code is invalid or expired. Request a fresh code and try again."});
+  }
+  try {
     const authenticated = await neonSessionManager.signInAfterPasswordReset(req,{email,password});
     await audit(authenticated.localUser.id,"PASSWORD_RESET","Customer reset password using verified email OTP.");
-    return res.json({ok:true,user:publicUser(authenticated.localUser),message:"Your password has been updated. Opening your dashboard…"});
+    return res.json({ok:true,passwordUpdated:true,user:publicUser(authenticated.localUser),message:"Your password has been updated. Opening your dashboard…"});
   } catch (error) {
-    console.error("Password reset completion failed:",error.message);
-    return res.status(400).json({error:"The code is invalid or expired, or the password could not be updated. Request a new code and try again."});
+    // The password change is already committed by Neon Auth. Do not report it as
+    // an invalid OTP merely because the follow-up session could not be established.
+    console.error("Password reset succeeded but automatic sign-in failed:",error.message);
+    return res.json({ok:true,passwordUpdated:true,requiresSignIn:true,message:"Your password was updated successfully. Please sign in with your new password."});
   }
 });
 app.post("/api/login", authLoginLimiter, async (req, res) => {
