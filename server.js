@@ -182,7 +182,7 @@ async function ensureLocalUser(authUser, options = {}) {
   const email = String(authUser.email || "").trim().toLowerCase();
   if (!email) throw new Error("A valid account email address is required.");
   if (!authUser.email_confirmed_at) {
-    const adminVerified = await query("SELECT id FROM public.users WHERE (auth_user_id=$1 OR lower(email)=$2) AND email_verified_by_admin=true AND status='active' LIMIT 1", [authUser.id, email]);
+    const adminVerified = await query("SELECT id FROM public.users WHERE auth_user_id=$1 AND email_verified_by_admin=true AND status='active' LIMIT 1", [authUser.id, email]);
     if (!adminVerified.rowCount) throw new Error("Email verification is required before this account can sign in.");
     authUser.email_confirmed_at = new Date().toISOString();
   }
