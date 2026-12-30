@@ -504,7 +504,7 @@ app.get("/auth/magic-link/callback", async (req, res) => {
 });
 
 const adminCreateUserLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
-app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req, res) => {
+app.post("/api/admin/users", current, superAdmin, adminCreateUserLimiter, async (req, res) => {
   const name = String(req.body.name || "").trim().replace(/\s+/g, " ");
   const email = String(req.body.email || "").trim().toLowerCase();
   const username = String(req.body.username || "").trim().toLowerCase();
@@ -551,7 +551,7 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       let reusedExistingIdentity = false;
       try {
         created = await neonAuth.adminCreateUser(adminCookies, {
-          email, password, name, role: "user", data: { ...metadata }
+          email, password, name, role: "user", emailVerified: true, data: { ...metadata }
         });
         if (created && created.error) throw created.error;
       } catch (createError) {
