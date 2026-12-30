@@ -580,6 +580,7 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       }
       authUser = created.data.user;
     }
+    authUser.email_confirmed_at = authUser.email_confirmed_at || new Date().toISOString();
     const user = await ensureLocalUser(authUser);
     await query("UPDATE public.users SET email_verified_by_admin=true WHERE id=$1", [user.id]);
     await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created active customer account " + user.id + " (" + email + ") with username " + username + "; email verification bypassed by administrator.");
