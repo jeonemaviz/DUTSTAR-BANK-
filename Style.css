@@ -3625,3 +3625,28 @@ body:has(.admin-shell .mailbox-chat-page){
 @media(max-width:650px){.profile-account-type-card{align-items:flex-start;flex-direction:column}.profile-account-type-card .btn{width:100%}}
 
 .profile-account-type-card.account-type-business{background:linear-gradient(110deg,#f4f7ff,#fff);border-color:#d8e1f2}.profile-account-type-card.account-type-joint{background:linear-gradient(110deg,#f4faf7,#fff);border-color:#d7e9df}.profile-account-type-card.account-type-personal{background:linear-gradient(110deg,#f4f8fc,#fff)}.profile-account-type-card .profile-kicker{font-size:10px;letter-spacing:.09em;color:#6b7f94;font-weight:800}
+
+
+/* Full-viewport responsive layout: browser and installed PWA */
+html,body{width:100%;min-width:320px;max-width:100%;margin:0;overflow-x:hidden}
+#app{display:block;width:100%;max-width:100%;min-width:0;min-height:100vh;min-height:100dvh}
+body{min-height:100vh;min-height:100dvh}
+.shell,.main,.content,.auth-wrap,.public-site{width:100%;max-width:none;min-width:0}
+.shell{min-height:100vh;min-height:100dvh}
+.content{max-width:none;margin:0;padding-left:clamp(12px,2.5vw,34px);padding-right:clamp(12px,2.5vw,34px)}
+.public-nav,.hero,.how-section,.public-footer,.public-disclaimer{width:100%;max-width:none}
+.public-nav{padding-left:clamp(14px,3vw,40px);padding-right:clamp(14px,3vw,40px)}
+.hero{padding-left:clamp(16px,4vw,56px);padding-right:clamp(16px,4vw,56px)}
+.how-section,.public-footer,.public-disclaimer{padding-left:clamp(16px,4vw,56px);padding-right:clamp(16px,4vw,56px)}
+.feature-band,.security-section{width:100%;max-width:none}
+.main,.content,.card,.grid,.section-grid,.wallet-grid{min-width:0}
+img,video,canvas,svg{max-width:100%}
+@media(max-width:700px){
+ .content{padding-left:clamp(10px,3.5vw,16px);padding-right:clamp(10px,3.5vw,16px)}
+ .topbar{width:100%;padding-left:clamp(10px,3.5vw,17px);padding-right:clamp(10px,3.5vw,17px)}
+ .public-nav{padding-left:12px;padding-right:12px}
+ .hero{padding-left:14px;padding-right:14px}
+}
+@supports(padding:max(0px)){
+ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+}
