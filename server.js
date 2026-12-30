@@ -572,8 +572,13 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       if (!authUser || !authUser.id || !authUser.email) return res.status(502).json({ error: "The authentication provider did not confirm account creation. Check the user list before retrying." });
       authUser = { ...authUser, emailVerified: true, email_confirmed_at: authUser.email_confirmed_at || new Date().toISOString(), user_metadata: { ...metadata, ...(authUser.user_metadata || {}) } };
       // Persist verification in Neon Managed Auth itself, not only in the local app profile.
-      const verifiedIdentity = await query('UPDATE neon_auth."user" SET "emailVerified"=true,"updatedAt"=now() WHERE id=$1 AND lower(email)=lower($2) RETURNING id', [String(authUser.id), email]);
-      if (!verifiedIdentity.rowCount) throw Object.assign(new Error("Neon Auth did not confirm the newly created customer identity. The account was not activated."), { status: 502 });
+      // Resolve the managed-auth row by the canonical email returned by the provider.
+      // Neon Auth admin responses may normalize identity IDs differently; email is unique.
+      const verifiedIdentity = await query('UPDATE neon_auth."user" SET "emailVerified"=true,"updatedAt"=now() WHERE lower(email)=lower($1) RETURNING id,email', [email]);
+      if (!verifiedIdentity.rowCount) throw Object.assign(new Error("Neon Auth created the identity but its database record could not be verified. Check the Neon Auth user list before retrying."), { status: 502 });
+      authUser.id = String(verifiedIdentity.rows[0].id);
+      authUser.email = verifiedIdentity.rows[0].email;
+      authUser.emailVerified = true;
     } else {
       if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured." });
       const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: metadata });
