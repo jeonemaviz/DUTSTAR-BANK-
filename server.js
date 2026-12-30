@@ -570,7 +570,10 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
       const payload = created && created.data && created.data.data ? created.data.data : created && created.data;
       authUser = payload && (payload.user || payload);
       if (!authUser || !authUser.id || !authUser.email) return res.status(502).json({ error: "The authentication provider did not confirm account creation. Check the user list before retrying." });
-      authUser = { ...authUser, emailVerified: true, user_metadata: { ...metadata, ...(authUser.user_metadata || {}) } };
+      authUser = { ...authUser, emailVerified: true, email_confirmed_at: authUser.email_confirmed_at || new Date().toISOString(), user_metadata: { ...metadata, ...(authUser.user_metadata || {}) } };
+      // Persist verification in Neon Managed Auth itself, not only in the local app profile.
+      const verifiedIdentity = await query('UPDATE neon_auth."user" SET "emailVerified"=true,"updatedAt"=now() WHERE id=$1 AND lower(email)=lower($2) RETURNING id', [String(authUser.id), email]);
+      if (!verifiedIdentity.rowCount) throw Object.assign(new Error("Neon Auth did not confirm the newly created customer identity. The account was not activated."), { status: 502 });
     } else {
       if (!supabaseAdmin) return res.status(503).json({ error: "Admin account creation is not configured." });
       const created = await supabaseAdmin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: metadata });
@@ -582,7 +585,7 @@ app.post("/api/admin/users", current, admin, adminCreateUserLimiter, async (req,
     }
     authUser.email_confirmed_at = authUser.email_confirmed_at || new Date().toISOString();
     const user = await ensureLocalUser(authUser);
-    await query("UPDATE public.users SET email_verified_by_admin=true WHERE id=$1", [user.id]);
+    await query("UPDATE public.users SET email_verified_by_admin=true,status='active' WHERE id=$1", [user.id]);
     await audit(req.user.id, "ADMIN_CUSTOMER_CREATED", "Created active customer account " + user.id + " (" + email + ") with username " + username + "; email verification bypassed by administrator.");
     return res.status(201).json({ ok: true, user: publicUser(user), message: "Customer account created and activated. Email verification is not required. The customer can sign in using the email address and password you set." });
   } catch (error) {
