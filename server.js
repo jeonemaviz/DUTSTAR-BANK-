@@ -1008,7 +1008,7 @@ async function neonStoragePut(key,buffer,contentType){
  headers.authorization="AWS4-HMAC-SHA256 Credential="+cfg.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+neonStorageHmac(neonStorageSigningKey(cfg.secretKey,date,cfg.region),stringToSign).toString("hex");
  const response=await fetch(cfg.endpoint+uri,{method:"PUT",headers,body:buffer});if(!response.ok)throw new Error("Neon Storage upload failed ("+response.status+").");
 }
-function neonStorageGetUrl(key,expires=900){
+function neonStorageGetUrl(key,expires=604800){
  const cfg=neonStorageConfig(),url=new URL(cfg.endpoint),amzDate=new Date().toISOString().replace(/[:-]|\.\d{3}/g,"")+"Z",date=amzDate.slice(0,8),uri=neonStoragePath(cfg.bucket,key),scope=date+"/"+cfg.region+"/s3/aws4_request";
  const params={"X-Amz-Algorithm":"AWS4-HMAC-SHA256","X-Amz-Credential":cfg.accessKey+"/"+scope,"X-Amz-Date":amzDate,"X-Amz-Expires":String(expires),"X-Amz-SignedHeaders":"host"},query=Object.keys(params).sort().map(k=>neonStorageEncode(k)+"="+neonStorageEncode(params[k])).join("&");
  const canonicalRequest=["GET",uri,query,"host:"+url.host+"\n","host","UNSIGNED-PAYLOAD"].join("\n"),stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,neonStorageHash(canonicalRequest)].join("\n"),signature=neonStorageHmac(neonStorageSigningKey(cfg.secretKey,date,cfg.region),stringToSign).toString("hex");
@@ -1208,7 +1208,8 @@ app.put("/api/profile/avatar",current,async(req,res,next)=>{
   const santaAliases=new Set(["santa","santa-claus","santa_claus","christmas","christmas-avatar","christmas_avatar","holiday","holiday-avatar","holiday_avatar","🎅","🎄"]);
   const avatar=santaAliases.has(normalizedAvatar)||/(christmas|santa|holiday|🎅|🎄)/iu.test(normalizedAvatar)?"santa":normalizedAvatar;
   if(!/^[a-z0-9_-]{1,40}$/.test(avatar))return res.status(400).json({error:"Choose a valid avatar from the available gallery."});
-  await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
+  const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now() RETURNING profile_avatar_key",[req.user.id,avatar]);
+  if(String(saved.rows[0]?.profile_avatar_key||"")!==avatar)throw new Error("Avatar selection could not be confirmed after saving.");
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
  }catch(error){next(error)}
 });
@@ -1223,7 +1224,8 @@ app.put("/api/profile/photo",current,async(req,res,next)=>{
   const ext=mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";
   const objectKey="profiles/"+String(req.user.id)+"/"+crypto.randomUUID()+"."+ext;
   await neonStoragePut(objectKey,buffer,mime);
-  await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,NULL,$2,NULL,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=NULL,profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=NULL,profile_avatar_key='default',updated_at=now()",[req.user.id,"neon:"+objectKey]);
+  const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,NULL,$2,NULL,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=NULL,profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=NULL,profile_avatar_key='default',updated_at=now() RETURNING profile_photo_path,profile_avatar_key",[req.user.id,"neon:"+objectKey]);
+  if(saved.rows[0]?.profile_photo_path!=="neon:"+objectKey||saved.rows[0]?.profile_avatar_key!=="default")throw new Error("Profile photo save could not be confirmed.");
   res.setHeader("Cache-Control","private, no-store");
   res.json({ok:true,profile_photo_data:neonStorageGetUrl(objectKey),profile_avatar_key:"default"});
  }catch(error){next(error)}
