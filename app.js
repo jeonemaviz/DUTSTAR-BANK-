@@ -425,7 +425,8 @@ async function loadPage(page,fromBack=false){
   if(loadId!==state.pageLoadId)return;
   const render=async()=>{
    if(page==="Overview"){const modeInfo=await api("/vault/modes");state.user.accountTierLabel=modeTierLabel(modeInfo.accountTier?.level);state.user.account_tier=modeInfo.accountTier?.name||"STANDARD";return overview()}
-   if(page==="Profile")return profile();\n   if(page==="Avatar Gallery")return avatarGalleryPage();
+   if(page==="Profile")return profile();
+   if(page==="Avatar Gallery")return avatarGalleryPage();
    if(page==="Joint Account")return jointAccountPage();
    if(page==="Account Type Requests")return adminAccountTypeRequestsPage();
    if(page==="Joint Account Applications")return adminJointAccountApplicationsPage();
