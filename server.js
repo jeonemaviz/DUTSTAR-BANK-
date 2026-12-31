@@ -1046,7 +1046,7 @@ app.get("/api/profile/linked-accounts",current,async(req,res,next)=>{
 app.post("/api/profile/linked-accounts/link-existing",current,linkedAccountSendLimiter,async(req,res,next)=>{
  if(AUTH_PROVIDER!=="neon"||!neonAuth)return res.status(503).json({error:"Secure account linking is not available for this authentication provider yet."});
  const email=String(req.body?.email||"").trim().toLowerCase(),password=String(req.body?.password||"");
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||password.length<8||password.length>72)return res.status(400).json({error:"Enter the other account's valid email and password."});
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>72)return res.status(400).json({error:"Enter the other account's valid email and password."});
  if(email===String(req.user.email||"").toLowerCase())return res.status(400).json({error:"This is already your current account."});
  try{
   const signed=await neonAuth.signInEmail({email,password});
@@ -1082,7 +1082,7 @@ app.post("/api/profile/linked-accounts/new-signup",current,async(req,res,next)=>
 app.post("/api/profile/linked-accounts/switch",current,linkedAccountSendLimiter,async(req,res,next)=>{
  if(AUTH_PROVIDER!=="neon"||!neonSessionManager)return res.status(503).json({error:"Secure account switching is not available for this authentication provider yet."});
  const targetId=String(req.body?.userId||"");
- if(!/^\\d{1,18}$/.test(targetId))return res.status(400).json({error:"Select a valid linked account."});
+ if(!/^\d{1,18}$/.test(targetId))return res.status(400).json({error:"Select a valid linked account."});
  try{
   await ensureLinkedAccountsSchema();
   const linked=await query("SELECT u.id FROM public.users u WHERE u.id=$1 AND u.status='active' AND u.role='customer' AND EXISTS(SELECT 1 FROM public.dutstar_linked_accounts l WHERE l.owner_user_id=$2 AND l.linked_user_id=u.id)",[targetId,req.user.id]);
