@@ -1170,7 +1170,7 @@ app.put("/api/profile/username",current,async(req,res,next)=>{
   const collision=await query("SELECT 1 FROM public.customer_profiles WHERE lower(username)=lower($1) AND user_id<>$2 LIMIT 1",[username,req.user.id]);
   if(collision.rowCount)return res.status(409).json({error:"That username is already in use. Choose another username."});
   await query("INSERT INTO public.customer_profiles(user_id,username,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET username=EXCLUDED.username,updated_at=now()",[req.user.id,username]);
-  await audit(req.user.id,"CUSTOMER_USERNAME_UPDATED","Customer changed their sign-in username.");
+  await audit(req.user.id,req.user.role==="customer"?"CUSTOMER_USERNAME_UPDATED":"ADMIN_USERNAME_UPDATED",(req.user.role==="customer"?"Customer":"Administrator")+" changed their sign-in username.");
   res.setHeader("Cache-Control","private, no-store");
   res.json({ok:true,username,message:"Username updated successfully. You can use it on your next sign-in."});
  }catch(error){if(error.code==="23505")return res.status(409).json({error:"That username is already in use. Choose another username."});next(error)}
