@@ -1057,7 +1057,7 @@ app.post("/api/profile/linked-accounts/link-existing",current,linkedAccountSendL
   if(!target?.id||String(target.email||"").toLowerCase()!==email||!target.emailVerified)return res.status(401).json({error:"The other account must already have a verified email address."});
   const local=await ensureLocalUser({id:String(target.id),email,name:String(target.name||email.split("@")[0]),email_confirmed_at:new Date().toISOString(),user_metadata:{full_name:target.name||email.split("@")[0]}});
   if(String(local.id)===String(req.user.id))return res.status(400).json({error:"This is already your current account."});
-  if(local.role!=="customer"||local.status!=="active")return res.status(403).json({error:"Only active customer accounts can be linked."});
+  if(!["customer","admin","super_admin"].includes(String(local.role||"").toLowerCase())||local.status!=="active")return res.status(403).json({error:"Only active customer or administrator accounts can be linked."});
   await ensureLinkedAccountsSchema();
   await inTransaction(async client=>{
    await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.id,local.id]);
@@ -1087,7 +1087,7 @@ app.post("/api/profile/linked-accounts/switch",current,linkedAccountSendLimiter,
  if(!/^\d{1,18}$/.test(targetId))return res.status(400).json({error:"Select a valid linked account."});
  try{
   await ensureLinkedAccountsSchema();
-  const linked=await query("SELECT u.id FROM public.users u WHERE u.id=$1 AND u.status='active' AND u.role='customer' AND EXISTS(SELECT 1 FROM public.dutstar_linked_accounts l WHERE l.owner_user_id=$2 AND l.linked_user_id=u.id)",[targetId,req.user.id]);
+  const linked=await query("SELECT u.id FROM public.users u WHERE u.id=$1 AND u.status='active' AND u.role IN ('customer','admin','super_admin') AND EXISTS(SELECT 1 FROM public.dutstar_linked_accounts l WHERE l.owner_user_id=$2 AND l.linked_user_id=u.id)",[targetId,req.user.id]);
   if(!linked.rowCount)return res.status(404).json({error:"That active customer account is not linked to your current account."});
   const sessions=req.session.linkedAccountSessions||{};
   const targetCookies=sessions[targetId];
