@@ -1156,7 +1156,7 @@ async function linkAccountPage(){
  $("#linkExistingAccount").onclick=async()=>{const btn=$("#linkExistingAccount"),error=$("#linkedAccountError"),saved=$("#linkedAccountSaved");btn.disabled=true;error.textContent="";saved.textContent="";try{const r=await api("/profile/linked-accounts/link-existing",{method:"POST",body:JSON.stringify({email:$("#linkedAccountEmail").value,password:$("#linkedAccountPassword").value})});saved.textContent=r.message||"Existing account linked.";$("#linkedAccountPassword").value="";await refresh()}catch(e){error.textContent=e.message}finally{btn.disabled=false}};
  $("#linkNewAccount").onclick=async()=>{const btn=$("#linkNewAccount"),error=$("#linkedAccountError");btn.disabled=true;error.textContent="";try{await api("/profile/linked-accounts/new-signup",{method:"POST",body:"{}"});auth();$("#showReg")?.click()}catch(e){error.textContent=e.message;btn.disabled=false}};
 }
-function avatarGalleryPage(){
+async function avatarGalleryPage(){
  const p=await api("/profile")||{};
  state.user.profile_photo_data=p.profile_photo_data||null;
  state.user.profile_avatar_key=p.profile_avatar_key||"default";
