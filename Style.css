@@ -3868,3 +3868,15 @@ img,video,canvas,svg{max-width:100%}
  .admin-customer-detail .um-panel .form-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){.admin-customer-detail *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Professional joint-account application workflow */
+.joint-process-card{border:1px solid var(--line,#e5eaf0);border-radius:16px;background:var(--surface,#fff)}
+.joint-process-intro{max-width:760px}.joint-process-intro h3{margin:7px 0 5px;font-size:clamp(18px,2vw,22px)}
+.joint-process-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.joint-process-steps>div{display:flex;flex-direction:column;gap:6px;min-width:0;padding:13px;border:1px solid var(--line,#e5eaf0);border-radius:12px;background:var(--surface-soft,#f7f9fb)}
+.joint-process-steps b{font-size:12px;letter-spacing:.02em}.joint-process-steps span{font-size:12px;line-height:1.5;color:var(--muted,#687789)}
+.joint-eligibility{margin:14px 0 18px;padding:14px 16px;border-radius:12px}.joint-eligibility ul{margin:9px 0 0;padding-left:19px}.joint-eligibility li{margin:6px 0;line-height:1.5}
+#jointAccountForm .field{margin-bottom:13px}#jointAccountForm input,#jointAccountForm select{min-height:43px}
+#jointAccountForm button[type=submit]{min-height:45px;font-weight:650}
+@media(max-width:680px){.joint-process-steps{grid-template-columns:1fr;gap:8px}.joint-process-steps>div{padding:11px}.joint-eligibility{padding:12px}.joint-page-header{margin-bottom:12px}}
+@media(prefers-reduced-motion:reduce){.joint-process-card *{scroll-behavior:auto!important;transition:none!important}}
