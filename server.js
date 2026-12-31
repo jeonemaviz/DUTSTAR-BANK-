@@ -1750,7 +1750,8 @@ app.delete("/api/admin/users/:id", current, superAdmin, adminDeleteLimiter, asyn
       await client.query("UPDATE public.admin_app_settings SET updated_by=NULL WHERE updated_by=$1", [id]).catch(error => {
         if (error.code !== "42P01" && error.code !== "42703") throw error;
       });
-      await client.query("UPDATE public.audit_logs SET actor_id=NULL WHERE actor_id=$1", [id]);
+      // Permanently erase audit events attributed to the deleted customer. The separate deletion event below remains attributed to the administrator who performed the action.
+      await client.query("DELETE FROM public.audit_logs WHERE actor_id=$1", [id]);
       await client.query("UPDATE public.international_transfer_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
       await client.query("UPDATE public.ledger_requests SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
       await client.query("UPDATE public.loan_applications SET reviewed_by=NULL WHERE reviewed_by=$1", [id]);
