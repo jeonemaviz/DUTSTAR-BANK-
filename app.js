@@ -1515,10 +1515,20 @@ async function watchDeploymentVersion(){
   if(document.querySelector('[role="dialog"][aria-modal="true"],.modal.open,.modal.is-open'))return false;
   return true;
  };
- const tryRefresh=()=>{
+ const tryRefresh=async()=>{
   if(!pendingVersion)return;
   if(safeToRefresh()){
    try{sessionStorage.setItem("dutstar.pendingVersion",String(pendingVersion));sessionStorage.setItem("dutstar.lastAutoRefresh",String(Date.now()))}catch{}
+   try{
+    if("serviceWorker" in navigator){
+     const registration=await navigator.serviceWorker.getRegistration("/");
+     if(registration)await registration.update();
+    }
+    if("caches" in window){
+     const keys=await caches.keys();
+     await Promise.all(keys.filter(key=>key.startsWith("dutstar-shell-")).map(key=>caches.delete(key)));
+    }
+   }catch(error){console.warn("DUTSTAR cache refresh:",error)}
    location.reload();
    return;
   }
