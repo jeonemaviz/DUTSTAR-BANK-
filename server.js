@@ -1202,12 +1202,12 @@ app.put("/api/profile/username",current,async(req,res,next)=>{
 app.put("/api/profile/avatar",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();
-  const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon","santa","heart","music","camera","book","coffee","diamond","flower","mountain","sun","planet","paw","rocket","butterfly","tree","rainbow"]);
+  
   const suppliedAvatar=req.body?.avatar??req.body?.avatarKey??req.body?.profile_avatar_key??req.body?.key??req.body?.profileAvatarKey??"default";
   const normalizedAvatar=String(suppliedAvatar).normalize("NFKC").trim().toLowerCase();
   const santaAliases=new Set(["santa","santa-claus","santa_claus","christmas","christmas-avatar","christmas_avatar","holiday","holiday-avatar","holiday_avatar","🎅","🎄"]);
   const avatar=santaAliases.has(normalizedAvatar)||/(christmas|santa|holiday|🎅|🎄)/iu.test(normalizedAvatar)?"santa":normalizedAvatar;
-  if(!allowed.has(avatar))return res.status(400).json({error:"Choose an avatar from the available gallery."});
+  if(!/^[a-z0-9_-]{1,40}$/.test(avatar))return res.status(400).json({error:"Choose a valid avatar from the available gallery."});
   await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now()",[req.user.id,avatar]);
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
  }catch(error){next(error)}
