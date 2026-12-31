@@ -1178,11 +1178,15 @@ app.put("/api/profile",current,async(req,res,next)=>{
    next_of_kin_phone:String(body.nextOfKinPhone||"").trim().slice(0,30),
    preferred_contact_method:["email","phone","in_app"].includes(body.preferredContactMethod)?body.preferredContactMethod:"email"
   };
-  if(fields.date_of_birth&&!/^\d{4}-\d{2}-\d{2}$/.test(fields.date_of_birth))return res.status(400).json({error:"Enter a valid date of birth."});
+  if(fields.date_of_birth&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(fields.date_of_birth))return res.status(400).json({error:"Enter a valid date of birth."});
   const cols=Object.keys(fields),values=cols.map(k=>fields[k]),insertCols=["user_id",...cols,"updated_at"],placeholders=["$1",...cols.map((_,i)=>"$"+(i+2)),"now()"];
   const updates=cols.map(k=>k+"=EXCLUDED."+k).concat("updated_at=now()");
-  await query("INSERT INTO public.customer_profiles("+insertCols.join(",")+") VALUES("+placeholders.join(",")+") ON CONFLICT(user_id) DO UPDATE SET "+updates.join(","),[req.user.id,...values]);
-  res.setHeader("Cache-Control","private, no-store");res.json({ok:true,message:"Your profile details have been saved."});
+  const saved=await query("INSERT INTO public.customer_profiles("+insertCols.join(",")+") VALUES("+placeholders.join(",")+") ON CONFLICT(user_id) DO UPDATE SET "+updates.join(",")+" RETURNING phone,date_of_birth,address_line,city,state,country,postal_code,occupation,nationality,employment_status,employer_name,industry,source_of_funds,preferred_language,statement_delivery,residential_status,tax_residence_country,account_purpose,next_of_kin_name,next_of_kin_relationship,next_of_kin_phone,preferred_contact_method,updated_at",[req.user.id,...values]);
+  const row=saved.rows[0];
+  if(!row)throw new Error("The database did not confirm the saved profile details.");
+  for(const key of cols){const expected=fields[key] instanceof Date?fields[key]:fields[key];const actual=row[key];if(key==="date_of_birth"&&expected){if(String(actual).slice(0,10)!==expected)throw new Error("Profile save verification failed for date of birth.");}else if(key!=="date_of_birth"&&String(actual??"")!==String(expected??""))throw new Error("Profile save verification failed for "+key.replace(/_/g," ")+".");}
+  res.setHeader("Cache-Control","private, no-store");
+  res.json({ok:true,persisted:true,profile:row,message:"Your profile details have been saved and verified."});
  }catch(error){next(error)}
 });
 app.put("/api/profile/username",current,async(req,res,next)=>{
