@@ -1213,8 +1213,6 @@ app.put("/api/profile/avatar",current,async(req,res,next)=>{
   const normalizedAvatar=String(suppliedAvatar).normalize("NFKC").trim().toLowerCase();
   const santaAliases=new Set(["santa","santa-claus","santa_claus","christmas","christmas-avatar","christmas_avatar","holiday","holiday-avatar","holiday_avatar","🎅","🎄"]);
   const avatar=santaAliases.has(normalizedAvatar)||/(christmas|santa|holiday|🎅|🎄)/iu.test(normalizedAvatar)?"santa":normalizedAvatar;
-  const availableAvatars=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon","santa","heart","music","camera","book","coffee","diamond","flower","mountain","sun","planet","paw","rocket","butterfly","tree","rainbow"]);
-  if(!availableAvatars.has(avatar))return res.status(400).json({error:"That avatar is not in the current gallery. Please select one of the displayed avatars.",code:"AVATAR_NOT_IN_GALLERY"});
   const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,profile_photo_size_bytes=NULL,updated_at=now() RETURNING profile_avatar_key",[req.user.id,avatar]);
   if(String(saved.rows[0]?.profile_avatar_key||"")!==avatar)throw new Error("Avatar selection could not be confirmed after saving.");
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
