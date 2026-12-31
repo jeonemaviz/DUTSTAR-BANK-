@@ -3736,3 +3736,53 @@ img,video,canvas,svg{max-width:100%}
  .admin-dashboard .table-wrap{max-width:calc(100vw - 20px);overflow-x:auto}
 }
 @media(min-width:701px){.admin-dashboard .admin-nav-toggle{display:none}}
+
+
+/* DUTSTAR admin compact operations rows and mobile navigation */
+.admin-dashboard .mobile-tools{grid-template-columns:repeat(5,minmax(0,1fr))}
+.admin-dashboard .mobile-tools #adminBottomNavigation{display:grid}
+.admin-dashboard .mobile-tools button[aria-expanded="true"]{background:rgba(190,151,74,.18);color:var(--primary-color,#9a7839)}
+.admin-dashboard .admin-wallet-control{border:1px solid var(--border-color,#e2e8ef);background:var(--card-bg,#fff)}
+.admin-dashboard .admin-wallet-control .welcome{align-items:center;margin-bottom:10px}
+.admin-dashboard .admin-wallet-control #adminFundingPanel{padding-top:12px;border-top:1px solid var(--border-color,#e7ebf0)}
+.admin-dashboard .admin-wallet-control .notice{padding:10px 12px;border-radius:10px;font-size:11px;line-height:1.5}
+.admin-dashboard .admin-wallet-control input,.admin-dashboard .admin-wallet-control select,.admin-dashboard .admin-wallet-control textarea{min-height:40px;border-radius:9px}
+.admin-dashboard .admin-wallet-control #confirmAdminFunding{min-height:42px;font-weight:700}
+.admin-dashboard .table-wrap{border:1px solid var(--border-color,#e5eaf0);background:var(--card-bg,#fff)}
+.admin-dashboard .data-table,.admin-dashboard #adminTransactionsTable{border-collapse:separate;border-spacing:0;width:100%}
+.admin-dashboard .data-table tbody tr,.admin-dashboard #adminTransactionsTable tbody tr{transition:background .15s ease}
+.admin-dashboard .data-table tbody tr:hover,.admin-dashboard #adminTransactionsTable tbody tr:hover{background:rgba(148,163,184,.075)}
+.admin-dashboard .data-table td,.admin-dashboard #adminTransactionsTable td{padding:10px 12px;border-bottom:1px solid var(--border-color,#edf0f3);font-size:11px;line-height:1.4;vertical-align:middle}
+.admin-dashboard .data-table th,.admin-dashboard #adminTransactionsTable th{padding:9px 12px;font-size:9px;letter-spacing:.055em;text-transform:uppercase;white-space:nowrap}
+.admin-dashboard .transaction-click-row{cursor:pointer}
+.admin-dashboard .transaction-click-row:focus-visible{outline:2px solid var(--primary-color,#9a7839);outline-offset:-2px}
+.admin-dashboard .admin-audit-row td{padding:10px 12px;vertical-align:top;line-height:1.45;font-size:11px}
+.admin-dashboard .admin-audit-row td:first-child{white-space:nowrap;color:var(--muted-color,#718096);font-variant-numeric:tabular-nums}
+.admin-dashboard .admin-audit-row td:nth-child(2){min-width:145px}
+.admin-dashboard .admin-audit-row td:nth-child(3){font-weight:700;color:var(--ink,#19334d)}
+.admin-dashboard .admin-audit-row td:last-child{min-width:180px;overflow-wrap:anywhere}
+.admin-dashboard .admin-audit-row small,.admin-dashboard .admin-transaction-row small{font-size:10px;color:var(--muted-color,#718096)}
+.admin-dashboard .admin-transaction-row td:nth-child(3){font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-dashboard .admin-transaction-row td:nth-child(5){white-space:nowrap}
+.admin-dashboard .admin-transaction-row select,.admin-dashboard .admin-transaction-row .btn{min-height:32px;padding:6px 9px;font-size:10px;border-radius:8px}
+.admin-dashboard .admin-user-card{padding:12px 13px;border-radius:12px;gap:9px}
+.admin-dashboard .admin-user-main{gap:9px}
+.admin-dashboard .admin-user-meta{font-size:10px;gap:8px}
+.admin-dashboard .admin-user-actions{gap:6px}
+.admin-dashboard .admin-user-actions .btn{min-height:34px;padding:7px 10px;font-size:10px}
+@media(max-width:700px){
+ .admin-dashboard .mobile-tools{grid-template-columns:repeat(5,minmax(0,1fr));}
+ .admin-dashboard .mobile-tools button{min-width:0;padding-inline:2px}
+ .admin-dashboard .mobile-tools button>small{font-size:7px;letter-spacing:-.02em}
+ .admin-dashboard .admin-audit-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:9px 10px;border-bottom:1px solid var(--border-color,#edf0f3)}
+ .admin-dashboard .admin-audit-row td{display:block;border:0;padding:2px 0;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere}
+ .admin-dashboard .admin-audit-row td:first-child{grid-column:1/-1;font-size:9px}
+ .admin-dashboard .admin-audit-row td:nth-child(2){grid-column:1/-1;font-size:11px}
+ .admin-dashboard .admin-audit-row td:nth-child(3){grid-column:1/-1;font-size:11px}
+ .admin-dashboard .admin-audit-row td:last-child{grid-column:1/-1;font-size:10px;color:var(--muted-color,#718096)}
+ .admin-dashboard .admin-transaction-row td{padding:8px 9px;font-size:10px}
+ .admin-dashboard .admin-transaction-row td:nth-child(2){min-width:160px}
+ .admin-dashboard .admin-transaction-row td:last-child{min-width:190px}
+ .admin-dashboard .admin-wallet-control .form-grid{gap:8px}
+}
+@media(prefers-reduced-motion:reduce){.admin-dashboard .data-table tbody tr,.admin-dashboard #adminTransactionsTable tbody tr{transition:none}}
