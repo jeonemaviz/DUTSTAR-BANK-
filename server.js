@@ -1202,7 +1202,7 @@ app.put("/api/profile/username",current,async(req,res,next)=>{
 app.put("/api/profile/avatar",current,async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();
-  const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon","santa"]);
+  const allowed=new Set(["default","person","person2","person3","professional","star","shield","globe","leaf","crown","bolt","moon","santa","heart","music","camera","book","coffee","diamond","flower","mountain","sun","planet","paw","rocket","butterfly","tree","rainbow"]);
   const suppliedAvatar=req.body?.avatar??req.body?.avatarKey??req.body?.profile_avatar_key??req.body?.key??req.body?.profileAvatarKey??"default";
   const normalizedAvatar=String(suppliedAvatar).normalize("NFKC").trim().toLowerCase();
   const santaAliases=new Set(["santa","santa-claus","santa_claus","christmas","christmas-avatar","christmas_avatar","holiday","holiday-avatar","holiday_avatar","🎅","🎄"]);
