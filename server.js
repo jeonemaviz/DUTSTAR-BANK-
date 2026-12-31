@@ -1023,59 +1023,63 @@ app.get("/api/profile/linked-accounts",current,async(req,res,next)=>{
   res.json({currentUserId:String(req.user.id),accounts:result.rows.map(x=>({...x,id:String(x.id)}))});
  }catch(error){next(error)}
 });
-app.post("/api/profile/linked-accounts/send-code",current,linkedAccountSendLimiter,async(req,res,next)=>{
+app.post("/api/profile/linked-accounts/link-existing",current,linkedAccountSendLimiter,async(req,res,next)=>{
  if(AUTH_PROVIDER!=="neon"||!neonAuth)return res.status(503).json({error:"Secure account linking is not available for this authentication provider yet."});
  const email=String(req.body?.email||"").trim().toLowerCase(),password=String(req.body?.password||"");
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>72)return res.status(400).json({error:"Enter the other account's valid email and password."});
+ if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||password.length<8||password.length>72)return res.status(400).json({error:"Enter the other account's valid email and password."});
  if(email===String(req.user.email||"").toLowerCase())return res.status(400).json({error:"This is already your current account."});
  try{
   const signed=await neonAuth.signInEmail({email,password});
   if(!signed.cookies?.length)return res.status(401).json({error:"The other account could not be authenticated."});
-  const checked=await neonAuth.getSession(signed.cookies);
-  const payload=checked?.data?.data||checked?.data;
-  const target=payload?.user;
-  if(!target?.id||String(target.email||"").toLowerCase()!==email||!target.emailVerified)return res.status(401).json({error:"Verify the other account's email before linking it."});
+  const checked=await neonAuth.getSession(signed.cookies),payload=checked?.data?.data||checked?.data,target=payload?.user;
+  if(!target?.id||String(target.email||"").toLowerCase()!==email||!target.emailVerified)return res.status(401).json({error:"The other account must already have a verified email address."});
   const local=await ensureLocalUser({id:String(target.id),email,name:String(target.name||email.split("@")[0]),email_confirmed_at:new Date().toISOString(),user_metadata:{full_name:target.name||email.split("@")[0]}});
   if(String(local.id)===String(req.user.id))return res.status(400).json({error:"This is already your current account."});
   if(local.role!=="customer"||local.status!=="active")return res.status(403).json({error:"Only active customer accounts can be linked."});
-  await neonAuth.sendVerificationOtp({email,type:"email-verification"});
-  req.session.pendingLinkedAccount={ownerId:String(req.user.id),targetId:String(local.id),email,cookies:signed.cookies,expiresAt:Date.now()+5*60*1000};
-  await new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
-  res.json({ok:true,message:"A verification code was sent to the other account's email. Enter it to finish linking."});
- }catch(error){console.warn("Linked-account verification start failed:",error.message);res.status(401).json({error:"The other account credentials could not be verified, or the verification email could not be sent."})}
-});
-app.post("/api/profile/linked-accounts/verify",current,linkedAccountSendLimiter,async(req,res,next)=>{
- const pending=req.session.pendingLinkedAccount,otp=String(req.body?.otp||"").trim();
- if(!pending||pending.ownerId!==String(req.user.id)||pending.expiresAt<Date.now())return res.status(410).json({error:"The account-link verification expired. Start again."});
- if(!/^\d{6,8}$/.test(otp))return res.status(400).json({error:"Enter the complete email verification code."});
- try{
-  await neonAuth.checkVerificationOtp({email:pending.email,otp,type:"email-verification"});
-  const checked=await neonAuth.getSession(pending.cookies),payload=checked?.data?.data||checked?.data,target=payload?.user;
-  if(!target?.id||String(target.id)!==String(pending.targetId)||String(target.email||"").toLowerCase()!==pending.email)throw new Error("The verified account did not match the pending link.");
   await ensureLinkedAccountsSchema();
   await inTransaction(async client=>{
-   await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.id,pending.targetId]);
-   await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[pending.targetId,req.user.id]);
+   await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.id,local.id]);
+   await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[local.id,req.user.id]);
   });
-  await audit(req.user.id,"CUSTOMER_ACCOUNT_LINKED","Linked verified customer account "+pending.targetId+".");
-  delete req.session.pendingLinkedAccount;
+  req.session.linkedAccountSessions=req.session.linkedAccountSessions||{};
+  req.session.linkedAccountSessions[String(req.user.id)]=req.session.neonAuthCookies||[];
+  req.session.linkedAccountSessions[String(local.id)]=signed.cookies;
   await new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
-  res.json({ok:true,message:"The other DUTSTAR account is now linked. Enter its password when switching accounts."});
- }catch(error){res.status(400).json({error:error.message||"The verification code is invalid or expired."})}
+  await audit(req.user.id,"CUSTOMER_ACCOUNT_LINKED","Linked existing verified customer account "+local.id+".");
+  res.setHeader("Cache-Control","private, no-store");
+  res.json({ok:true,message:"Existing account linked successfully. You can switch to it from the linked accounts list."});
+ }catch(error){console.warn("Linked existing account failed:",error.message);res.status(401).json({error:"The other account email or password is incorrect, or the account could not be linked."})}
+});
+app.post("/api/profile/linked-accounts/new-signup",current,async(req,res,next)=>{
+ if(AUTH_PROVIDER!=="neon")return res.status(503).json({error:"New account linking is not available for this authentication provider."});
+ try{
+  req.session.pendingLinkedAccountSignup={ownerId:String(req.user.id),ownerCookies:req.session.neonAuthCookies||[],expiresAt:Date.now()+15*60*1000};
+  await new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
+  res.setHeader("Cache-Control","private, no-store");
+  res.json({ok:true,redirect:"signup",message:"Continue with the standard DUTSTAR signup and email verification process. The new account will be linked after verification."});
+ }catch(error){next(error)}
 });
 app.post("/api/profile/linked-accounts/switch",current,linkedAccountSendLimiter,async(req,res,next)=>{
  if(AUTH_PROVIDER!=="neon"||!neonSessionManager)return res.status(503).json({error:"Secure account switching is not available for this authentication provider yet."});
- const targetId=String(req.body?.userId||""),password=String(req.body?.password||"");
- if(!/^\d{1,18}$/.test(targetId)||password.length<8||password.length>72)return res.status(400).json({error:"Enter the linked account password."});
+ const targetId=String(req.body?.userId||"");
+ if(!/^\\d{1,18}$/.test(targetId))return res.status(400).json({error:"Select a valid linked account."});
  try{
   await ensureLinkedAccountsSchema();
-  const linked=await query("SELECT u.id,u.email FROM public.users u WHERE u.id=$1 AND u.status='active' AND u.role='customer' AND EXISTS(SELECT 1 FROM public.dutstar_linked_accounts l WHERE l.owner_user_id=$2 AND l.linked_user_id=u.id)",[targetId,req.user.id]);
+  const linked=await query("SELECT u.id FROM public.users u WHERE u.id=$1 AND u.status='active' AND u.role='customer' AND EXISTS(SELECT 1 FROM public.dutstar_linked_accounts l WHERE l.owner_user_id=$2 AND l.linked_user_id=u.id)",[targetId,req.user.id]);
   if(!linked.rowCount)return res.status(404).json({error:"That active customer account is not linked to your current account."});
-  const authenticated=await neonSessionManager.signIn(req,{email:linked.rows[0].email,password});
-  await audit(authenticated.localUser.id,"LINKED_ACCOUNT_SWITCH","Customer securely switched to a linked account.");
+  const sessions=req.session.linkedAccountSessions||{};
+  const targetCookies=sessions[targetId];
+  if(!Array.isArray(targetCookies)||!targetCookies.length)return res.status(409).json({error:"This account has not established a saved session on this device. Link it again using its email and password."});
+  sessions[String(req.user.id)]=req.session.neonAuthCookies||[];
+  req.session.linkedAccountSessions=sessions;
+  req.session.neonAuthCookies=targetCookies;
+  const authenticated=await neonSessionManager.getAuthenticatedUser(req);
+  if(!authenticated||String(authenticated.localUser.id)!==targetId)return res.status(401).json({error:"The saved account session is no longer valid. Link the account again."});
+  await new Promise((resolve,reject)=>req.session.save(e=>e?reject(e):resolve()));
+  await audit(authenticated.localUser.id,"LINKED_ACCOUNT_SWITCH","Customer switched to a saved linked-account session.");
   res.setHeader("Cache-Control","private, no-store");
   res.json({ok:true,user:publicUser(authenticated.localUser)});
- }catch(error){res.status(401).json({error:"The linked account password is incorrect or the account could not be opened."})}
+ }catch(error){console.warn("Linked-account session switch failed:",error.message);res.status(401).json({error:"The saved linked account session could not be opened. Link the account again."})}
 });
 
 let accountTypeSchemaReady=null;
