@@ -1213,14 +1213,14 @@ app.put("/api/profile/avatar",current,async(req,res,next)=>{
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
  }catch(error){next(error)}
 });
-app.put("/api/profile/photo",current,express.raw({type:["image/jpeg","image/png","image/webp"],limit:"20mb"}),async(req,res,next)=>{
+app.put("/api/profile/photo",current,express.raw({type:["image/jpeg","image/png","image/webp"],limit:"32mb"}),async(req,res,next)=>{
  try{
   await ensureProfilePhotoSchema();
   const buffer=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0);
   const mime=String(req.headers["content-type"]||"").split(";")[0].trim().toLowerCase();
   if(!["image/jpeg","image/png","image/webp"].includes(mime))return res.status(415).json({error:"Upload a raw JPG, PNG or WebP image file."});
-  if(!buffer.length)return res.status(400).json({error:"Choose a photo before uploading."});
-  if(buffer.length>20*1024*1024)return res.status(413).json({error:"Profile photos must be 20 MB or smaller."});
+  if(buffer.length<10*1024)return res.status(400).json({error:"Profile photos must be at least 10 KB."});
+  if(buffer.length>32*1024*1024)return res.status(413).json({error:"Profile photos must be 32 MB or smaller."});
   const validSignature=mime==="image/jpeg"?buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff:mime==="image/png"?buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):buffer.length>=12&&buffer.toString("ascii",0,4)==="RIFF"&&buffer.toString("ascii",8,12)==="WEBP";
   if(!validSignature)return res.status(400).json({error:"The uploaded file does not match its image type. Choose a valid JPG, PNG or WebP photo."});
   const ext=mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";
