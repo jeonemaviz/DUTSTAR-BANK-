@@ -3817,3 +3817,54 @@ img,video,canvas,svg{max-width:100%}
  .admin-dashboard .admin-user-row:after{right:8px;top:17px;transform:none}
 }
 @media(prefers-reduced-motion:reduce){.admin-dashboard .admin-user-row{transition:none}}
+
+
+/* Responsive compact administrator customer account workspace */
+.admin-customer-detail{display:grid;gap:12px;min-width:0;max-width:100%;padding-bottom:20px}
+.admin-customer-detail .um-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);min-width:0}
+.admin-customer-detail .um-header-identity{min-width:0}
+.admin-customer-detail .um-header h1{margin:3px 0 4px;font-size:clamp(19px,2.2vw,25px);line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere}
+.admin-customer-detail .um-header p{margin:0;color:var(--muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.admin-customer-detail .um-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;flex:0 0 auto}
+.admin-customer-detail .um-header-actions .btn{min-height:34px;padding:7px 10px;font-size:10px;border-radius:9px}
+.admin-customer-detail .um-nav{margin:0;top:5px;padding:5px;gap:4px;border-radius:11px}
+.admin-customer-detail .um-nav button{min-height:33px;padding:7px 10px;font-size:10px}
+.admin-customer-detail .um-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.admin-customer-detail .um-stat-grid .card{min-width:0;padding:11px 12px;border-radius:11px}
+.admin-customer-detail .um-stat-grid .stat-label{font-size:9px;letter-spacing:.045em}
+.admin-customer-detail .um-stat-grid .stat-value{margin-top:4px;font-size:16px;font-weight:750;overflow-wrap:anywhere}
+.admin-customer-detail .um-panel>.card,.admin-customer-detail .um-panel .section-grid>.card{padding:14px;border-radius:12px}
+.admin-customer-detail .um-panel h3{margin:0 0 7px;font-size:14px}
+.admin-customer-detail .um-panel h4{font-size:12px}
+.admin-customer-detail .um-panel p.muted{font-size:11px;line-height:1.5}
+.admin-customer-detail .um-panel .field{margin:9px 0}
+.admin-customer-detail .um-panel .field label{font-size:10px}
+.admin-customer-detail .um-panel input,.admin-customer-detail .um-panel select,.admin-customer-detail .um-panel textarea{min-height:36px;font-size:12px;border-radius:8px}
+.admin-customer-detail .um-panel .btn{min-height:34px;padding:7px 10px;font-size:10px;border-radius:8px}
+.admin-customer-detail .um-panel .table-wrap{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.admin-customer-detail .um-panel table{min-width:560px}
+.admin-customer-detail .um-panel th{font-size:9px;padding:8px 9px}
+.admin-customer-detail .um-panel td{font-size:11px;padding:9px}
+.admin-customer-detail .um-panel .section-grid{gap:10px}
+.admin-customer-detail .um-panel [data-remove-restriction]{min-height:27px;margin-left:5px}
+@media(max-width:760px){
+ .admin-customer-detail{gap:9px}
+ .admin-customer-detail .um-header{align-items:flex-start;padding:12px;gap:9px}
+ .admin-customer-detail .um-header-actions{gap:5px}
+ .admin-customer-detail .um-header-actions .btn{min-height:31px;padding:6px 8px;font-size:9px}
+ .admin-customer-detail .um-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .admin-customer-detail .um-stat-grid .card{padding:9px 10px}
+ .admin-customer-detail .um-stat-grid .stat-value{font-size:14px}
+ .admin-customer-detail .um-nav{margin:0;top:3px}
+ .admin-customer-detail .um-nav button{font-size:9px;padding:7px 9px;min-height:31px}
+ .admin-customer-detail .um-panel>.card,.admin-customer-detail .um-panel .section-grid>.card{padding:11px}
+ .admin-customer-detail .um-panel .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .admin-customer-detail .um-panel .section-grid{grid-template-columns:minmax(0,1fr)}
+ .admin-customer-detail .um-panel .table-wrap{margin-inline:-2px}
+}
+@media(max-width:420px){
+ .admin-customer-detail .um-header{display:grid;grid-template-columns:minmax(0,1fr)}
+ .admin-customer-detail .um-header-actions{justify-content:flex-start}
+ .admin-customer-detail .um-panel .form-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.admin-customer-detail *{scroll-behavior:auto!important;transition:none!important}}
