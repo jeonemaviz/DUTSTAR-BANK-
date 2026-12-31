@@ -749,8 +749,28 @@ app.post("/api/verify-otp", authVerifyLimiter, async (req, res) => {
       const verified = await neonSessionManager.verifyEmailOtp(req, { email, otp: token }, pendingNeon.metadata);
       if (!verified.authenticated) return res.status(400).json({ error: "Email verification succeeded, but a verified Neon session was not established. Please sign in." });
       await neonSignupStore.consume(email);
-      const user = verified.authenticated.localUser;
-      return res.json({ verified: true, user: publicUser(user) });
+      let user = verified.authenticated.localUser;
+      const linkSignup=req.session.pendingLinkedAccountSignup;
+      if(linkSignup&&linkSignup.expiresAt>Date.now()&&String(linkSignup.ownerId)!==String(user.id)){
+        const owner=await query("SELECT id FROM public.users WHERE id=$1 AND role='customer' AND status='active' LIMIT 1",[linkSignup.ownerId]);
+        if(!owner.rowCount)throw new Error("The account that started this linking process is no longer active. Sign in and link the new account again.");
+        const newAccountCookies=req.session.neonAuthCookies||[];
+        await ensureLinkedAccountsSchema();
+        await inTransaction(async client=>{
+          await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[linkSignup.ownerId,user.id]);
+          await client.query("INSERT INTO public.dutstar_linked_accounts(owner_user_id,linked_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[user.id,linkSignup.ownerId]);
+        });
+        req.session.linkedAccountSessions=req.session.linkedAccountSessions||{};
+        req.session.linkedAccountSessions[String(linkSignup.ownerId)]=linkSignup.ownerCookies||[];
+        req.session.linkedAccountSessions[String(user.id)]=newAccountCookies;
+        req.session.neonAuthCookies=linkSignup.ownerCookies||[];
+        delete req.session.pendingLinkedAccountSignup;
+        const ownerSession=await neonSessionManager.getAuthenticatedUser(req);
+        if(!ownerSession||String(ownerSession.localUser.id)!==String(linkSignup.ownerId))throw new Error("The original account session could not be restored. Please sign in again.");
+        user=ownerSession.localUser;
+        await audit(user.id,"CUSTOMER_ACCOUNT_LINKED","Linked newly registered and email-verified customer account "+verified.authenticated.localUser.id+".");
+      }else if(linkSignup){delete req.session.pendingLinkedAccountSignup;}
+      return res.json({ verified: true, user: publicUser(user), message: linkSignup?"New account verified and linked successfully. You can switch accounts from Settings.":undefined });
     }
     await retireExpiredPendingSignups(email);
     const pending = await findPendingSignup(email);
