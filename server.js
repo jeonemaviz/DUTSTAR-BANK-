@@ -986,6 +986,8 @@ async function ensureProfilePhotoSchema(){
    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_url text");
    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_data text");
    await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_avatar_key text NOT NULL DEFAULT 'default'");
+   await query("ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS profile_photo_size_bytes bigint");
+   await query("DO $dutstar$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='customer_profiles_photo_size_range_check' AND conrelid='public.customer_profiles'::regclass) THEN ALTER TABLE public.customer_profiles ADD CONSTRAINT customer_profiles_photo_size_range_check CHECK (profile_photo_size_bytes IS NULL OR profile_photo_size_bytes BETWEEN 10240 AND 33554432); END IF; END $dutstar$");
   })().catch(error=>{profilePhotoSchemaReady=null;throw error});
  }
  return profilePhotoSchemaReady;
@@ -1208,7 +1210,7 @@ app.put("/api/profile/avatar",current,async(req,res,next)=>{
   const santaAliases=new Set(["santa","santa-claus","santa_claus","christmas","christmas-avatar","christmas_avatar","holiday","holiday-avatar","holiday_avatar","🎅","🎄"]);
   const avatar=santaAliases.has(normalizedAvatar)||/(christmas|santa|holiday|🎅|🎄)/iu.test(normalizedAvatar)?"santa":normalizedAvatar;
   if(!/^[a-z0-9_-]{1,40}$/.test(avatar))return res.status(400).json({error:"Choose a valid avatar from the available gallery."});
-  const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,updated_at=now() RETURNING profile_avatar_key",[req.user.id,avatar]);
+  const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_avatar_key,updated_at) VALUES($1,$2,now()) ON CONFLICT(user_id) DO UPDATE SET profile_avatar_key=EXCLUDED.profile_avatar_key,profile_photo_path=NULL,profile_photo_url=NULL,profile_photo_data=NULL,profile_photo_size_bytes=NULL,updated_at=now() RETURNING profile_avatar_key",[req.user.id,avatar]);
   if(String(saved.rows[0]?.profile_avatar_key||"")!==avatar)throw new Error("Avatar selection could not be confirmed after saving.");
   res.json({ok:true,profile_avatar_key:avatar,profile_photo_data:null});
  }catch(error){next(error)}
@@ -1226,11 +1228,11 @@ app.put("/api/profile/photo",current,express.raw({type:["image/jpeg","image/png"
   const ext=mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";
   const objectKey="profiles/"+String(req.user.id)+"/"+crypto.randomUUID()+"."+ext;
   await neonStoragePut(objectKey,buffer,mime);
-  const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,updated_at) VALUES($1,NULL,$2,NULL,'default',now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=NULL,profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=NULL,profile_avatar_key='default',updated_at=now() RETURNING profile_photo_path,profile_avatar_key",[req.user.id,"neon:"+objectKey]);
-  if(saved.rows[0]?.profile_photo_path!=="neon:"+objectKey||saved.rows[0]?.profile_avatar_key!=="default")throw new Error("Profile photo save could not be confirmed.");
+  const saved=await query("INSERT INTO public.customer_profiles(user_id,profile_photo_data,profile_photo_path,profile_photo_url,profile_avatar_key,profile_photo_size_bytes,updated_at) VALUES($1,NULL,$2,NULL,'default',$3,now()) ON CONFLICT(user_id) DO UPDATE SET profile_photo_data=NULL,profile_photo_path=EXCLUDED.profile_photo_path,profile_photo_url=NULL,profile_avatar_key='default',profile_photo_size_bytes=EXCLUDED.profile_photo_size_bytes,updated_at=now() RETURNING profile_photo_path,profile_avatar_key,profile_photo_size_bytes",[req.user.id,"neon:"+objectKey,buffer.length]);
+  if(saved.rows[0]?.profile_photo_path!=="neon:"+objectKey||saved.rows[0]?.profile_avatar_key!=="default"||Number(saved.rows[0]?.profile_photo_size_bytes)!==buffer.length)throw new Error("Profile photo save could not be confirmed.");
   res.setHeader("Cache-Control","private, no-store");
   res.json({ok:true,profile_photo_data:neonStorageGetUrl(objectKey),profile_avatar_key:"default"});
- }catch(error){if(error?.type==="entity.too.large"||error?.status===413)return res.status(413).json({error:"Profile photos must be 20 MB or smaller."});next(error)}
+ }catch(error){if(error?.type==="entity.too.large"||error?.status===413)return res.status(413).json({error:"Profile photos must be between 10 KB and 32 MB."});next(error)}
 });
 app.get("/api/preferences", current, async (req,res,next) => {
   try {
