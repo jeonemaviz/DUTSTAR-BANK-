@@ -824,7 +824,8 @@ function renderLinkedAccountList(host,data,attribute){
  host.innerHTML=accounts.map(x=>{
   const current=String(x.id)===String(data.currentUserId||state.user?.id);
   const name=x.name||x.full_name||x.email||'DUTSTAR account';
-  return '<div class="profile-linked-row linked-account-item '+(current?'is-current':'')+'" '+(current?'':'role="button" tabindex="0"')+' '+attribute+'="'+esc(x.id)+'" '+(current?'aria-current="true"':'aria-label="Switch to '+esc(name)+'"')+'><b>'+esc(name)+'</b>'+(current?'<span class="profile-linked-current">Current account</span>':'')+'</div>';
+  const initial=String(name).trim().charAt(0).toUpperCase()||'D';
+  return '<div class="profile-linked-row linked-account-item '+(current?'is-current':'')+'" '+(current?'':'role="button" tabindex="0"')+' '+attribute+'="'+esc(x.id)+'" '+(current?'aria-current="true"':'aria-label="Switch to '+esc(name)+'"')+'><span class="linked-account-avatar" aria-hidden="true">'+esc(initial)+'</span><span class="linked-account-name">'+esc(name)+'</span>'+(current?'<span class="profile-linked-current">Current account</span>':'<span class="linked-account-chevron" aria-hidden="true">›</span>')+'</div>';
  }).join('')||'<p class="muted">No other accounts are linked yet.</p>';
  host.querySelectorAll('[data-linked-account-id]').forEach(item=>{
   const activate=async()=>{if(item.classList.contains('is-current')||item.dataset.switching==='true')return;item.dataset.switching='true';item.setAttribute('aria-busy','true');try{await api('/profile/linked-accounts/switch',{method:'POST',body:JSON.stringify({userId:item.dataset.linkedAccountId})});location.reload()}catch(e){item.dataset.switching='false';item.removeAttribute('aria-busy');toast(e.message,'error')}};
