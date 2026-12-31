@@ -1214,7 +1214,7 @@ async function adminOverview(){
 }
 async function customers(){
  const users=await api("/admin/users");
- const card=u=>`<article class="admin-user-card" data-user-card data-search="${esc([u.name,u.email,u.account_no,u.phone,u.city,u.state].join(" ")).toLowerCase()}" data-status="${esc(u.status)}" data-role="${esc(u.role)}">
+ const card=u=>`<article class="admin-user-card admin-user-row" data-user-card data-user-row="${esc(u.id)}" data-search="${esc([u.name,u.email,u.account_no,u.phone,u.city,u.state].join(" ")).toLowerCase()}" data-status="${esc(u.status)}" data-role="${esc(u.role)}" tabindex="0" role="link" aria-label="Open account for ${esc(u.name)}">
  <div class="admin-user-main"><div class="admin-user-avatar">${esc((u.name||"?").trim().charAt(0).toUpperCase())}</div><div class="admin-user-identity"><strong>${esc(u.name)}</strong><span>${esc(u.email)}</span><small>Customer ID · ${esc(u.account_no||"—")}</small></div><span class="status ${esc(u.status)}">${esc(u.status)}</span></div>
  <div class="admin-user-meta"><span>${esc(u.role.replaceAll("_"," "))}</span><span>Joined ${esc((u.created_at||"").slice(0,10)||"—")}</span></div>
  <div class="admin-user-actions"><button class="btn light" data-detail="${u.id}">Manage user</button>${u.role==="customer"&&u.status==="active"?`<button class="btn light" data-send-magic-link="${u.id}">Send sign-in link</button>`:""}${u.role==="super_admin"?'<span class="pill">Protected account</span>':`<button class="btn ${u.status==="active"?"danger":"light"}" data-change-status="${u.id}" data-next="${u.status==="active"?"suspended":"active"}">${u.status==="active"?"Suspend":"Activate"}</button>`}${state.user.role==="super_admin"&&u.role!=="super_admin"?`<button class="btn light" data-change-role="${u.id}" data-next="${u.role==="staff_admin"?"customer":"staff_admin"}">${u.role==="staff_admin"?"Remove staff":"Make staff"}</button>`:""}${u.role==="customer"&&state.user.role==="super_admin"?`<button class="btn danger" type="button" data-delete-user="${u.id}">Delete &amp; erase</button>`:""}</div>
@@ -1244,6 +1244,7 @@ async function customers(){
   finally{btn.disabled=false;btn.textContent="Create account"}
 };
  $("#customerSearch").oninput=apply;$("#customerStatus").onchange=apply;$("#customerRole").onchange=apply;
+ document.querySelectorAll("[data-user-row]").forEach(row=>{const open=()=>customerDetail(row.dataset.userRow);row.addEventListener("click",event=>{if(event.target.closest("button,a,input,select,textarea,label"))return;open()});row.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target===row){event.preventDefault();open()}})});
  document.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>customerDetail(b.dataset.detail));
  document.querySelectorAll("[data-delete-user]").forEach(b=>b.onclick=async e=>{
   e.stopPropagation();
