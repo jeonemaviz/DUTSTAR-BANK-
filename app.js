@@ -1549,7 +1549,7 @@ async function watchDeploymentVersion(){
   }catch{}
  };
  await check();
- setInterval(check,45000);
+ setInterval(check,3000);
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)tryRefresh()});
  window.addEventListener("focus",tryRefresh);
 }
