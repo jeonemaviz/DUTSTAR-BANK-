@@ -288,7 +288,7 @@ app.use((req, res, next) => {  res.setHeader("Cache-Control", "no-store, no-cach
 });
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(express.json({ limit: "2mb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
+app.use(express.json({ limit: "32mb", verify: (req,res,buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: false }));
 app.post("/api/neon-auth/webhook", rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false }), (req, res) => {
   if (!neonAuthWebhook) return res.status(503).json({ error: "Neon Auth email webhook is not enabled in this environment." });
@@ -1220,7 +1220,7 @@ app.put("/api/profile/photo",current,async(req,res,next)=>{
   const match=data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/);
   if(!match)return res.status(400).json({error:"Upload a valid JPG, PNG or WebP image."});
   const mime=match[1],buffer=Buffer.from(match[2],"base64");
-  if(!buffer.length||buffer.length>1048576)return res.status(413).json({error:"Profile photos must be smaller than 1 MB."});
+  if(!buffer.length||buffer.length>20*1024*1024)return res.status(413).json({error:"Profile photos must be 20 MB or smaller."});
   const ext=mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";
   const objectKey="profiles/"+String(req.user.id)+"/"+crypto.randomUUID()+"."+ext;
   await neonStoragePut(objectKey,buffer,mime);
