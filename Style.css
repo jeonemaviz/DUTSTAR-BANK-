@@ -3659,3 +3659,22 @@ img,video,canvas,svg{max-width:100%}
 .profile-avatar-option>.avatar-glyph{font-size:23px}
 .avatar-gallery-current .profile-avatar-current{flex:0 0 58px}
 @media(max-width:520px){.profile-avatar-current .avatar-glyph{font-size:27px}.profile-avatar-option>.avatar-glyph{font-size:22px}}
+
+
+/* Compact unified linked-account switcher */
+.profile-linked-row.linked-account-item{
+ display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 11px;margin:0 0 7px;
+ border:1px solid var(--border-color,rgba(120,130,145,.18));border-radius:12px;
+ background:var(--card-bg,rgba(128,128,128,.045));color:inherit;
+ transition:background .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease;
+}
+.profile-linked-row.linked-account-item[role="button"]{cursor:pointer; -webkit-tap-highlight-color:transparent}
+.profile-linked-row.linked-account-item[role="button"]:hover{border-color:var(--primary-color,var(--accent-color,#9a7b35));background:var(--hover-bg,rgba(128,128,128,.09))}
+.profile-linked-row.linked-account-item[role="button"]:active{transform:scale(.99)}
+.profile-linked-row.linked-account-item:focus-visible{outline:2px solid var(--primary-color,var(--accent-color,#9a7b35));outline-offset:2px}
+.profile-linked-row.linked-account-item.is-current{border-color:var(--primary-color,rgba(150,120,50,.42));background:var(--primary-soft,rgba(150,120,50,.08))}
+.linked-account-avatar{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:50%;font-size:13px;font-weight:700;background:var(--primary-soft,rgba(150,120,50,.13));color:var(--primary-color,var(--accent-color,#9a7b35))}
+.linked-account-name{min-width:0;flex:1;font-size:13px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.profile-linked-current{flex:0 0 auto;padding:4px 7px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;background:var(--primary-soft,rgba(150,120,50,.13));color:var(--primary-color,var(--accent-color,#9a7b35))}
+.linked-account-chevron{flex:0 0 auto;font-size:23px;line-height:1;color:var(--muted-color,#89909a);padding-left:3px}
+@media(prefers-reduced-motion:reduce){.profile-linked-row.linked-account-item{transition:none}}
