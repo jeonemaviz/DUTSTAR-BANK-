@@ -13,14 +13,35 @@
  <div class="startup-version">DUTSTAR BANK <span>•</span> DIGITAL dashboard</div>
  </div><div id="app" aria-busy="true"></div><script>
 (function(){
- const reveal=function(message){
+ const reveal=function(message,detail){
   const screen=document.getElementById("startup-screen");
   if(screen){screen.style.display="none";screen.setAttribute("aria-hidden","true")}
   const app=document.getElementById("app");
-  if(app&&!app.innerHTML.trim())app.innerHTML='<main style="max-width:440px;margin:18vh auto;padding:28px 22px;text-align:center;font:14px system-ui;color:#173653"><h2>DUTSTAR BANK</h2><p>'+message+'</p><button onclick="location.reload()" style="padding:12px 20px;border:0;border-radius:9px;background:#173653;color:#fff">Reload app</button></main>';
+  if(app&&!app.innerHTML.trim()){
+   const main=document.createElement("main");
+   main.style.cssText="max-width:440px;margin:18vh auto;padding:28px 22px;text-align:center;font:14px system-ui;color:#173653";
+   const heading=document.createElement("h2");heading.textContent="DUTSTAR BANK";
+   const paragraph=document.createElement("p");paragraph.textContent=message;
+   const diagnostic=document.createElement("pre");diagnostic.style.cssText="margin:14px 0;padding:10px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace;color:#526477;background:#e8eef7;border-radius:8px";
+   diagnostic.textContent=String(detail||"No additional error details available.").slice(0,1200);
+   const button=document.createElement("button");button.textContent="Reload app";button.onclick=function(){location.reload()};
+   button.style.cssText="padding:12px 20px;border:0;border-radius:9px;background:#173653;color:#fff";
+   main.append(heading,paragraph,diagnostic,button);app.appendChild(main);
+  }
  };
- window.addEventListener("error",function(e){if(!window.__dutstarBooted)reveal("The app encountered a startup error. Reload to try again.");});
- window.addEventListener("unhandledrejection",function(){if(!window.__dutstarBooted)reveal("The app could not finish starting. Reload to try again.");});
+ window.addEventListener("error",function(e){
+  if(window.__dutstarBooted)return;
+  const detail=[e.message||"Script error",e.filename||"",e.lineno?"line "+e.lineno:"",e.colno?"column "+e.colno:""].filter(Boolean).join(" | ");
+  console.error("DUTSTAR startup runtime error:",detail,e.error||e);
+  reveal("The app encountered a startup error. Share the diagnostic details below.",detail);
+ });
+ window.addEventListener("unhandledrejection",function(e){
+  if(window.__dutstarBooted)return;
+  const reason=e.reason;
+  const detail=reason&&reason.stack?reason.stack:reason&&reason.message?reason.message:String(reason||"Unknown rejected promise");
+  console.error("DUTSTAR startup promise rejected:",reason);
+  reveal("The app could not finish starting. Share the diagnostic details below.",detail);
+ });
  setTimeout(function(){if(!window.__dutstarBooted)reveal("Startup is taking longer than expected. Please reload the app.");},7000);
 })();
 </script>
