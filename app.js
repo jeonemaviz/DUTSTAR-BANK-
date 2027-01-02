@@ -1367,6 +1367,27 @@ async function adminMailbox(){
   const peer=m.direction==="inbound"?(m.from_name?m.from_name+" · "+m.from_email:m.from_email):((Array.isArray(m.to_emails)?m.to_emails[0]:m.to_emails)||"Unknown contact");
   setView(`<section class="mailbox-chat-page whatsapp-mail-chat"><header class="mailbox-chat-top whatsapp-chat-header"><button class="chat-back-btn" id="mailChatBack" aria-label="Back to inbox">‹</button><div class="chat-contact-avatar">${esc((peer||"D").trim().slice(0,1).toUpperCase())}</div><div class="chat-contact-info"><h1>${esc(peer)}</h1><p>Private email conversation</p></div><div class="chat-header-actions">${folder==="trash"?'<button class="chat-icon-btn" id="mailRestore" title="Restore to conversations" aria-label="Restore conversation">↶</button><button class="chat-icon-btn danger" id="mailTrash" title="Delete permanently" aria-label="Delete permanently">⌫</button>':'<button class="chat-icon-btn" id="mailArchive" title="Archive conversation" aria-label="Archive conversation">▣</button><button class="chat-icon-btn danger" id="mailTrash" title="Move to trash" aria-label="Move to trash">⋮</button>'}</div></header><div class="mailbox-chat-stream whatsapp-chat-stream">${messages.map(x=>`<article class="mail-thread-message whatsapp-bubble ${x.direction==="outbound"?"outbound":"inbound"}"><div class="whatsapp-bubble-sender">${esc(x.direction==="inbound"?(x.from_name||x.from_email):"DUTSTAR BANK")}</div>${x.subject?`<div class="mail-thread-subject">${esc(x.subject)}</div>`:""}<div class="mail-body">${esc(x.text_body||"")}</div><time>${esc(new Date(x.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}))}</time></article>`).join("")}</div><footer class="mailbox-chat-compose whatsapp-chat-compose" id="mailChatComposer"><button class="whatsapp-reply-launch" id="mailReply"><span>＋</span> Message</button></footer></section>`);
   const chatStream=$(".whatsapp-chat-stream");if(chatStream)chatStream.scrollTop=chatStream.scrollHeight;
+  // Press and hold a message bubble to copy its complete plain-text content.
+  if(chatStream){
+   let holdTimer=null,holdTarget=null,holdTriggered=false;
+   const clearHold=()=>{if(holdTimer)clearTimeout(holdTimer);holdTimer=null;holdTarget=null;};
+   const copyMessage=async bubble=>{
+    const parts=[bubble.querySelector(".whatsapp-bubble-sender")?.textContent||"",bubble.querySelector(".mail-thread-subject")?.textContent||"",bubble.querySelector(".mail-body")?.textContent||""].filter(Boolean);
+    const value=parts.join("\\n\\n").trim();if(!value)return;
+    try{
+     if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);
+     else{const area=document.createElement("textarea");area.value=value;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();if(!document.execCommand("copy"))throw new Error("Copy unavailable");area.remove();}
+     toast("Message copied.");
+    }catch(error){toast("Unable to copy this message. Check browser clipboard permissions.","error");}
+   };
+   chatStream.querySelectorAll(".whatsapp-bubble").forEach(bubble=>{
+    bubble.setAttribute("aria-label",(bubble.querySelector(".mail-body")?.textContent||"Message")+". Press and hold to copy.");
+    bubble.addEventListener("pointerdown",event=>{if(event.pointerType==="mouse"&&event.button!==0)return;holdTarget=bubble;holdTriggered=false;holdTimer=setTimeout(()=>{holdTriggered=true;copyMessage(bubble);bubble.classList.add("mail-message-copied");setTimeout(()=>bubble.classList.remove("mail-message-copied"),650)},550);});
+    ["pointerup","pointerleave","pointercancel"].forEach(type=>bubble.addEventListener(type,clearHold));
+    bubble.addEventListener("contextmenu",event=>{event.preventDefault();if(!holdTriggered)copyMessage(bubble);clearHold();});
+    bubble.addEventListener("click",event=>{if(holdTriggered){event.preventDefault();event.stopPropagation();holdTriggered=false;}});
+   });
+  }
   $("#mailChatBack").onclick=()=>render();
   $("#mailArchive")?.addEventListener("click",()=>moveMessage(id,"archive"));
   $("#mailRestore")?.addEventListener("click",()=>moveMessage(id,"inbox"));
